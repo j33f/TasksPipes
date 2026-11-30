@@ -49,6 +49,15 @@ http.createServer((req, res) => {
       else for (const map of [refreshTokens, oauthAccess]) for (const [k, v] of Object.entries(map)) if (v === token) delete map[k];
       return send(200, { ok: true });
     }
+    // Tests: someone of the workspace added, changed or suspended (POST /test/user {"token": "hugo-token", "set":
+    // {...}, "suspended": true}), or removed ({"token": …, "remove": true}). As in Outline, a suspended account is
+    // listed to administrators only ("admin": true in "set"), and its access no longer works.
+    if (req.url === "/test/user") {
+      const { token, set, suspended, remove } = JSON.parse(body || "{}");
+      if (remove) delete users[token];
+      else users[token] = { ...users[token], ...set, ...(suspended === undefined ? {} : { isSuspended: suspended }) };
+      return send(200, { ok: true });
+    }
     // Tests: the next documents.create calls fail (POST /test/fail {"times": 1, "status": 503}); with "created": true,
     // the document is created all the same, as when Outline answers too late.
     if (req.url === "/test/fail") {
@@ -71,11 +80,11 @@ http.createServer((req, res) => {
     const bearer = (req.headers.authorization || "").replace("Bearer ", "");
     const person = oauthAccess[bearer] ?? bearer;
     const user = users[person] ?? apiKeys[person];
-    if (!user) return send(401, { ok: false, error: "authentication_required", message: "Authentication required" });
+    if (!user || user.isSuspended) return send(401, { ok: false, error: "authentication_required", message: "Authentication required" });
     const input = body ? JSON.parse(body) : {};
     switch (req.url) {
       case "/api/auth.info": return send(200, { data: { user, team: { id: "team-1", name: "Demo" } } });
-      case "/api/users.list": return send(200, { data: input.offset ? [] : Object.values(users) });
+      case "/api/users.list": return send(200, { data: input.offset ? [] : Object.values(users).filter((u) => user.admin || !u.isSuspended) });
       case "/api/documents.list": return send(200, { data: input.parentDocumentId ? docs.filter((d) => d.parentDocumentId === input.parentDocumentId).reverse() : docs });
       case "/api/documents.search":
         return send(200, { data: docs.filter((d) => d.title.toLowerCase().includes(String(input.query).toLowerCase())).map((document) => ({ document })) });

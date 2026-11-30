@@ -261,6 +261,7 @@
     "Disabled": "Désactivé",
     "Disabled on {date} by {name}": "Désactivé le {date} par {name}",
     "Disabled: invitation not used": "Désactivé : invitation non utilisée",
+    "Disabled: suspended in Outline": "Désactivé : suspendu dans Outline",
     "Disconnect": "Déconnecter",
     "Disconnect? Pull/merge requests will no longer move the tasks of this pipe.": "Déconnecter ? Les pull/merge requests ne feront plus avancer les tâches de ce pipe.",
     "Display": "Affichage",

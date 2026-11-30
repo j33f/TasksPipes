@@ -2,7 +2,7 @@ import { runAiReplies } from "./ai-replies.js";
 import { config } from "./config.js";
 import { loadSettings, migrate, pool } from "./db.js";
 import { SETTINGS_REFRESH_MS } from "./settings.js";
-import { checkOutlineSessions, cleanupSessions, disableUnusedInvitations } from "./auth.js";
+import { checkOutlineSessions, cleanupSessions, disableUnusedInvitations, syncOutlineDirectories } from "./auth.js";
 import { buildApp } from "./app.js";
 import { mailEnabled } from "./mail.js";
 import { cleanupReportRuns, runScheduledReports } from "./reports.js";
@@ -67,6 +67,19 @@ setInterval(() => {
     .then((n) => n && app.log.info({ made: n }, "Recurring tasks made"))
     .catch((err) => app.log.error({ err }, "Making recurring tasks failed"));
 }, 60_000).unref();
+
+// Outline accounts: changes made in Outline (name, e-mail, avatar, suspension) every 10 minutes.
+let syncingOutline = false;
+setInterval(() => {
+  if (syncingOutline) return;
+  syncingOutline = true;
+  syncOutlineDirectories()
+    .then((done) => {
+      for (const d of done) if (d.suspended || d.restored) app.log.info(d, "Outline accounts suspended or restored");
+    })
+    .catch((err) => app.log.warn({ err }, "Outline account sync failed"))
+    .finally(() => (syncingOutline = false));
+}, 600_000).unref();
 
 // Outgoing webhooks: deliveries due, every 15 seconds.
 let sendingWebhooks = false;

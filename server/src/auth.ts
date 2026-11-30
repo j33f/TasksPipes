@@ -136,28 +136,29 @@ export const loginError = (reply: FastifyReply, message: string) => reply.redire
 export async function upsertOutlineUser(
   db: pg.PoolClient,
   u: OutlineUser,
-  { login = false, instance = config.outlineUrl, lang = config.defaultLocale as Locale } = {}
+  { login = false, instance = config.outlineUrl, lang = config.defaultLocale as Locale, team = null as string | null } = {}
 ): Promise<string> {
   // One transaction at a time per account: a sign-in during the import of its workspace (syncWorkspaceUsers), or two
   // sign-ins. Otherwise both may insert it, and the second fails on users_outline_idx, which ON CONFLICT (id) does
   // not cover; with the lock, the second waits for the first, then finds its row.
   await db.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`outline-user:${instance}:${u.id}`]);
   const { rows } = await db.query(
-    `INSERT INTO users (id, name, email, avatar_url, last_login_at, outline_url, outline_id)
+    `INSERT INTO users (id, name, email, avatar_url, last_login_at, outline_url, outline_id, outline_team_id)
      VALUES (
        COALESCE((SELECT id FROM users WHERE outline_url = $5 AND outline_id = $6),
                 CASE WHEN $7::boolean THEN $6::uuid ELSE gen_uuidv7() END),
-       $1, $2, $3, CASE WHEN $4::boolean THEN now() END, $5, $6)
+       $1, $2, $3, CASE WHEN $4::boolean THEN now() END, $5, $6, $8)
      ON CONFLICT (id) DO UPDATE SET
        name = EXCLUDED.name,
        email = COALESCE(EXCLUDED.email, users.email),
        avatar_url = EXCLUDED.avatar_url,
        last_login_at = COALESCE(EXCLUDED.last_login_at, users.last_login_at),
+       outline_team_id = COALESCE(EXCLUDED.outline_team_id, users.outline_team_id),
        updated_at = now()
      WHERE users.auth_kind = 'outline' AND users.outline_url = EXCLUDED.outline_url
      RETURNING id`,
     [u.name || u.email || "Sans nom", u.email || null, absoluteOutlineUrl(u.avatarUrl, instance), login,
-     instance, u.id, instance === config.outlineUrl]
+     instance, u.id, instance === config.outlineUrl, team]
   );
   // No row: the id belongs to another kind of account, which is never taken over.
   if (!rows[0]) throw new OutlineError(403, "Incompatible account");
@@ -218,19 +219,68 @@ export async function createLoginLink(userId: string, minutes: number, { reactiv
   return `${config.appUrl}/login/magic?token=${token}`;
 }
 
-/** Imports every user of the Outline workspace so they can receive tasks before their first login. */
-async function syncWorkspaceUsers(token: string, instance: string) {
+/** Most accounts one listing of an Outline workspace goes through. */
+const MAX_LISTED = 10_000;
+
+/**
+ * Brings the accounts of an Outline workspace up to date, as seen with one person's access (`call`): every active
+ * account is imported or updated (name, e-mail, avatar), so that people can receive tasks before their first sign-in
+ * and changes made in Outline show here. Accounts suspended in Outline are disabled here: those listed as suspended
+ * (only administrators see them), and, when the whole workspace was listed, those of that workspace missing from it
+ * (Outline lists suspended accounts to its administrators only; a removed account is listed to nobody). An account
+ * active again in Outline is enabled again; an account disabled by an administrator of TasksPipes stays disabled.
+ * `team`: the Outline workspace of `call` (auth.info).
+ */
+export async function syncWorkspaceUsers(call: OutlineCall, instance: string, team: string | null) {
   const limit = 100;
-  for (let offset = 0; offset < 10000; offset += limit) {
-    const { data } = await outlineApi<OutlineUser[]>(token, "users.list", { limit, offset }, instance);
-    if (!data?.length) break;
+  const listed: string[] = [];
+  const suspended: string[] = [];
+  let complete = false;
+  for (let offset = 0; offset < MAX_LISTED; offset += limit) {
+    const { data } = await call<OutlineUser[]>("users.list", { limit, offset });
+    if (!data?.length) {
+      complete = true;
+      break;
+    }
     // In the same order every time, so that two imports at once never wait for each other's locks.
     const people = data.filter((u) => !u.isSuspended).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    suspended.push(...data.filter((u) => u.isSuspended).map((u) => u.id));
     await tx(async (client) => {
-      for (const u of people) await upsertOutlineUser(client, u, { instance });
+      for (const u of people) await upsertOutlineUser(client, u, { instance, team });
     });
-    if (data.length < limit) break;
+    listed.push(...people.map((u) => u.id));
+    if (data.length < limit) {
+      complete = true;
+      break;
+    }
   }
+  // Active in Outline again: enabled again here.
+  const { rowCount: restored } = await query(
+    `UPDATE users SET disabled_at = NULL, disabled_reason = NULL
+     WHERE auth_kind = 'outline' AND outline_url = $1 AND outline_id = ANY($2) AND disabled_reason = 'outline_suspended'`,
+    [instance, listed]
+  );
+  // Missing from the full listing of their workspace (never on an empty listing: the caller is always in it). Accounts
+  // of the configured server imported before workspaces were recorded count as its workspace's.
+  const missing =
+    complete && listed.length && team
+      ? `(outline_id <> ALL($3) AND (outline_team_id = $4 OR (outline_team_id IS NULL AND outline_url = $5)))`
+      : "false";
+  const { rows: gone } = await query(
+    `UPDATE users SET disabled_at = now(), disabled_reason = 'outline_suspended'
+     WHERE auth_kind = 'outline' AND outline_url = $1 AND disabled_at IS NULL AND (outline_id = ANY($2) OR ${missing})
+     RETURNING id`,
+    [instance, suspended, listed, team, config.outlineUrl]
+  );
+  for (const { id } of gone) await closeAccount(id);
+  return { listed: listed.length, suspended: gone.length, restored: restored ?? 0 };
+}
+
+/** Ends what a disabled account still has open: sessions, sign-in links, open pages. */
+async function closeAccount(userId: string) {
+  await query(`DELETE FROM sessions WHERE user_id = $1`, [userId]);
+  await query(`DELETE FROM login_tokens WHERE user_id = $1 AND used_at IS NULL`, [userId]);
+  closeUserConnections(userId);
 }
 
 /**
@@ -265,15 +315,18 @@ async function establishSession(
   if (instance === config.outlineUrl && config.outlineTeamId && data.team?.id !== config.outlineTeamId) {
     throw new OutlineError(403, "This account does not belong to the allowed Outline workspace.");
   }
-  const userId = await tx((client) => upsertOutlineUser(client, data.user, { login: true, instance, lang: localeOf(req) }));
+  const team = data.team?.id ?? null;
+  const userId = await tx((client) => upsertOutlineUser(client, data.user, { login: true, instance, lang: localeOf(req), team }));
   // An account disabled by an administrator of the instance stays out, even with a valid Outline account.
-  if ((await one(`SELECT disabled_reason FROM users WHERE id = $1`, [userId]))?.disabled_reason === "admin") {
-    throw new OutlineError(403, "This account is disabled on this instance.");
-  }
+  const disabled = (await one(`SELECT disabled_reason FROM users WHERE id = $1`, [userId]))?.disabled_reason;
+  if (disabled === "admin") throw new OutlineError(403, "This account is disabled on this instance.");
+  // Suspended in Outline, then active again there: signing in with Outline proves it.
+  if (disabled === "outline_suspended") await query(`UPDATE users SET disabled_at = NULL, disabled_reason = NULL WHERE id = $1`, [userId]);
   await createSession(reply, userId, tokens, instance);
   req.log.info({ userId, instance }, "User logged in");
 
-  syncWorkspaceUsers(tokens.accessToken, instance).catch((err) => req.log.warn({ err }, "Outline user sync failed"));
+  const call: OutlineCall = (method, body) => outlineApi(tokens.accessToken, method, body, instance);
+  syncWorkspaceUsers(call, instance, team).catch((err) => req.log.warn({ err }, "Outline user sync failed"));
   return data.user;
 }
 
@@ -640,6 +693,56 @@ export async function checkOutlineSessions(): Promise<number> {
     }
   }
   return closed;
+}
+
+/**
+ * Brings the Outline accounts of each Outline server up to date (syncWorkspaceUsers), with the access of a person
+ * signed in from it: the most recent sessions are tried in turn until one works. One instance at a time (a lock);
+ * Outline being unreachable changes nothing. Returns what changed, per server.
+ */
+export async function syncOutlineDirectories() {
+  const done: { instance: string; listed: number; suspended: number; restored: number }[] = [];
+  const lock = await pool.connect();
+  try {
+    if (!(await lock.query(`SELECT pg_try_advisory_lock(hashtext('outline_directories')) AS ok`)).rows[0].ok) return done;
+    try {
+      const { rows: servers } = await query(
+        `SELECT DISTINCT COALESCE(s.outline_url, $1) AS instance FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE u.auth_kind = 'outline' AND u.disabled_at IS NULL AND s.access_token IS NOT NULL AND s.expires_at > now()`,
+        [config.outlineUrl]
+      );
+      for (const { instance } of servers) {
+        if (!instance) continue;
+        const { rows: sessions } = await query(
+          `SELECT s.* FROM sessions s JOIN users u ON u.id = s.user_id
+           WHERE u.auth_kind = 'outline' AND u.disabled_at IS NULL AND s.access_token IS NOT NULL AND s.expires_at > now()
+             AND COALESCE(s.outline_url, $1) = $2
+           ORDER BY s.created_at DESC LIMIT 3`,
+          [config.outlineUrl, instance]
+        );
+        for (const session of sessions) {
+          try {
+            const call = outlineCallerFor(session);
+            const { data } = await call<{ team?: { id: string } }>("auth.info", {});
+            const team = data?.team?.id ?? null;
+            // Another workspace of the configured server than the allowed one: not this person's to list.
+            if (instance === config.outlineUrl && config.outlineTeamId && team !== config.outlineTeamId) continue;
+            done.push({ instance, ...(await syncWorkspaceUsers(call, instance, team)) });
+            break;
+          } catch (err) {
+            // This person's access failed (expired, revoked, Outline down): the next one, else the next pass.
+            // Anything else is a fault here, reported by the caller.
+            if (!(err instanceof OutlineError)) throw err;
+          }
+        }
+      }
+    } finally {
+      await lock.query(`SELECT pg_advisory_unlock(hashtext('outline_directories'))`);
+    }
+  } finally {
+    lock.release();
+  }
+  return done;
 }
 
 export async function cleanupSessions() {
