@@ -665,7 +665,7 @@ export interface AdminUser {
   outlineUrl: string | null;
   lastLoginAt: string | null;
   createdAt: string;
-  disabled: { at: string; reason: "admin" | "unused_invitation"; by: string | null } | null;
+  disabled: { at: string; reason: "admin" | "unused_invitation" | "outline_suspended"; by: string | null } | null;
   admin: boolean;
 }
 

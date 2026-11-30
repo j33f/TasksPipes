@@ -1022,6 +1022,18 @@ DROP TRIGGER IF EXISTS tasks_assignee_agent_reset ON tasks;
 CREATE TRIGGER tasks_assignee_agent_reset BEFORE UPDATE OF space_id, assignee_id ON tasks
   FOR EACH ROW EXECUTE FUNCTION tasks_assignee_agent_reset();
 
+-- The Outline workspace (team) an Outline account was last listed in: an account missing from the full listing of
+-- its workspace was suspended or removed there (syncWorkspaceUsers, auth.ts), and is disabled here for that reason.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS outline_team_id text;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_disabled_reason_check'
+                 AND pg_get_constraintdef(oid) LIKE '%outline_suspended%') THEN
+    ALTER TABLE users DROP CONSTRAINT IF EXISTS users_disabled_reason_check;
+    ALTER TABLE users ADD CONSTRAINT users_disabled_reason_check
+      CHECK (disabled_reason IN ('unused_invitation', 'admin', 'outline_suspended'));
+  END IF;
+END $$;
+
 -- The instance's AI answers comments on the tasks handed to one's agent (ai-replies.ts): each person chooses.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_replies boolean NOT NULL DEFAULT false;
 -- The last history entry the AI replies looked at (one row; locked by the instance working on it).
