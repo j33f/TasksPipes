@@ -14,6 +14,8 @@ let alice: Agent;
 
 const mock = (body: object) => fetch(`${config.outlineApiUrl}/test/user`, { method: "POST", body: JSON.stringify(body) });
 const visible = async () => ((await alice.get("/api/users")).body as { id: string; name: string }[]).find((u) => u.id === HUGO);
+/** One pass; what it did on the configured server (other files of the run may leave sessions on other servers). */
+const sync = async () => (await syncOutlineDirectories()).find((d) => d.instance === config.outlineUrl)!;
 const state = async () => one(`SELECT name, email, disabled_reason FROM users WHERE id = $1`, [HUGO]);
 
 beforeAll(async () => {
@@ -35,7 +37,7 @@ describe("Outline accounts kept up to date", () => {
   it("imports the workspace's accounts and takes up their changes", async () => {
     expect((await visible())?.name).toBe("Hugo Blanc");
     await mock({ token: "hugo-token", set: { name: "Hugo Blanc-Martin", email: "hugo.bm@example.com" } });
-    const [done] = await syncOutlineDirectories();
+    const done = await sync();
     expect(done).toMatchObject({ instance: config.outlineUrl, suspended: 0, restored: 0 });
     expect((await visible())?.name).toBe("Hugo Blanc-Martin");
     expect(await state()).toMatchObject({ email: "hugo.bm@example.com", disabled_reason: null });
@@ -47,7 +49,7 @@ describe("Outline accounts kept up to date", () => {
     expect((await hugo.get("/api/me")).status).toBe(200);
 
     await mock({ token: "hugo-token", suspended: true });
-    const [done] = await syncOutlineDirectories();
+    const done = await sync();
     expect(done.suspended).toBe(1);
     expect((await state())?.disabled_reason).toBe("outline_suspended");
     expect(await visible()).toBeUndefined();
@@ -58,7 +60,7 @@ describe("Outline accounts kept up to date", () => {
 
   it("enables it again once active in Outline", async () => {
     await mock({ token: "hugo-token", suspended: false });
-    const [done] = await syncOutlineDirectories();
+    const done = await sync();
     expect(done.restored).toBe(1);
     expect((await state())?.disabled_reason).toBeNull();
     expect(await visible()).toBeDefined();
@@ -67,7 +69,7 @@ describe("Outline accounts kept up to date", () => {
   it("disables an account listed as suspended to an Outline administrator", async () => {
     await mock({ token: "alice-token", set: { admin: true } });
     await mock({ token: "hugo-token", suspended: true });
-    const [done] = await syncOutlineDirectories();
+    const done = await sync();
     expect(done.suspended).toBe(1);
     expect((await state())?.disabled_reason).toBe("outline_suspended");
     await mock({ token: "hugo-token", suspended: false });
