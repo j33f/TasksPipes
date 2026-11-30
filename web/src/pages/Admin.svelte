@@ -107,7 +107,9 @@
               {#if u.disabled}
                 {u.disabled.reason === "admin"
                   ? t("Disabled on {date} by {name}", { date: formatDate(u.disabled.at), name: u.disabled.by ?? "—" })
-                  : t("Disabled: invitation not used")}
+                  : u.disabled.reason === "outline_suspended"
+                    ? t("Disabled: suspended in Outline")
+                    : t("Disabled: invitation not used")}
               {:else}{t("Active")}{/if}
             </td>
             <td class="actions">
