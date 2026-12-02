@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs TasksPipes on a Linux server, in one command:
 #
-#   curl -fsSL https://raw.githubusercontent.com/j33f/TasksPipes/main/scripts/install.sh | sudo bash
+#   curl -fsSL https://taskspipes.com/install.sh | sudo bash
 #
 # It installs Docker from Docker's official repositories when it is missing, asks a few questions (or takes them as
 # options), writes the configuration with fresh secrets, puts HTTPS in front with Caddy if you wish, and starts the
