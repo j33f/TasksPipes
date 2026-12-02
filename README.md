@@ -96,7 +96,7 @@ you wish — and sets up updates (in one click from the app, or with `taskspipes
 backups (encrypted, copied to S3-compatible storage):
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/j33f/TasksPipes/main/scripts/install.sh | sudo bash
+curl -fsSL https://taskspipes.com/install.sh | sudo bash
 ```
 
 Or by hand:
