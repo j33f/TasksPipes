@@ -13,7 +13,7 @@ Other ways to host it: [without Docker](MANUAL-HOSTING.md) (Node.js, PostgreSQL,
 On a Linux server (Debian, Ubuntu, Raspberry Pi OS, Fedora, RHEL, CentOS, Rocky, AlmaLinux; amd64 or arm64):
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/j33f/TasksPipes/main/scripts/install.sh | sudo bash
+curl -fsSL https://taskspipes.com/install.sh | sudo bash
 ```
 
 The installer (`scripts/install.sh`, read it first if you like):
@@ -35,7 +35,7 @@ E-mail, Outline OAuth and the other settings are then made in the app (Administr
 installer again keeps the configuration. Without questions, every answer as an option:
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/j33f/TasksPipes/main/scripts/install.sh | sudo bash -s -- --yes \
+curl -fsSL https://taskspipes.com/install.sh | sudo bash -s -- --yes \
   --domain tasks.example.com --admin-email admin@example.com --proxy caddy --updates auto
 ```
 
@@ -51,7 +51,7 @@ its version — to give it the published image and one-click updates. Run it fro
 
 ```shell
 cd /path/to/TasksPipes
-curl -fsSL https://raw.githubusercontent.com/j33f/TasksPipes/main/scripts/install.sh | sudo bash
+curl -fsSL https://taskspipes.com/install.sh | sudo bash
 ```
 
 It backs the database up first (`backups/taskspipes-before-install-….sql.gz`), then moves the clone to the latest
@@ -525,7 +525,7 @@ The same, by hand:
 3. On the new server, install from it — the passphrase is asked when the backup is encrypted:
 
    ```shell
-   curl -fsSL https://raw.githubusercontent.com/j33f/TasksPipes/main/scripts/install.sh | sudo bash -s -- \
+   curl -fsSL https://taskspipes.com/install.sh | sudo bash -s -- \
      --restore /tmp/taskspipes-backup-….tar.gz.gpg
    ```
 
@@ -537,7 +537,7 @@ The same, by hand:
 With a copy on S3-compatible storage, a new server starts from the latest backup there:
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/j33f/TasksPipes/main/scripts/install.sh | sudo bash -s -- \
+curl -fsSL https://taskspipes.com/install.sh | sudo bash -s -- \
   --restore s3:latest
 ```
 
