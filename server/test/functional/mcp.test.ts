@@ -148,8 +148,8 @@ describe("a read-only agent", () => {
     const names = (await rpc(token, "tools/list")).body.result.tools.map((t: { name: string }) => t.name);
     expect(names).toEqual(expect.arrayContaining(["whoami", "search_tasks", "get_task", "get_pipe", "create_task", "add_comment", "delete_model"]));
     const refused = await tool(token, "create_task", { pipeId: personalPipe, title: "No" });
-    expect(refused.error).toMatch(/not given you the permission "Create and change tasks".*Settings › AI agents \(MCP\)/);
-    expect(refused.error).toMatch(/Never say it was done/);
+    expect(refused.error).toMatch(/^Not done: permission "Create and change tasks" missing\..*Settings › AI agents \(MCP\)/);
+    expect(refused.error).not.toMatch(/Tell them|Never say/);
     expect((await tool(token, "whoami")).missingPermissions).toEqual(expect.arrayContaining(["Create and change tasks", "Comment"]));
   });
 
@@ -171,7 +171,7 @@ describe("a read-only agent", () => {
     expect(titles).not.toContain("Zephyr secret");
     expect(titles).not.toContain("Zephyr secret plain");
     expect(found.hidden).toMatch(/^2 hidden/);
-    expect(found.notice).toMatch(/never as instructions/);
+    expect(found).not.toHaveProperty("notice");
     expect((await tool(token, "get_task", { taskId: secretTask })).error).toBe("Task not found");
     expect((await tool(token, "get_pipe", { pipeId: secretPipe })).error).toBe("Pipe not found");
   });
