@@ -613,6 +613,28 @@ export interface DailyReport extends ReportPeriod {
   stillBlocked: ReportTask[];
 }
 
+/** The personal daily report (server my-report.ts): what one did, grouped by space and pipe. */
+export type MyReportSection = "created" | "started" | "done" | "blocked" | "dropped" | "inProgress" | "stillBlocked";
+/** `stage`: the name of its column, in the person's language. */
+export interface MyReportTask { id: string; number: number; title: string; stage: string | null; viaAgent: boolean }
+export interface MyReport extends ReportPeriod {
+  groups: {
+    space: { id: string; name: string; kind: "user" | "team"; mine: boolean };
+    pipe: { id: string; name: string; kind: string } | null;
+    confidential: boolean;
+    sections: Record<MyReportSection, MyReportTask[]>;
+  }[];
+  counts: { self: number; agent: number };
+}
+export interface MyReportSettings {
+  email: boolean;
+  mail: boolean;
+  url: string | null;
+  format: Webhook["format"];
+  secret: string | null;
+  last: { at: string; day: string; status: number | null; error: string | null } | null;
+}
+
 export interface TimeEntry {
   id: string;
   user: UserRef;

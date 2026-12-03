@@ -1036,6 +1036,13 @@ END $$;
 
 -- The instance's AI answers comments on the tasks handed to one's agent (ai-replies.ts): each person chooses.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_replies boolean NOT NULL DEFAULT false;
+-- Personal daily report (my-report.ts): what the person did, themselves or through their AI agent, by e-mail and/or
+-- POSTed to a URL of theirs (signed with its own secret, kept encrypted), with the outcome of the last sending.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_email boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_url text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_format text NOT NULL DEFAULT 'json';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_secret text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_last jsonb;
 -- The last history entry the AI replies looked at (one row; locked by the instance working on it).
 CREATE TABLE IF NOT EXISTS ai_reply_cursor (
   id int PRIMARY KEY CHECK (id = 1),

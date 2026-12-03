@@ -278,6 +278,15 @@ on or off per pipe in its settings — the members of the team estimate tasks to
 - **Daily activity report** (*Reports* on a pipe, or in its menu): for a day, from the day before at the report hour
   to that day at the report hour — tasks new in the pipe, started, done, blocked, dropped, and those still in
   progress or blocked at the end. Any day can be shown.
+- **My daily report** (*Settings* › *My daily report*, *See my report*): what one did oneself during a day, across
+  every pipe, grouped by team (or personal space) then by pipe — tasks created or accepted, started, done, blocked,
+  dropped, and those one worked on still in progress or blocked at the end. What one's **AI agent** did over MCP is
+  marked **via AI**, and the counts tell both apart. Each person chooses where it goes, every day at the report hour
+  when they did something: **by e-mail**, and/or **to an address of theirs** — signed JSON (event `report.daily`,
+  same headers and HMAC-SHA256 signature as a pipe's webhooks, with its own secret) or a message for a Slack,
+  Mattermost, Microsoft Teams or Discord channel, with the same protections as webhooks (https, no internal
+  address). *Test* sends the latest report at once and the settings show how the last sending went. Confidential
+  pipes stay in the app: an address only gets how many of their tasks moved.
 - **Weekly time report** (development pipes): over a week ending on Friday at the report hour, the time tasks spent
   in progress and blocked, per task type, the tasks done, and the tasks that took the most time.
 - **By e-mail**: members of a pipe's space can have its daily report sent to them every day at the report hour, and

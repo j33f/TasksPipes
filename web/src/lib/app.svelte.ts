@@ -20,7 +20,7 @@ class AppState {
   /** No Outline documents for this person: an account without Outline, or Outline turned off on the instance. */
   noOutline = $derived(this.isGuest || this.me?.features.outline === false);
   /** Dialog opened from the user menu (or the dashboard, notifications…, the search with Ctrl/⌘ + K). */
-  dialog = $state<"settings" | "calendar" | "about" | "invite" | "search" | "inbox" | null>(null);
+  dialog = $state<"settings" | "calendar" | "about" | "invite" | "search" | "inbox" | "myReport" | null>(null);
   /** The menu of a task opened with a right click (TaskContextMenu.svelte), where it was asked for. */
   taskMenu = $state<{ task: Task; x: number; y: number } | null>(null);
   /** A task to show in yellow on the page it is on, reached from a notification (highlight.ts). */
