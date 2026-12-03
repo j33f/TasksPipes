@@ -106,13 +106,17 @@ const FRESH_MS = 60_000;
 
 export const updateCheckOn = () => setting<boolean>("updates.check");
 
+/** Which installation this is, for an administrator who runs several: its host and its address. */
+const instanceHost = () => { try { return new URL(config.appUrl).host; } catch { return config.appUrl; } };
+export const runningLine = (lang: Locale) => tr(lang, "The instance at {url} runs version {current}.", { url: config.appUrl, current: config.version });
+
 export function updateEmail(lang: Locale, release: Release, theme: MailTheme = null) {
-  const subject = tr(lang, "TasksPipes {version} is available", { version: release.version });
+  const subject = tr(lang, "TasksPipes {version} is available on {host}", { version: release.version, host: instanceHost() });
   return {
     subject,
     html: mailLayout(lang, {
       title: subject,
-      intro: tr(lang, "This instance runs version {current}.", { current: config.version }),
+      intro: runningLine(lang),
       body: `<p style="margin:0">${escape(tr(lang, "Read what changed, then update the instance (see the hosting guide)."))}</p>`,
       action: { label: tr(lang, "See what's new"), url: release.url },
       footer: escape(tr(lang, "You receive this e-mail because you administer this TasksPipes instance.")),
@@ -175,7 +179,7 @@ export async function checkForUpdate(send: Send = sendHtmlMail): Promise<string 
     const lang = (a.locale as Locale) ?? config.defaultLocale;
     const mail = updateEmail(lang, latest, a.theme ?? null);
     await send(lang, a.email, mail.subject, mail.html).catch(() => {});
-    await pushTo(a.id, { title: mail.subject, body: tr(lang, "This instance runs version {current}.", { current: config.version }), url: "/?about", tag: "update" }).catch(() => 0);
+    await pushTo(a.id, { title: mail.subject, body: runningLine(lang), url: "/?about", tag: "update" }).catch(() => 0);
   }
   return latest.version;
 }

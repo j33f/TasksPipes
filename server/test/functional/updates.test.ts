@@ -40,7 +40,7 @@ describe("New versions", () => {
     published = release("99.0.0");
     expect(await checkForUpdate(send)).toBe("99.0.0");
     // Every administrator (other test files made some), each once; Bob is not one.
-    expect(sent).toContainEqual({ to: "alice@example.com", subject: "TasksPipes 99.0.0 is available" });
+    expect(sent).toContainEqual({ to: "alice@example.com", subject: `TasksPipes 99.0.0 is available on ${new URL(config.appUrl).host}` });
     expect(sent.some((m) => m.to === "bob@example.com")).toBe(false);
     expect(new Set(sent.map((m) => m.to)).size).toBe(sent.length);
     // Checked again (or by another instance): not told twice.
