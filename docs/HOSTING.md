@@ -248,6 +248,10 @@ their weekly time report on Fridays. The server checks every minute and records 
 report goes out once, even across restarts; if the server was down at the report hour, it sends on start-up the same
 day. Sending needs SMTP (see above).
 
+Each person's own daily report (*Settings › My daily report*) goes out at the same hour, by e-mail (with SMTP) and/or
+to an address the person gives — that part works without SMTP, with the same address checks as webhooks
+(`WEBHOOK_ALLOW_PRIVATE`).
+
 ## Notifications by e-mail
 
 With SMTP set up, people get e-mails about tasks sent to them, given to them or refused, comments and due dates (see
