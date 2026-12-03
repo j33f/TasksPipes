@@ -7,6 +7,7 @@ import { buildApp } from "./app.js";
 import { mailEnabled } from "./mail.js";
 import { cleanupReportRuns, runScheduledReports } from "./reports.js";
 import { runMyReports } from "./my-report.js";
+import { refreshIdleMyOutlineConnections, runMyOutlineReports } from "./my-report-outline.js";
 import { refreshIdleOutlineConnections, runScheduledOutlineExports } from "./outline-reports.js";
 import { cleanupNotifications, runNotifications, runPush } from "./notifications.js";
 import { cleanupInbox } from "./inbox.js";
@@ -40,6 +41,11 @@ setInterval(() => {
       for (const f of failed) app.log.warn({ pipeId: f.pipeId, error: f.message }, "Outline connection of a pipe not renewed");
     })
     .catch((err) => app.log.warn({ err }, "Renewing Outline connections failed"));
+  refreshIdleMyOutlineConnections()
+    .then((failed) => {
+      for (const f of failed) app.log.warn({ userId: f.userId, error: f.message }, "Outline connection of a daily report not renewed");
+    })
+    .catch((err) => app.log.warn({ err }, "Renewing Outline connections of daily reports failed"));
   // Outline accounts whose access was revoked or suspended in Outline lose their sessions.
   checkOutlineSessions()
     .then((n) => n && app.log.info({ closed: n }, "Sessions closed: Outline access ended"))
@@ -130,6 +136,14 @@ setInterval(() => {
       for (const f of failed) app.log.warn({ pipeId: f.pipeId, error: f.message }, "Report not published to Outline");
     })
     .catch((err) => app.log.error({ err }, "Report publishing to Outline failed"))
+    // Then each person's own daily report, for those who asked for it.
+    .then(() => runMyOutlineReports())
+    .then((r) => {
+      if (!r) return;
+      if (r.published) app.log.info({ published: r.published }, "Personal daily reports published to Outline");
+      for (const f of r.failed) app.log.warn({ userId: f.userId, error: f.message }, "Personal daily report not published to Outline");
+    })
+    .catch((err) => app.log.error({ err }, "Personal daily report publishing to Outline failed"))
     .finally(() => (publishingToOutline = false));
 }, 60_000).unref();
 

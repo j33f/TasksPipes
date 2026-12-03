@@ -637,6 +637,21 @@ export interface MyReportSettings {
   last: { at: string; day: string; status: number | null; error: string | null } | null;
 }
 
+/** One's daily report published to Outline: where, how, and how the last attempt went. */
+export interface MyOutlineSettings {
+  mode: "person" | "day";
+  placeTitle: string;
+  placeUrl: string | null;
+  placeKind: "collection" | "document";
+  outlineUser: string | null;
+  connection: "oauth" | "key";
+  keyRefused: boolean;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  lastExportAt: string | null;
+  lastExportUrl: string | null;
+}
+
 export interface TimeEntry {
   id: string;
   user: UserRef;

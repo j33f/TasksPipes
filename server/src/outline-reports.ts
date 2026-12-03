@@ -242,12 +242,12 @@ const present = (r: Row, viewerId: string): ExportSettings => ({
 });
 
 /** Outline refuses the key itself (revoked, expired, or no longer allowed to write there). */
-const refused = (err: unknown) => err instanceof OutlineError && [401, 403].includes(err.status);
+export const refused = (err: unknown) => err instanceof OutlineError && [401, 403].includes(err.status);
 
 /** Outline did not answer in time, could not be reached, or failed on its side: worth trying again later. */
-const transient = (err: unknown) => err instanceof OutlineError && (err.status >= 500 || err.status === 429);
+export const transient = (err: unknown) => err instanceof OutlineError && (err.status >= 500 || err.status === 429);
 
-const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 500);
+export const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 500);
 
 /** An Outline account given for a pipe: an API key, or the tokens of an OAuth connection. */
 interface Account {
@@ -261,16 +261,23 @@ interface Account {
 /** An access token this close to its end is refreshed before use. */
 const EXPIRY_MARGIN_MS = 60_000;
 
-const expiryOf = (t: OAuthTokens) => (t.expires_in ? new Date(Date.now() + t.expires_in * 1000) : null);
+export const expiryOf = (t: OAuthTokens) => (t.expires_in ? new Date(Date.now() + t.expires_in * 1000) : null);
+
+/** Where an Outline account given for publishing is stored: a pipe's (by pipe_id), or a person's own (by user_id). */
+export type AccountStore = { table: "pipe_outline_exports"; key: "pipe_id"; id: string } | { table: "user_outline_reports"; key: "user_id"; id: string };
+
+const pipeStore = (pipeId: string): AccountStore => ({ table: "pipe_outline_exports", key: "pipe_id", id: pipeId });
 
 /**
- * A fresh access token for a pipe's OAuth connection. Outline replaces the refresh token at each refresh, so two
- * refreshes at once would leave one of them with a dead token: the row is locked, and a token another pass refreshed
- * meanwhile is used as is. A refresh Outline refuses (connection revoked or expired) counts as a refused key.
+ * A fresh access token for an OAuth connection. Outline replaces the refresh token at each refresh, so two refreshes
+ * at once would leave one of them with a dead token: the row is locked, and a token another pass refreshed meanwhile
+ * is used as is. A refresh Outline refuses (connection revoked or expired) counts as a refused key.
  */
-async function refreshGrant(pipeId: string, stale: string | null): Promise<string> {
+export async function refreshGrant(store: AccountStore, stale: string | null): Promise<string> {
+  // Table and column names come from AccountStore, never from a request.
+  const { table, key, id } = store;
   return tx(async (db) => {
-    const { rows: [r] } = await db.query(`SELECT api_key, refresh_token FROM pipe_outline_exports WHERE pipe_id = $1 FOR UPDATE`, [pipeId]);
+    const { rows: [r] } = await db.query(`SELECT api_key, refresh_token FROM ${table} WHERE ${key} = $1 FOR UPDATE`, [id]);
     const current = decrypt(r?.api_key);
     if (current && current !== stale) return current;
     const refreshToken = decrypt(r?.refresh_token);
@@ -283,20 +290,23 @@ async function refreshGrant(pipeId: string, stale: string | null): Promise<strin
       throw err;
     }
     await db.query(
-      `UPDATE pipe_outline_exports SET api_key = $2, refresh_token = $3, token_expires_at = $4 WHERE pipe_id = $1`,
-      [pipeId, encrypt(t.access_token), encrypt(t.refresh_token || refreshToken), expiryOf(t)]
+      `UPDATE ${table} SET api_key = $2, refresh_token = $3, token_expires_at = $4 WHERE ${key} = $1`,
+      [id, encrypt(t.access_token), encrypt(t.refresh_token || refreshToken), expiryOf(t)]
     );
     return t.access_token;
   });
 }
 
 /** Calls Outline with a pipe's stored account; an OAuth connection's access token is refreshed when it ends. */
-function callerFor(row: Row): OutlineCall {
+const callerFor = (row: Row): OutlineCall => storedCaller(row, pipeStore(row.pipe_id));
+
+/** Calls Outline with a stored account (row of its store); an OAuth connection's access token is refreshed when it ends. */
+export function storedCaller(row: Row, store: AccountStore): OutlineCall {
   const instance: string = row.outline_url;
   let token = decrypt(row.api_key);
   let expiresAt: number | null = row.token_expires_at ? new Date(row.token_expires_at).getTime() : null;
   const refresh = async () => {
-    token = await refreshGrant(row.pipe_id, token);
+    token = await refreshGrant(store, token);
     expiresAt = null;
   };
   return async (method, body) => {
@@ -487,7 +497,7 @@ export async function refreshIdleOutlineConnections(now = new Date()): Promise<S
   );
   for (const row of rows) {
     try {
-      await refreshGrant(row.pipe_id, decrypt(row.api_key));
+      await refreshGrant(pipeStore(row.pipe_id), decrypt(row.api_key));
     } catch (err) {
       const recorded = await recordFailure(row, { id: row.pipe_id, name: row.name }, err, now);
       failed.push({ pipeId: row.pipe_id, message: messageOf(recorded) });

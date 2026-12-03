@@ -288,6 +288,12 @@ on or off per pipe in its settings — the members of the team estimate tasks to
   Mattermost, Microsoft Teams or Discord channel, with the same protections as webhooks (https, no internal
   address). *See my report* opens on the day in progress; *Test* sends that report at once and the settings show how the last sending went. Confidential
   pipes stay in the app: an address only gets how many of their tasks moved.
+  It can also be **published in Outline**, with one's own Outline account (connected with OAuth, or an API key), in a
+  collection or under a document, filed by year then quarter (`2026 › Q4`): **one document per person and day**
+  (`2026-12-11-jeff-vial`), or **one document per day shared** by those who publish there (`2026-12-11`, headed
+  *Activity report of 11 December 2026*, each person's report a section under their name, written below the
+  others'). Confidential pipes are left out of it altogether. When Outline refuses the account, publishing stops
+  and the person is told by e-mail.
 - **Weekly time report** (development pipes): over a week ending on Friday at the report hour, the time tasks spent
   in progress and blocked, per task type, the tasks done, and the tasks that took the most time.
 - **By e-mail**: members of a pipe's space can have its daily report sent to them every day at the report hour, and
