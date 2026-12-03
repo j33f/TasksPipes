@@ -98,6 +98,12 @@ describe("the personal daily report", () => {
     expect(groupOf(r, "Garde (my report)")).toMatchObject({ confidential: true });
   });
 
+  it("shows the day in progress by default", async () => {
+    const r = (await alice.get("/api/me/daily-report")).body;
+    expect(r.day).toBe(day);
+    expect(groupOf(r, "Runbook")).toBeTruthy();
+  });
+
   it("holds only what the person did", async () => {
     const r = (await bob.get(`/api/me/daily-report?date=${day}`)).body;
     expect(groupOf(r, "Runbook")).toBeUndefined();
@@ -118,13 +124,16 @@ describe("the personal daily report", () => {
   it("is POSTed signed to the URL, confidential pipes reduced to a count", async () => {
     received.length = 0;
     const { secret: key } = (await alice.get("/api/me/daily-report/settings")).body;
-    expect((await alice.post("/api/me/daily-report/test")).body).toMatchObject({ status: 200, error: null });
+    expect((await alice.post("/api/me/daily-report/test")).body).toMatchObject({ status: 200, error: null, day });
     expect(received).toHaveLength(1);
     const [got] = received;
     expect(got.headers["x-taskspipes-event"]).toBe("report.daily");
     const ts = Number(got.headers["x-taskspipes-timestamp"]);
     expect(got.headers["x-taskspipes-signature"]).toBe(signature(key, ts, got.body));
     expect(got.json.event).toBe("report.daily");
+    expect(got.body).toContain("Draft the postmortem");
+    expect(got.body).not.toContain("Swap the weekend");
+    expect(got.json.confidentialTasks).toBeGreaterThanOrEqual(1);
     // The outcome shows in the settings.
     expect((await alice.get("/api/me/daily-report/settings")).body.last).toMatchObject({ status: 200, error: null });
   });

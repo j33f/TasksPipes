@@ -18,8 +18,8 @@ import { intlTag, localeOf, localize, tr, type Locale } from "./i18n.js";
 import { escape, mailEnabled, mailLayout, mailStyle, sendHtmlMail, type MailTheme } from "./mail.js";
 import { pipeTypeById, stageLabel, type Status } from "./pipeTypes.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
-import { claim, latestReportDay, reportDay } from "./reports.js";
-import { dailyPeriod, localDay, type Period } from "./time.js";
+import { claim, reportDay } from "./reports.js";
+import { addDays, dailyPeriod, localDay, type Period } from "./time.js";
 import { cleanFormat, cleanUrl, postSigned } from "./webhooks.js";
 import type { Format } from "./chat.js";
 
@@ -199,6 +199,12 @@ async function loadMyHistory(userId: string, period: Period, db?: Queryable) {
   );
   for (const s of spaces.rows) place.spaces.set(s.id, { id: s.id, name: s.name, kind: s.kind, userId: s.user_id });
   return { events, place };
+}
+
+/** The report day whose period holds `now`: today until the report hour, then tomorrow. */
+export function currentReportDay(now = new Date()): string {
+  const today = localDay(now, config.timezone);
+  return now >= dailyPeriod(today, config.reportHour, config.timezone).end ? addDays(today, 1) : today;
 }
 
 /** The person's report for a local day (from the day before at REPORT_HOUR). */
@@ -404,8 +410,9 @@ async function settingsOf(userId: string) {
 export async function myReportRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;
 
+  // The day in progress by default: what one just did shows at once.
   app.get<{ Querystring: { date?: string } }>("/me/daily-report", async (req) => {
-    const day = reportDay(req.query.date, latestReportDay());
+    const day = reportDay(req.query.date, currentReportDay());
     const report = await myDailyReport(me(req), day);
     // Column names in the person's language, as the app shows them.
     const lang = localeOf(req);
@@ -437,11 +444,11 @@ export async function myReportRoutes(app: FastifyInstance) {
     }
   );
 
-  // Sends the latest report to the URL now, to try the receiver (even when that day was empty).
+  // Sends the report of the day in progress to the URL now, as shown in the app, to try the receiver (even empty).
   app.post("/me/daily-report/test", rateLimited(LIMITS.webhooks), async (req) => {
     const u = await one(`SELECT ${RECIPIENT_COLUMNS} FROM users WHERE id = $1`, [me(req)]);
     if (!u?.my_report_url || !u.my_report_secret) throw bad("Give an address first");
-    const day = latestReportDay();
+    const day = currentReportDay();
     const result = await postReport(u as Recipient, await myDailyReport(u.id, day), day);
     return { ...result, day };
   });

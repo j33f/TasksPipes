@@ -285,7 +285,7 @@ on or off per pipe in its settings — the members of the team estimate tasks to
   when they did something: **by e-mail**, and/or **to an address of theirs** — signed JSON (event `report.daily`,
   same headers and HMAC-SHA256 signature as a pipe's webhooks, with its own secret) or a message for a Slack,
   Mattermost, Microsoft Teams or Discord channel, with the same protections as webhooks (https, no internal
-  address). *Test* sends the latest report at once and the settings show how the last sending went. Confidential
+  address). *See my report* opens on the day in progress; *Test* sends that report at once and the settings show how the last sending went. Confidential
   pipes stay in the app: an address only gets how many of their tasks moved.
 - **Weekly time report** (development pipes): over a week ending on Friday at the report hour, the time tasks spent
   in progress and blocked, per task type, the tasks done, and the tasks that took the most time.
