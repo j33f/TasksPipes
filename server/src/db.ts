@@ -182,6 +182,8 @@ ALTER TABLE pipes ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'general';
 ALTER TABLE pipes ADD COLUMN IF NOT EXISTS archived_at timestamptz;
 -- Icon name or emoji; NULL means the default icon of the pipe type.
 ALTER TABLE pipes ADD COLUMN IF NOT EXISTS icon text;
+-- A team's icon name or emoji; NULL means the first letter of its name.
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS icon text;
 -- Every personal space has one default pipe, which cannot be archived or deleted.
 ALTER TABLE pipes ADD COLUMN IF NOT EXISTS is_default boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS pipes_default_idx ON pipes(space_id) WHERE is_default;
@@ -1036,6 +1038,13 @@ END $$;
 
 -- The instance's AI answers comments on the tasks handed to one's agent (ai-replies.ts): each person chooses.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_replies boolean NOT NULL DEFAULT false;
+-- Personal daily report (my-report.ts): what the person did, themselves or through their AI agent, by e-mail and/or
+-- POSTed to a URL of theirs (signed with its own secret, kept encrypted), with the outcome of the last sending.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_email boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_url text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_format text NOT NULL DEFAULT 'json';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_secret text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_last jsonb;
 -- The last history entry the AI replies looked at (one row; locked by the instance working on it).
 CREATE TABLE IF NOT EXISTS ai_reply_cursor (
   id int PRIMARY KEY CHECK (id = 1),

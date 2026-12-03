@@ -134,6 +134,33 @@ export async function queueSprintWebhooks(db: Queryable, event: "sprint.started"
 export const signature = (secret: string, timestamp: number, body: string) =>
   `sha256=${crypto.createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 
+/**
+ * POSTs a body to a receiver, signed with its secret (same headers as a pipe's webhook): the HTTP status, and what
+ * went wrong if it was not a 2xx. Also used by the personal daily report (my-report.ts).
+ */
+export async function postSigned(url: string, secret: string, event: string, deliveryId: string, body: string, now = new Date()) {
+  const ts = Math.floor(now.getTime() / 1000);
+  let status: number | null = null;
+  let error: string | null = null;
+  try {
+    if (!allowedScheme(url)) throw Object.assign(new Error("https only"), { code: "ESCHEME" });
+    const res = await webhookTransport.post(url, {
+      "Content-Type": "application/json",
+      "User-Agent": `TasksPipes/${config.version}`,
+      "X-TasksPipes-Event": event,
+      "X-TasksPipes-Delivery": deliveryId,
+      "X-TasksPipes-Timestamp": String(ts),
+      "X-TasksPipes-Signature": signature(secret, ts, body),
+    }, body);
+    status = res.status;
+    if (status < 200 || status >= 300) error = `HTTP ${status}`;
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    error = code === "EPRIVATE" ? "internal address" : code === "ESCHEME" ? "https only" : String((err as Error).message).slice(0, 200);
+  }
+  return { status, error };
+}
+
 /** Sends the deliveries due (of active webhooks), each claimed for a while so that two passes never send it twice. */
 export async function runWebhooks(now = new Date()): Promise<number> {
   const { rows } = await query(
@@ -155,25 +182,7 @@ export async function runWebhooks(now = new Date()): Promise<number> {
     const body = d.format === "json" || !FORMATS.includes(d.format)
       ? JSON.stringify({ id: String(d.id), ...d.payload })
       : JSON.stringify(chatBody(d.format, (d.locale as Locale) ?? config.defaultLocale, d.payload as Delivery));
-    const ts = Math.floor(now.getTime() / 1000);
-    let status: number | null = null;
-    let error: string | null = null;
-    try {
-      if (!allowedScheme(d.url)) throw Object.assign(new Error("https only"), { code: "ESCHEME" });
-      const res = await webhookTransport.post(d.url, {
-        "Content-Type": "application/json",
-        "User-Agent": `TasksPipes/${config.version}`,
-        "X-TasksPipes-Event": d.event,
-        "X-TasksPipes-Delivery": String(d.id),
-        "X-TasksPipes-Timestamp": String(ts),
-        "X-TasksPipes-Signature": signature(decrypt(d.secret)!, ts, body),
-      }, body);
-      status = res.status;
-      if (status < 200 || status >= 300) error = `HTTP ${status}`;
-    } catch (err) {
-      const code = (err as { code?: string }).code;
-      error = code === "EPRIVATE" ? "internal address" : code === "ESCHEME" ? "https only" : String((err as Error).message).slice(0, 200);
-    }
+    const { status, error } = await postSigned(d.url, decrypt(d.secret)!, d.event, String(d.id), body, now);
     const attempts = d.attempts + 1;
     if (!error) {
       delivered++;
@@ -224,7 +233,7 @@ export async function cleanUrl(input: unknown): Promise<string> {
   return u.href;
 }
 
-const cleanFormat = (v: unknown): Format => {
+export const cleanFormat = (v: unknown): Format => {
   if (v === undefined || v === null || v === "") return "json";
   if (!FORMATS.includes(v as Format)) throw bad("Invalid format");
   return v as Format;

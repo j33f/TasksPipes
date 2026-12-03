@@ -65,6 +65,8 @@ export interface SpaceSummary {
   name: string;
   description: string;
   color: string | null;
+  /** A team's icon name or emoji; null: the first letter of its name. */
+  icon: string | null;
   avatarUrl: string | null;
   active: boolean;
   guest: boolean;
@@ -611,6 +613,28 @@ export interface DailyReport extends ReportPeriod {
   dropped: ReportTask[];
   inProgress: ReportTask[];
   stillBlocked: ReportTask[];
+}
+
+/** The personal daily report (server my-report.ts): what one did, grouped by space and pipe. */
+export type MyReportSection = "created" | "started" | "done" | "blocked" | "dropped" | "inProgress" | "stillBlocked";
+/** `stage`: the name of its column, in the person's language. */
+export interface MyReportTask { id: string; number: number; title: string; stage: string | null; viaAgent: boolean }
+export interface MyReport extends ReportPeriod {
+  groups: {
+    space: { id: string; name: string; kind: "user" | "team"; mine: boolean };
+    pipe: { id: string; name: string; kind: string } | null;
+    confidential: boolean;
+    sections: Record<MyReportSection, MyReportTask[]>;
+  }[];
+  counts: { self: number; agent: number };
+}
+export interface MyReportSettings {
+  email: boolean;
+  mail: boolean;
+  url: string | null;
+  format: Webhook["format"];
+  secret: string | null;
+  last: { at: string; day: string; status: number | null; error: string | null } | null;
 }
 
 export interface TimeEntry {
