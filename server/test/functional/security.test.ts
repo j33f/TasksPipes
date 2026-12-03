@@ -91,4 +91,20 @@ describe("colours of teams and pipes", () => {
     const pipe = (await alice.post(`/api/spaces/${team}/pipes`, { name: "Board", color: "#fff" })).body.id;
     expect((await alice.patch(`/api/pipes/${pipe}`, { color: "blue;position:fixed" })).status).toBe(400);
   });
+
+  it("give teams an icon, as pipes: an icon name or an emoji, none for the first letter of the name", async () => {
+    const team = (await alice.post("/api/spaces", { name: "Iconic team", icon: "rocket" })).body.id;
+    expect((await alice.get(`/api/spaces/${team}`)).body.icon).toBe("rocket");
+    expect((await alice.patch(`/api/spaces/${team}`, { icon: "🎓" })).status).toBe(200);
+    const listed = (await alice.get("/api/spaces")).body.find((s: { id: string }) => s.id === team);
+    expect(listed.icon).toBe("🎓");
+    // Changing the colour alone keeps the icon.
+    await alice.patch(`/api/spaces/${team}`, { color: "#3ad984" });
+    expect((await alice.get(`/api/spaces/${team}`)).body).toMatchObject({ icon: "🎓", color: "#3ad984" });
+    expect((await alice.patch(`/api/spaces/${team}`, { icon: null })).status).toBe(200);
+    expect((await alice.get(`/api/spaces/${team}`)).body.icon).toBeNull();
+    const pipe = (await alice.post(`/api/spaces/${team}/pipes`, { name: "Board" })).body.id;
+    await alice.patch(`/api/spaces/${team}`, { icon: "users" });
+    expect((await alice.get(`/api/pipes/${pipe}`)).body.space.icon).toBe("users");
+  });
 });

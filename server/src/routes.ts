@@ -178,7 +178,7 @@ function searchPriority(v: unknown): number {
 
 function getSpace(id: string, userId: string) {
   return one(
-    `SELECT s.id, s.kind, s.user_id, ${SPACE_NAME} AS name, s.description, s.color,
+    `SELECT s.id, s.kind, s.user_id, ${SPACE_NAME} AS name, s.description, s.color, s.icon,
             su.avatar_url, s.created_at, m.role AS my_role
      FROM spaces s
      LEFT JOIN users su ON su.id = s.user_id
@@ -1246,7 +1246,7 @@ export async function apiRoutes(app: FastifyInstance) {
 
   app.get("/spaces", async (req) => {
     const { rows } = await query(
-      `SELECT s.id, s.kind, s.user_id, ${SPACE_NAME} AS name, s.description, s.color, su.avatar_url,
+      `SELECT s.id, s.kind, s.user_id, ${SPACE_NAME} AS name, s.description, s.color, s.icon, su.avatar_url,
               su.last_login_at, su.auth_kind = 'email' AS guest, m.role AS my_role,
               (SELECT count(*) FROM space_members sm JOIN users mu ON mu.id = sm.user_id
                  WHERE sm.space_id = s.id AND mu.disabled_at IS NULL) AS member_count,
@@ -1268,6 +1268,7 @@ export async function apiRoutes(app: FastifyInstance) {
       name: s.name,
       description: s.description,
       color: s.color,
+      icon: s.kind === "team" ? s.icon : null,
       avatarUrl: s.avatar_url,
       active: s.kind === "team" || Boolean(s.last_login_at),
       guest: Boolean(s.guest),
@@ -1285,8 +1286,8 @@ export async function apiRoutes(app: FastifyInstance) {
     const members: { userId: string; role?: string }[] = Array.isArray(req.body?.members) ? req.body.members : [];
     const id = await tx(async (client) => {
       const space = await one(
-        `INSERT INTO spaces (kind, name, description, color, created_by) VALUES ('team', $1, $2, $3, $4) RETURNING id`,
-        [name, description, color(req.body?.color), uid],
+        `INSERT INTO spaces (kind, name, description, color, icon, created_by) VALUES ('team', $1, $2, $3, $4, $5) RETURNING id`,
+        [name, description, color(req.body?.color), icon(req.body?.icon), uid],
         client
       );
       await client.query(`INSERT INTO space_members (space_id, user_id, role, added_by) VALUES ($1, $2, 'admin', $2)`, [space!.id, uid]);
@@ -1336,6 +1337,7 @@ export async function apiRoutes(app: FastifyInstance) {
       name: s.name,
       description: s.description,
       color: s.color,
+      icon: s.kind === "team" ? s.icon : null,
       avatarUrl: s.avatar_url,
       myRole: s.my_role,
       members: members.rows.map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatar_url, role: m.role, disabled: m.disabled })),
@@ -1347,11 +1349,12 @@ export async function apiRoutes(app: FastifyInstance) {
   app.patch("/spaces/:id", async (req: Req) => {
     const s = await requireTeamAdmin(req.params.id, me(req));
     const b = req.body || {};
-    await query(`UPDATE spaces SET name = $2, description = $3, color = $4 WHERE id = $1`, [
+    await query(`UPDATE spaces SET name = $2, description = $3, color = $4, icon = $5 WHERE id = $1`, [
       s.id,
       "name" in b ? text(b.name, "Name", { required: true, max: 120 }) : s.name,
       "description" in b ? text(b.description, "Description") : s.description,
       "color" in b ? color(b.color) : s.color,
+      "icon" in b ? icon(b.icon) : s.icon,
     ]);
     return { ok: true };
   });
@@ -1644,7 +1647,7 @@ export async function apiRoutes(app: FastifyInstance) {
     for (const t of tasks.rows) counts[t.status] = (counts[t.status] ?? 0) + 1;
     return {
       ...presentPipe({ ...p, counts }),
-      space: { id: space!.id, name: space!.name, kind: space!.kind, userId: space!.user_id, avatarUrl: space!.avatar_url, color: space!.color },
+      space: { id: space!.id, name: space!.name, kind: space!.kind, userId: space!.user_id, avatarUrl: space!.avatar_url, color: space!.color, icon: space!.kind === "team" ? space!.icon : null },
       myRole: role,
       canManage: Boolean(role),
       canAddTasks: !p.archived_at && (Boolean(role) || p.visibility === "open"),
