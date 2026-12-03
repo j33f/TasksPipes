@@ -250,7 +250,7 @@ day. Sending needs SMTP (see above).
 
 Each person's own daily report (*Settings › My daily report*) goes out at the same hour, by e-mail (with SMTP) and/or
 to an address the person gives — that part works without SMTP, with the same address checks as webhooks
-(`WEBHOOK_ALLOW_PRIVATE`).
+(`WEBHOOK_ALLOW_PRIVATE`) — and/or published in Outline with the person's own Outline account.
 
 ## Notifications by e-mail
 
