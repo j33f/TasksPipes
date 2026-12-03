@@ -49,8 +49,9 @@ Everyone has a **personal space**; the personal spaces of the people you can see
 created by picking their members. Governance is shared by promoting other members to *admin*; a team always keeps
 at least one admin.
 
-A team's **colour** (its avatar's) is one of Outline's palette or any other: its admins change it from the avatar at the
-top of the team's page, or in its settings.
+A team's **icon and colour** work as a pipe's: an icon (from the same choices) or an emoji, shown on the team's colour, or
+the first letter of its name without one; the colour is one of Outline's palette or any other. Its admins change them
+from the avatar at the top of the team's page, or in its settings.
 
 ## Pipes
 

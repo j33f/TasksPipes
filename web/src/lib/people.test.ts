@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const person = (over: Partial<SpaceSummary>): SpaceSummary => ({
-  id: "s", kind: "user", userId: "u", name: "Dave", description: "", color: null, avatarUrl: null, active: true, guest: false,
+  id: "s", kind: "user", userId: "u", name: "Dave", description: "", color: null, icon: null, avatarUrl: null, active: true, guest: false,
   myRole: null, memberCount: 0, incomingCount: null, pipeCount: 0, ...over,
 });
 

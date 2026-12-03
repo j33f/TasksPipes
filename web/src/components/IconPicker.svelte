@@ -1,17 +1,24 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { app } from "../lib/app.svelte";
   import ColorSwatches from "./ColorSwatches.svelte";
   import IconChoices from "./IconChoices.svelte";
   import PipeIcon from "./PipeIcon.svelte";
   import { t } from "../lib/i18n.svelte";
 
-  /** Outline-style picker: the pipe's icon is a button opening colours, icons and an emoji field. */
-  let { icon, color, kind, editable = true, size = 24, onchange }: {
+  /**
+   * Outline-style picker: the icon of a pipe (or of a team) is a button opening colours, icons and an emoji field.
+   * A team passes its own `preview` (its badge) and `resetLabel`: without an icon, it shows the first letter of its name.
+   */
+  let { icon, color, kind = "general", editable = true, size = 24, preview, resetLabel, title, onchange }: {
     icon: string | null;
     color: string | null;
-    kind: string;
+    kind?: string;
     editable?: boolean;
     size?: number;
+    preview?: Snippet;
+    resetLabel?: string;
+    title?: string;
     onchange: (next: { icon: string | null; color: string | null }) => void;
   } = $props();
 
@@ -34,21 +41,21 @@
 <svelte:window onmousedown={(e) => open && root && !root.contains(e.target as Node) && (open = false)} />
 
 <div class="icon-picker" bind:this={root}>
-  <button type="button" class="trigger" class:editable disabled={!editable} title={editable ? t("Change the icon and colour") : undefined}
-    onclick={() => (open = !open)}>
-    <PipeIcon pipe={{ icon, kind, color }} {size} />
+  <button type="button" class="trigger" class:editable disabled={!editable} title={editable ? (title ?? t("Change the icon and colour")) : undefined}
+    aria-label={editable ? (title ?? t("Change the icon and colour")) : undefined} onclick={() => (open = !open)}>
+    {#if preview}{@render preview()}{:else}<PipeIcon pipe={{ icon, kind, color }} {size} />{/if}
   </button>
   {#if open}
     <div class="popover">
       <ColorSwatches value={color} onpick={(c) => pick({ color: c })} />
-      <div class="choices"><IconChoices selected={current} {color} onpick={(name) => pick({ icon: name })} /></div>
+      <div class="choices"><IconChoices selected={preview ? icon : current} {color} onpick={(name) => pick({ icon: name })} /></div>
       <div class="row emoji-row">
         <input class="input" placeholder={t("Or an emoji: 🎓")} bind:value={emoji} maxlength="16"
           onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); useEmoji(); } }} />
         <button type="button" class="btn small neutral" disabled={!emoji.trim()} onclick={useEmoji}>OK</button>
       </div>
       {#if icon}
-        <button type="button" class="btn ghost small reset" onclick={() => pick({ icon: null })}>{t("Back to the type's icon")}</button>
+        <button type="button" class="btn ghost small reset" onclick={() => pick({ icon: null })}>{resetLabel ?? t("Back to the type's icon")}</button>
       {/if}
     </div>
   {/if}

@@ -6,7 +6,8 @@
   import { PALETTE } from "../lib/constants";
   import type { Member, SpaceDetail } from "../lib/types";
   import Modal from "./Modal.svelte";
-  import ColorSwatches from "./ColorSwatches.svelte";
+  import IconPicker from "./IconPicker.svelte";
+  import SpaceIcon from "./SpaceIcon.svelte";
   import { t } from "../lib/i18n.svelte";
   import MarkdownEditor from "./MarkdownEditor.svelte";
   import UserSelect from "./UserSelect.svelte";
@@ -20,6 +21,7 @@
   let name = $state(initial?.name ?? "");
   let description = $state(initial?.description ?? "");
   let color = $state<string | null>(initial?.color ?? PALETTE[2]);
+  let icon = $state<string | null>(initial?.icon ?? null);
   let members = $state<Member[]>(initial ? [...initial.members] : []);
   let newMemberId = $state<string | null>(null);
   let newMemberRole = $state<"member" | "admin">("member");
@@ -44,11 +46,11 @@
     e.preventDefault();
     return wrap(async () => {
       if (team) {
-        await api.patch(`/spaces/${team.id}`, { name, description, color });
+        await api.patch(`/spaces/${team.id}`, { name, description, color, icon });
         app.toast(t("Team updated"));
       } else {
         const { id } = await api.post<{ id: string }>("/spaces", {
-          name, description, color,
+          name, description, color, icon,
           members: members.map((m) => ({ userId: m.id, role: m.role })),
         });
         navigate(`/spaces/${id}`);
@@ -96,17 +98,19 @@
 <Modal title={team ? t("Settings of {name}", { name: team.name }) : t("New team")} {onclose}>
   <form onsubmit={submit}>
     <div class="field">
-      <label for="tm-name">{t("Name")}</label>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input id="tm-name" class="input" bind:value={name} required maxlength="120" autofocus={!team} />
+      <label for="tm-name">{t("Name, icon and colour")}</label>
+      <div class="row name-row">
+        <IconPicker {icon} {color} resetLabel={t("Back to the first letter")} title={t("Change the team's icon and colour")}
+          onchange={(next) => { icon = next.icon; color = next.color; }}>
+          {#snippet preview()}<SpaceIcon space={{ id: team?.id ?? "new", kind: "team", name: name || "?", color, icon }} size={32} />{/snippet}
+        </IconPicker>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input id="tm-name" class="input" bind:value={name} required maxlength="120" autofocus={!team} />
+      </div>
     </div>
     <div class="field">
       <span class="label-text">{t("Description")}</span>
       <MarkdownEditor bind:value={description} rows={3} />
-    </div>
-    <div class="field">
-      <span class="label-text">{t("Colour")}</span>
-      <ColorSwatches value={color} onpick={(c) => (color = c)} />
     </div>
 
     <div class="field">
@@ -152,6 +156,8 @@
 </Modal>
 
 <style>
+  .name-row { gap: 6px; }
+  .name-row .input { flex: 1; }
   .static { cursor: default; padding: 4px 6px; }
   .static:hover { background: none; }
   .role { width: 110px; flex-shrink: 0; min-height: 30px; padding: 2px 6px; font-size: 14px; }
