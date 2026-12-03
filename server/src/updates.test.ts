@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newer, updateEmail } from "./updates.js";
+import { config } from "./config.js";
 
 describe("versions", () => {
   it.each([
@@ -19,11 +20,12 @@ describe("versions", () => {
 });
 
 describe("the e-mail telling of a new version", () => {
-  it("names it, the running one and links to its notes, in the administrator's language", () => {
+  it("names it, the installation, the running one and links to its notes, in the administrator's language", () => {
     const en = updateEmail("en", { version: "9.9.9", url: "https://github.com/j33f/TasksPipes/releases/tag/v9.9.9", publishedAt: null });
-    expect(en.subject).toBe("TasksPipes 9.9.9 is available");
-    expect(en.html).toContain("This instance runs version");
+    const host = new URL(config.appUrl).host;
+    expect(en.subject).toBe(`TasksPipes 9.9.9 is available on ${host}`);
+    expect(en.html).toContain(`The instance at ${config.appUrl} runs version ${config.version}.`);
     expect(en.html).toContain('href="https://github.com/j33f/TasksPipes/releases/tag/v9.9.9"');
-    expect(updateEmail("fr", { version: "9.9.9", url: "u", publishedAt: null }).subject).toBe("TasksPipes 9.9.9 est disponible");
+    expect(updateEmail("fr", { version: "9.9.9", url: "u", publishedAt: null }).subject).toBe(`TasksPipes 9.9.9 est disponible sur ${host}`);
   });
 });
