@@ -659,7 +659,8 @@ Every hour, the sessions of Outline accounts are checked with Outline: when Outl
 (revoked, account suspended or deleted), they are closed.
 
 **New versions.** Every hour, the server asks GitHub for the latest release of TasksPipes. When a newer one comes out,
-the administrators are told once, by e-mail and on their devices (push notifications); the **About** dialog then shows
+the administrators are told once, by e-mail and on their devices (push notifications), naming the instance by its
+`APP_URL` (*TasksPipes 0.44.1 is available on tasks.example.com*) for those who run several; the **About** dialog then shows
 the new version to everyone, with a link to its release notes. A release is only offered (and told) once it can be installed: its
 images are published on ghcr.io, a few minutes after the release. Opening About checks again at once (at most once a
 minute for the instance); administrators see there when it last checked, or why it could not (GitHub unreachable,
