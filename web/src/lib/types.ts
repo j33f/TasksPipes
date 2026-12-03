@@ -65,6 +65,8 @@ export interface SpaceSummary {
   name: string;
   description: string;
   color: string | null;
+  /** A team's icon name or emoji; null: the first letter of its name. */
+  icon: string | null;
   avatarUrl: string | null;
   active: boolean;
   guest: boolean;

@@ -182,6 +182,8 @@ ALTER TABLE pipes ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'general';
 ALTER TABLE pipes ADD COLUMN IF NOT EXISTS archived_at timestamptz;
 -- Icon name or emoji; NULL means the default icon of the pipe type.
 ALTER TABLE pipes ADD COLUMN IF NOT EXISTS icon text;
+-- A team's icon name or emoji; NULL means the first letter of its name.
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS icon text;
 -- Every personal space has one default pipe, which cannot be archived or deleted.
 ALTER TABLE pipes ADD COLUMN IF NOT EXISTS is_default boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS pipes_default_idx ON pipes(space_id) WHERE is_default;
