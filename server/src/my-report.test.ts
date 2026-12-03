@@ -79,3 +79,15 @@ describe("buildMyReport", () => {
     expect(body.allowed_mentions).toEqual({ parse: [] });
   });
 });
+
+describe("Outline documents of the personal report", async () => {
+  const { personDocTitle, quarterTitle, dayHeading } = await import("./my-report-outline.js");
+  it("are named by day, quarter and person, in the language given", () => {
+    expect(personDocTitle("2026-12-11", "Jeff Vial")).toBe("2026-12-11-jeff-vial");
+    expect(personDocTitle("2026-12-11", "Élodie O'Brien-Ça")).toBe("2026-12-11-elodie-o-brien-ca");
+    expect(personDocTitle("2026-12-11", "李")).toBe("2026-12-11");
+    expect(quarterTitle("2026-12-11", "fr")).toBe("T4");
+    expect(quarterTitle("2026-01-31", "en")).toBe("Q1");
+    expect(dayHeading("2026-12-11", "fr")).toBe("Rapport d'activité du 11 décembre 2026");
+  });
+});

@@ -18,6 +18,7 @@ import { intlTag, localeOf, localize, tr, type Locale } from "./i18n.js";
 import { escape, mailEnabled, mailLayout, mailStyle, sendHtmlMail, type MailTheme } from "./mail.js";
 import { pipeTypeById, stageLabel, type Status } from "./pipeTypes.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
+import { md } from "./outline-reports.js";
 import { claim, reportDay } from "./reports.js";
 import { addDays, dailyPeriod, localDay, type Period } from "./time.js";
 import { cleanFormat, cleanUrl, postSigned } from "./webhooks.js";
@@ -284,6 +285,27 @@ const confidentialCount = (r: MyReport) =>
 const slackText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const markdownText = (s: string) => s.replace(/([\\[\]*_`~])/g, "\\$1");
 const discordText = (s: string) => s.replace(/([\\[\]*_`~|])/g, "\\$1");
+
+/**
+ * The report as Outline Markdown, under a heading for the person: confidential pipes are left out altogether (the
+ * document is read by others), so is the summary, which counts them. Empty when nothing else is left.
+ */
+export function myReportOutline(r: MyReport, lang: Locale, name: string): string {
+  const open = r.groups.filter((g) => !g.confidential);
+  if (!open.length) return "";
+  const lines = [`## ${md(name)}`];
+  for (const g of open) {
+    lines.push("", `### ${md(placeName(lang, g))}`);
+    for (const s of SECTIONS.filter((x) => g.sections[x].length)) {
+      lines.push("", `**${md(`${tr(lang, SECTION_TITLES[s])} (${g.sections[s].length})`)}**`, "");
+      for (const t of g.sections[s]) {
+        const stage = stageName(lang, g, t);
+        lines.push(`- [${keyOf(t)}](${taskUrl(t.id)}) ${md(t.title)}${stage ? ` · ${md(stage)}` : ""}${t.viaAgent ? ` · _${md(tr(lang, "via AI"))}_` : ""}`);
+      }
+    }
+  }
+  return lines.join("\n");
+}
 
 /** The report as a chat message, in the channel's flavour of Markdown. */
 export function myReportText(format: Exclude<Format, "json">, r: MyReport, lang: Locale, day: string): string {
