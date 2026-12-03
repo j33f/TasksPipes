@@ -1392,7 +1392,22 @@
     "The instance's AI answers for my agent": "A IA da instância responde pelo meu agente",
     "When a task is handed to your agent or someone comments on one, the AI set up on this instance may write a comment — an answer, or its questions. It changes nothing else. Leave it off if Claude Code already listens through the channel.": "Quando uma tarefa é confiada ao seu agente ou alguém comenta uma, a IA configurada nesta instância pode escrever um comentário — uma resposta ou as suas perguntas. Não muda mais nada. Deixe desligado se o Claude Code já escuta pelo canal.",
     "The instance's AI now answers for your agent": "A IA da instância passa a responder pelo seu agente",
-    "The instance's AI no longer answers for your agent": "A IA da instância deixa de responder pelo seu agente"
+    "The instance's AI no longer answers for your agent": "A IA da instância deixa de responder pelo seu agente",
+    "Created or accepted": "Criadas ou aceites",
+    "My daily report": "O meu relatório diário",
+    "{self} changes by you, {agent} by your AI agent (MCP).": "{self} alterações feitas por si, {agent} pelo seu agente de IA (MCP).",
+    "via AI": "via IA",
+    "You changed nothing during this period.": "Não alterou nada durante este período.",
+    "Not delivered: {error}": "Não entregue: {error}",
+    "Report sent": "Relatório enviado",
+    "What you did each day, yourself or through your AI agent (marked “via AI”), by team and pipe: sent at the report hour when you did something.": "O que fez cada dia, por si ou através do seu agente de IA (marcado «via IA»), por equipa e pipe: enviado à hora dos relatórios nos dias em que fez algo.",
+    "See my report": "Ver o meu relatório",
+    "Send it to me by e-mail": "Enviar-mo por e-mail",
+    "And/or post it to this address:": "E/ou enviá-lo para este endereço:",
+    "Address removed": "Endereço removido",
+    "Remove the address": "Remover o endereço",
+    "Last sending {when}: failed ({error})": "Último envio {when}: falhou ({error})",
+    "Last sending {when}: delivered": "Último envio {when}: entregue"
   },
   "server": {
     "{label} is required": "{label}: obrigatório",
@@ -1887,7 +1902,18 @@
     "The AI assistant never sees confidential tasks": "O assistente de IA nunca vê as tarefas confidenciais",
     "Rules for the AI assistant": "Instruções para o assistente de IA",
     "Write a message first": "Escreva primeiro uma mensagem",
-    "Ask a question first": "Faça primeiro uma pergunta"
+    "Ask a question first": "Faça primeiro uma pergunta",
+    "Started": "Iniciadas",
+    "Dropped": "Abandonadas",
+    "Created or accepted": "Criadas ou aceites",
+    "My space": "O meu espaço",
+    "Incoming": "Recebidas",
+    "Give an address first": "Indique primeiro um endereço",
+    "From {start} to {end}: {self} changes by you, {agent} by your AI agent (MCP).": "De {start} a {end}: {self} alterações feitas por si, {agent} pelo seu agente de IA (MCP).",
+    "via AI": "via IA",
+    "Your day — {day}": "O seu dia — {day}",
+    "You receive this e-mail because you asked for your daily report (Settings › My daily report).": "Recebe este e-mail porque pediu o seu relatório diário (Definições › O meu relatório diário).",
+    "And {n} tasks of confidential pipes, shown in the app only.": "E {n} tarefas de pipes confidenciais, visíveis apenas na aplicação."
   },
   "catalog": {
     "Prêt à démarrer": "Pronta para começar",

@@ -6,6 +6,7 @@ import { checkOutlineSessions, cleanupSessions, disableUnusedInvitations, syncOu
 import { buildApp } from "./app.js";
 import { mailEnabled } from "./mail.js";
 import { cleanupReportRuns, runScheduledReports } from "./reports.js";
+import { runMyReports } from "./my-report.js";
 import { refreshIdleOutlineConnections, runScheduledOutlineExports } from "./outline-reports.js";
 import { cleanupNotifications, runNotifications, runPush } from "./notifications.js";
 import { cleanupInbox } from "./inbox.js";
@@ -135,6 +136,10 @@ setInterval(() => {
 // Reports and notifications by e-mail: checked every minute, each one sent once. E-mail can be set up while the
 // server runs (Administration › Settings): each pass checks it.
 setInterval(() => {
+  // Personal daily reports go by e-mail and/or to each person's URL: also without e-mail.
+  runMyReports()
+    .then((n) => n && app.log.info({ sent: n }, "Personal daily reports sent"))
+    .catch((err) => app.log.error({ err }, "Personal daily reports failed"));
   if (!mailEnabled()) return;
   runScheduledReports()
     .then((n) => n && app.log.info({ sent: n }, "Reports sent"))

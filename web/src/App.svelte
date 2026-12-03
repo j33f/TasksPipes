@@ -14,6 +14,7 @@
   import OAuthConsent from "./pages/OAuthConsent.svelte";
   import AccountModal from "./components/AccountModal.svelte";
   import CalendarModal from "./components/CalendarModal.svelte";
+  import MyReportModal from "./components/MyReportModal.svelte";
   import AboutModal from "./components/AboutModal.svelte";
   import InviteModal from "./components/InviteModal.svelte";
   import SearchModal from "./components/SearchModal.svelte";
@@ -232,7 +233,8 @@
   {:else if app.dialog === "about"}<AboutModal onclose={() => (app.dialog = null)} />
   {:else if app.dialog === "invite"}<InviteModal onclose={() => (app.dialog = null)} />
   {:else if app.dialog === "search"}<SearchModal onclose={() => (app.dialog = null)} />
-  {:else if app.dialog === "inbox"}<InboxModal onclose={() => (app.dialog = null)} />{/if}
+  {:else if app.dialog === "inbox"}<InboxModal onclose={() => (app.dialog = null)} />
+  {:else if app.dialog === "myReport"}<MyReportModal onclose={() => (app.dialog = null)} />{/if}
   {#if taskId}
     {#key taskId}<TaskModal id={taskId} onclose={() => app.openTask(null)} />{/key}
   {/if}
