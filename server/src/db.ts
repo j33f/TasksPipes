@@ -1045,6 +1045,30 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_url text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_format text NOT NULL DEFAULT 'json';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_secret text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS my_report_last jsonb;
+-- One's daily report published to Outline too (my-report-outline.ts), with one's own Outline account (an API key, or
+-- OAuth tokens, encrypted, as pipe_outline_exports): in a collection or under a document, year › quarter › day, one
+-- document per person ('person') or one per day shared by those who publish there ('day'). Published once per day:
+-- report_runs ('my-outline:<user_id>').
+CREATE TABLE IF NOT EXISTS user_outline_reports (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  outline_url text NOT NULL,
+  api_key text NOT NULL,
+  oauth boolean NOT NULL DEFAULT false,
+  refresh_token text,
+  token_expires_at timestamptz,
+  outline_user text,
+  mode text NOT NULL DEFAULT 'person' CHECK (mode IN ('person', 'day')),
+  collection_id text NOT NULL,
+  parent_doc_id text,
+  place_title text NOT NULL,
+  place_url text,
+  key_refused boolean NOT NULL DEFAULT false,
+  last_error text,
+  last_error_at timestamptz,
+  last_export_at timestamptz,
+  last_export_url text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 -- The last history entry the AI replies looked at (one row; locked by the instance working on it).
 CREATE TABLE IF NOT EXISTS ai_reply_cursor (
   id int PRIMARY KEY CHECK (id = 1),

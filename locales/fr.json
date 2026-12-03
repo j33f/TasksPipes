@@ -1407,7 +1407,21 @@
     "Address removed": "Adresse retirée",
     "Remove the address": "Retirer l'adresse",
     "Last sending {when}: failed ({error})": "Dernier envoi {when} : échec ({error})",
-    "Last sending {when}: delivered": "Dernier envoi {when} : remis"
+    "Last sending {when}: delivered": "Dernier envoi {when} : remis",
+    "And/or publish it in Outline:": "Et/ou le publier dans Outline :",
+    "One document per day of mine": "Un document à moi par jour",
+    "One document per day, shared with those who publish there": "Un document par jour, partagé avec ceux qui y publient",
+    "Collection or document": "Collection ou document",
+    "Address of an Outline collection or document": "Adresse d'une collection ou d'un document Outline",
+    "Filed by year, then quarter: {path}.": "Rangé par année, puis par trimestre : {path}.",
+    "Q{n}": "T{n}",
+    "Your reports are published as your Outline account.": "Vos rapports sont publiés au nom de votre compte Outline.",
+    "One document per day, shared, in": "Un document par jour, partagé, dans",
+    "One document per day of mine, in": "Un document à moi par jour, dans",
+    "Outline refused your account: connect it again to start again.": "Outline a refusé votre compte : connectez-le à nouveau pour reprendre.",
+    "Last attempt {when}: {error}": "Dernière tentative {when} : {error}",
+    "Stop publishing in Outline": "Arrêter la publication dans Outline",
+    "Publish it in Outline": "Le publier dans Outline"
   },
   "server": {
     "{label} is required": "{label} requis",
@@ -1913,7 +1927,17 @@
     "via AI": "via IA",
     "Your day — {day}": "Votre journée — {day}",
     "You receive this e-mail because you asked for your daily report (Settings › My daily report).": "Vous recevez cet e-mail parce que vous avez demandé votre rapport quotidien (Paramètres › Mon rapport quotidien).",
-    "And {n} tasks of confidential pipes, shown in the app only.": "Et {n} tâches de pipes confidentiels, visibles dans l'application seulement."
+    "And {n} tasks of confidential pipes, shown in the app only.": "Et {n} tâches de pipes confidentiels, visibles dans l'application seulement.",
+    "Q{n}": "T{n}",
+    "Activity report of {date}": "Rapport d'activité du {date}",
+    "Give the address of an Outline collection or document": "Donnez l'adresse d'une collection ou d'un document Outline",
+    "Choose one document per person or one per day": "Choisissez un document par personne ou un par jour",
+    "Outline refused this key or this place: {error}": "Outline a refusé cette clé ou cet emplacement : {error}",
+    "Your daily report is no longer published to Outline": "Votre rapport quotidien n'est plus publié dans Outline",
+    "Outline ended the connection made for your daily report: {error}": "Outline a mis fin à la connexion faite pour votre rapport quotidien : {error}",
+    "Outline refused the API key given for your daily report: {error}": "Outline a refusé la clé d'API donnée pour votre rapport quotidien : {error}",
+    "Connect your Outline account again in Settings › My daily report to start again.": "Connectez à nouveau votre compte Outline dans Paramètres › Mon rapport quotidien pour reprendre.",
+    "You receive this e-mail because you asked for your daily report in Outline (Settings › My daily report).": "Vous recevez cet e-mail parce que vous avez demandé votre rapport quotidien dans Outline (Paramètres › Mon rapport quotidien)."
   },
   "catalog": {}
 }

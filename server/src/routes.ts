@@ -30,6 +30,7 @@ import { accountRoutes } from "./account.js";
 import { tokenRoutes } from "./api.js";
 import { queueWebhooks, webhookRoutes } from "./webhooks.js";
 import { myReportRoutes } from "./my-report.js";
+import { myReportOutlineRoutes } from "./my-report-outline.js";
 import { mentionRecipients, mentionable, mentionedIds, newMentions } from "./mentions.js";
 import { occurrencesBetween, presentRecurrence, recurrenceRoutes, type RecordCreated, type Rule } from "./recurrence.js";
 import { LIMITS, perPerson, rateLimited } from "./rate-limit.js";
@@ -757,6 +758,7 @@ export async function apiRoutes(app: FastifyInstance) {
   await app.register(tokenRoutes);
   await app.register(webhookRoutes);
   await app.register(myReportRoutes);
+  await app.register(myReportOutlineRoutes);
   await app.register(recurrenceRoutes);
   await app.register(labelRoutes);
   await app.register(pushRoutes);

@@ -5,6 +5,7 @@
   import { t } from "../lib/i18n.svelte";
   import type { MyReportSettings, Webhook } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import MyReportOutline from "./MyReportOutline.svelte";
 
   /** Settings: where one's personal daily report goes (e-mail, a URL of one's own), and a look at it. */
   let settings = $state<MyReportSettings | null>(null);
@@ -103,6 +104,7 @@
         </div>
       {/if}
     {/if}
+    <MyReportOutline />
   {/if}
   {#if error}<p class="error-text small">{error}</p>{/if}
 </div>

@@ -162,6 +162,14 @@
     }
   });
 
+  // "/?settings" (back from connecting one's daily report to Outline) opens the settings.
+  $effect(() => {
+    if (app.me && router.params.has("settings")) {
+      app.dialog = "settings";
+      setParams({ settings: null }, { replace: true });
+    }
+  });
+
   // Ctrl/⌘ + K opens the search from anywhere once signed in.
   function onkeydown(e: KeyboardEvent) {
     if (app.me && isSearchShortcut(e)) {

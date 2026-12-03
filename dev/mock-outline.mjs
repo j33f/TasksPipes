@@ -12,6 +12,8 @@ const users = {
 const apiKeys = {
   "erin-token": { id: "55555555-5555-4555-8555-555555555555", name: "Erin Moreau", email: "erin@example.com", avatarUrl: null },
   "frank-token": { id: "66666666-6666-4666-8666-666666666666", name: "Frank Girard", email: "frank@example.com", avatarUrl: null },
+  // Revoked by the tests of the personal daily report in Outline.
+  "ivan-token": { id: "88888888-8888-4888-8888-888888888888", name: "Ivan Blanc", email: "ivan@example.com", avatarUrl: null },
   // Connected with OAuth only (code=gina-token).
   "gina-token": { id: "77777777-7777-4777-8777-777777777777", name: "Gina Roux", email: "gina@example.com", avatarUrl: null },
 };
@@ -19,6 +21,8 @@ const docs = [
   { id: "doc-1", title: "Roadmap 2027", url: "/doc/roadmap-2027-abc123", updatedAt: new Date().toISOString(), collectionId: "col-1" },
   { id: "doc-2", title: "Guide d'onboarding", url: "/doc/guide-onboarding-def456", updatedAt: new Date().toISOString(), collectionId: "col-1" },
 ];
+
+const collections = [{ id: "col-1", name: "Général", url: "/collection/general-xyz789" }];
 
 let failing = { times: 0, status: 503, created: false };
 
@@ -85,14 +89,32 @@ http.createServer((req, res) => {
     switch (req.url) {
       case "/api/auth.info": return send(200, { data: { user, team: { id: "team-1", name: "Demo" } } });
       case "/api/users.list": return send(200, { data: input.offset ? [] : Object.values(users).filter((u) => user.admin || !u.isSuspended) });
-      case "/api/documents.list": return send(200, { data: input.parentDocumentId ? docs.filter((d) => d.parentDocumentId === input.parentDocumentId).reverse() : docs });
+      case "/api/documents.list": {
+        // parentDocumentId null: the documents at the root of the collection.
+        const listed = input.parentDocumentId ? docs.filter((d) => d.parentDocumentId === input.parentDocumentId).reverse()
+          : input.parentDocumentId === null ? docs.filter((d) => d.collectionId === input.collectionId && !d.parentDocumentId).reverse()
+            : docs;
+        if (!("parentDocumentId" in input)) return send(200, { data: listed });
+        const offset = input.offset ?? 0;
+        return send(200, { data: listed.slice(offset, offset + (input.limit ?? 25)) });
+      }
+      case "/api/collections.info": {
+        const c = collections.find((x) => x.id === input.id || x.url.endsWith(input.id));
+        return c ? send(200, { data: c }) : send(404, { ok: false, message: "Not found" });
+      }
+      case "/api/documents.update": {
+        const d = docs.find((x) => x.id === input.id);
+        if (!d) return send(404, { ok: false, message: "Not found" });
+        d.text = input.append || input.editMode === "append" ? `${d.text ?? ""}${input.text}` : input.text;
+        return send(200, { data: d });
+      }
       case "/api/documents.search":
         return send(200, { data: docs.filter((d) => d.title.toLowerCase().includes(String(input.query).toLowerCase())).map((document) => ({ document })) });
       case "/api/documents.info": {
         const d = docs.find((x) => x.id === input.id || x.url.endsWith(input.id));
         return d ? send(200, { data: d }) : send(404, { ok: false, message: "Not found" });
       }
-      case "/api/collections.list": return send(200, { data: [{ id: "col-1", name: "Général" }] });
+      case "/api/collections.list": return send(200, { data: collections });
       case "/api/documents.create": {
         const parent = input.parentDocumentId && docs.find((x) => x.id === input.parentDocumentId);
         if (input.parentDocumentId && !parent) return send(404, { ok: false, message: "Parent document not found" });
