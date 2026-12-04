@@ -279,7 +279,7 @@ on or off per pipe in its settings — the members of the team estimate tasks to
 - **Daily activity report** (*Reports* on a pipe, or in its menu): for a day, from the day before at the report hour
   to that day at the report hour — tasks new in the pipe, started, done, blocked, dropped, and those still in
   progress or blocked at the end. Any day can be shown.
-- **My daily report** (*Settings* › *My daily report*, *See my report*): what one did oneself during a day, across
+- **My daily report** (the *My daily report* button of *My dashboard* and *My tasks*, or *Settings* › *My daily report*, *See my report*): what one did oneself during a day, across
   every pipe, grouped by team (or personal space) then by pipe — tasks created or accepted, started, done, blocked,
   dropped, and those one worked on still in progress or blocked at the end. What one's **AI agent** did over MCP is
   marked **via AI**, and the counts tell both apart. Each person chooses where it goes, every day at the report hour
