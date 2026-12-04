@@ -1915,6 +1915,7 @@
     "The AI answered {status}: {error}": "La IA respondió {status}: {error}",
     "The AI could not be reached: {error}": "No se pudo contactar con la IA: {error}",
     "The AI's answer could not be read": "No se pudo leer la respuesta de la IA",
+    "The AI gave no answer: it may have run out of tokens": "La IA no respondió nada: quizá agotó su límite de tokens",
     "This AI is on an internal address: allow internal addresses first": "Esta IA está en una dirección interna: permita primero las direcciones internas",
     "No AI assistant is set up on this instance": "No hay ningún asistente de IA configurado en esta instancia",
     "The AI assistant never sees confidential tasks": "El asistente de IA nunca ve las tareas confidenciales",

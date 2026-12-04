@@ -65,7 +65,8 @@
 
   {#if error}<div class="error-text">{error}</div>{/if}
 
-  {#if report?.groups.length}
+  <!-- Confidential pipes never go to an AI: a day with only those has nothing to sum up. -->
+  {#if report?.groups.some((g) => !g.confidential)}
     {#if app.me?.features.ai}
       <button type="button" class="btn neutral small" disabled={summing} onclick={sumUp}>
         <Icon name="sparkles" size={16} />{summing ? t("The assistant sums up your day…") : t("Sum up my day")}
