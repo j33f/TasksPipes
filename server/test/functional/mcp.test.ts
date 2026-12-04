@@ -175,6 +175,21 @@ describe("a read-only agent", () => {
     expect((await tool(token, "get_task", { taskId: secretTask })).error).toBe("Task not found");
     expect((await tool(token, "get_pipe", { pipeId: secretPipe })).error).toBe("Pipe not found");
   });
+
+  it("reads the person's daily report, to sum it up, without its confidential pipes", async () => {
+    const report = await tool(token, "daily_report");
+    expect(report.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const text = JSON.stringify(report);
+    expect(text).toContain("Zephyr personal");
+    expect(text).toContain("Zephyr team");
+    expect(text).not.toContain("Zephyr secret");
+    expect(text).not.toContain("Garde");
+    const mine = report.places.find((p: { place: string }) => p.place === "My space › Mine");
+    expect(mine.created).toEqual([expect.objectContaining({ title: "Zephyr personal", key: expect.stringMatching(/^TP-\d+$/), viaAgent: false })]);
+    // Another day: nothing done then.
+    expect(await tool(token, "daily_report", { date: "2001-01-01" })).toMatchObject({ day: "2001-01-01", places: [] });
+    expect((await tool(token, "daily_report", { date: "tomorrow" })).error).toBeTruthy();
+  });
 });
 
 describe("an agent limited to a team space, allowed to write", () => {
@@ -189,6 +204,12 @@ describe("an agent limited to a team space, allowed to write", () => {
     expect((await tool(token, "get_task", { taskId: personalTask })).error).toBe("Task not found");
     expect((await tool(token, "create_task", { pipeId: personalPipe, title: "Outside" })).error).toBe("Pipe not found");
     expect((await tool(token, "add_comment", { taskId: personalTask, body: "Hi" })).error).toBe("Task not found");
+  });
+
+  it("reads only its space in the daily report", async () => {
+    const places = (await tool(token, "daily_report")).places.map((p: { place: string }) => p.place);
+    expect(places).toContain("Agents team › Team board");
+    expect(places.every((p: string) => p.startsWith("Agents team ›"))).toBe(true);
   });
 
   it("acts as its owner, recorded via the agent in the history", async () => {

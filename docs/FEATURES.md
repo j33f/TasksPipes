@@ -279,14 +279,16 @@ on or off per pipe in its settings — the members of the team estimate tasks to
 - **Daily activity report** (*Reports* on a pipe, or in its menu): for a day, from the day before at the report hour
   to that day at the report hour — tasks new in the pipe, started, done, blocked, dropped, and those still in
   progress or blocked at the end. Any day can be shown.
-- **My daily report** (*Settings* › *My daily report*, *See my report*): what one did oneself during a day, across
+- **My daily report** (the *My daily report* button of *My dashboard* and *My tasks*, or *Settings* › *My daily report*, *See my report*): what one did oneself during a day, across
   every pipe, grouped by team (or personal space) then by pipe — tasks created or accepted, started, done, blocked,
   dropped, and those one worked on still in progress or blocked at the end. What one's **AI agent** did over MCP is
   marked **via AI**, and the counts tell both apart. Each person chooses where it goes, every day at the report hour
   when they did something: **by e-mail**, and/or **to an address of theirs** — signed JSON (event `report.daily`,
   same headers and HMAC-SHA256 signature as a pipe's webhooks, with its own secret) or a message for a Slack,
   Mattermost, Microsoft Teams or Discord channel, with the same protections as webhooks (https, no internal
-  address). *See my report* opens on the day in progress; *Test* sends that report at once and the settings show how the last sending went. Confidential
+  address). *See my report* opens on the day in progress; **Sum up my day** (once an administrator has connected an
+  AI) asks the AI for a few sentences on it, on demand, never with confidential pipes — without one, one's AI agent
+  can do it over MCP (`daily_report`); *Test* sends that report at once and the settings show how the last sending went. Confidential
   pipes stay in the app: an address only gets how many of their tasks moved.
   It can also be **published in Outline**, with one's own Outline account (connected with OAuth, or an API key), in a
   collection or under a document, filed by year then quarter (`2026 › Q4`): **one document per person and day**
@@ -440,6 +442,9 @@ A search only finds what you could open in the app, checked in the database quer
 left to do for ACME?"* — in a few sentences, with the tasks it relies on, to open them. The AI turns the question into
 searches, reads only the tasks they find among those you can see (title, place, owner, excerpt; never confidential
 ones) and names the ones that answer.
+
+**Sum up my day**, in the daily report window, asks the AI for a short summary of that day: what was achieved, what
+is under way, what is blocked. Confidential pipes never reach it.
 
 ## My tasks and Next action
 

@@ -8,6 +8,7 @@
  * team-only pipes stay in the app: a URL only gets how many of their tasks moved.
  */
 import crypto from "node:crypto";
+import { aiConfig, complete } from "./ai.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { config } from "./config.js";
 import { one, query, type Queryable } from "./db.js";
@@ -226,6 +227,46 @@ const stageName = (lang: Locale, g: MyGroup, t: MyTask) => (g.pipe && t.stage ? 
 const when = (iso: string, lang: Locale) =>
   new Intl.DateTimeFormat(intlTag(lang), { timeZone: config.timezone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
+/**
+ * The report as facts for an AI (the instance's, or the person's agent over MCP): confidential pipes are left out
+ * altogether, counts included, since they count them; column names in the person's language.
+ */
+export function myReportFacts(r: MyReport, lang: Locale, keep: (g: MyGroup) => boolean = () => true) {
+  return {
+    period: r.period,
+    places: r.groups
+      .filter((g) => !g.confidential && keep(g))
+      .map((g) => ({
+        place: placeName(lang, g),
+        ...Object.fromEntries(
+          SECTIONS.filter((s) => g.sections[s].length).map((s) => [
+            s,
+            g.sections[s].map((t) => ({ key: keyOf(t), title: t.title, stage: stageName(lang, g, t), viaAgent: t.viaAgent })),
+          ])
+        ),
+      })),
+  };
+}
+
+const SUMMARY_RULES = (tag: string) => `You summarize a person's work day in a task manager, for that person.
+Their daily report is given as JSON: by place (team or personal space › pipe), the tasks they created or accepted,
+started, finished (done), blocked or dropped during the period, and those still in progress or still blocked at its
+end; "viaAgent" marks what their AI agent did for them.
+Write a short summary addressed to the person ("you"), 3 to 6 sentences or a few bullet points: what was achieved,
+what is under way, what is blocked and may need their attention. Name tasks by key (e.g. TP-12) when it helps.
+Use only what the report says, invent nothing. Write in the language of the BCP 47 tag ${tag}.
+Answer with the summary only, in plain text or short Markdown.`;
+
+/** The instance's AI summary of the person's report for a day (never its confidential pipes): null when there is nothing to tell. */
+export async function summarizeMyReport(userId: string, day: string, lang: Locale): Promise<string | null> {
+  const cfg = aiConfig();
+  if (!cfg?.model) throw bad("No AI assistant is set up on this instance");
+  const facts = myReportFacts(await myDailyReport(userId, day), lang);
+  if (!facts.places.length) return null;
+  const text = await complete(cfg, SUMMARY_RULES(intlTag(lang)), [{ role: "user", content: JSON.stringify({ day, ...facts }) }], { maxTokens: 1500 });
+  return text.trim().slice(0, 4000) || null;
+}
+
 const summary = (lang: Locale, r: MyReport) =>
   tr(lang, "From {start} to {end}: {self} changes by you, {agent} by your AI agent (MCP).", {
     start: when(r.period.start, lang), end: when(r.period.end, lang), self: r.counts.self, agent: r.counts.agent,
@@ -442,6 +483,12 @@ export async function myReportRoutes(app: FastifyInstance) {
       for (const s of SECTIONS) for (const t of g.sections[s]) t.stage = g.pipe && t.stage ? localize(lang, stageLabel(g.pipe.kind, t.stage) ?? t.stage) : t.stage;
     }
     return { day, hour: config.reportHour, timezone: config.timezone, ...report };
+  });
+
+  // The instance's AI sums the day up (a paid call: on demand only, within the assistant's limits).
+  app.post<{ Body: { date?: unknown } | undefined }>("/me/daily-report/summary", rateLimited(LIMITS.assistant), async (req) => {
+    const day = reportDay(typeof req.body?.date === "string" ? req.body.date : undefined, currentReportDay());
+    return { day, summary: await summarizeMyReport(me(req), day, localeOf(req)) };
   });
 
   app.get("/me/daily-report/settings", async (req) => settingsOf(me(req)));

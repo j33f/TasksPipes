@@ -49,7 +49,8 @@ follows Outline's look and feel.
   report per task type for development pipes, readable in the app and sent by e-mail at 18:00 if asked.
 - **My daily report** — what you did each day across every pipe, by team and pipe, with what your AI agent did
   marked "via AI": in the app, by e-mail, posted to an address of yours (signed JSON, Slack, Mattermost,
-  Teams or Discord) and/or published in Outline (one document per person, or one shared per day).
+  Teams or Discord) and/or published in Outline (one document per person, or one shared per day). Opened from
+  *My dashboard* and *My tasks*; summed up on demand by the instance's AI, or by your AI agent over MCP.
 - **Notifications by e-mail** — tasks sent to you, given to you or refused, comments and due dates, at once, in a
   daily digest or not at all, as each person chooses.
 - **Notifications in the app** — a bell with the unread count; a click goes to the task, shown in yellow on its
