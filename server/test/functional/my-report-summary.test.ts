@@ -12,6 +12,7 @@ let alice: Agent;
 let server: http.Server, url = "";
 const prompts: any[] = [];
 const summary = "You finished TP-1 and started the release notes.";
+let answer = `  ${summary}\n`;
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -20,7 +21,7 @@ beforeAll(async () => {
     req.on("end", () => {
       prompts.push(JSON.parse(raw));
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ choices: [{ message: { content: `  ${summary}\n` } }] }));
+      res.end(JSON.stringify({ choices: [{ message: { content: answer } }] }));
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -59,6 +60,7 @@ describe("the summary of one's daily report", () => {
     expect(res.body).toEqual({ day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), summary });
     const sent = prompts.at(-1);
     expect(sent.model).toBe("m");
+    expect(sent.max_tokens).toBe(4000);
     const [system, user] = sent.messages;
     expect(system.content).toContain("fr-FR");
     expect(user.content).toContain("Write the release notes");
@@ -73,5 +75,14 @@ describe("the summary of one's daily report", () => {
     expect(prompts.length).toBe(calls);
     // A day that is not one: the day in progress, as for the report itself.
     expect((await summarize("someday")).body.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("fails on an empty answer rather than saying there is nothing to tell", async () => {
+    // A model that reasons first may spend all its tokens doing so, and answer nothing.
+    answer = "\n  ";
+    const res = await summarize();
+    answer = `  ${summary}\n`;
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("The AI gave no answer: it may have run out of tokens");
   });
 });

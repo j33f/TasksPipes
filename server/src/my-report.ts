@@ -257,14 +257,16 @@ what is under way, what is blocked and may need their attention. Name tasks by k
 Use only what the report says, invent nothing. Write in the language of the BCP 47 tag ${tag}.
 Answer with the summary only, in plain text or short Markdown.`;
 
-/** The instance's AI summary of the person's report for a day (never its confidential pipes): null when there is nothing to tell. */
+/** The instance's AI summary of the person's report for a day (never its confidential pipes): null when there is nothing to tell, outside them. */
 export async function summarizeMyReport(userId: string, day: string, lang: Locale): Promise<string | null> {
   const cfg = aiConfig();
   if (!cfg?.model) throw bad("No AI assistant is set up on this instance");
   const facts = myReportFacts(await myDailyReport(userId, day), lang);
   if (!facts.places.length) return null;
-  const text = await complete(cfg, SUMMARY_RULES(intlTag(lang)), [{ role: "user", content: JSON.stringify({ day, ...facts }) }], { maxTokens: 1500 });
-  return text.trim().slice(0, 4000) || null;
+  const text = await complete(cfg, SUMMARY_RULES(intlTag(lang)), [{ role: "user", content: JSON.stringify({ day, ...facts }) }], { maxTokens: 4000 });
+  // An empty answer is a failure, not an empty day: a model that reasons first can spend all its tokens doing so.
+  if (!text.trim()) throw bad("The AI gave no answer: it may have run out of tokens");
+  return text.trim().slice(0, 4000);
 }
 
 const summary = (lang: Locale, r: MyReport) =>

@@ -57,4 +57,13 @@ describe("the daily report window", () => {
     await screen.findByText("You changed nothing during this period.");
     expect(screen.queryByRole("button", { name: "Sum up my day" })).toBeNull();
   });
+
+  it("offers nothing to sum up on a day with only confidential pipes: they never go to an AI", async () => {
+    me({ ai: true }, true);
+    groups = [{ ...REPORT.groups[0], confidential: true }];
+    render(MyReportModal, { onclose: () => {} });
+    await screen.findByText("Write the notes");
+    expect(screen.queryByRole("button", { name: "Sum up my day" })).toBeNull();
+    expect(screen.queryByText("Your AI agent can sum it up: ask it for your daily report (MCP).")).toBeNull();
+  });
 });
