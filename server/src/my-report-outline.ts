@@ -19,7 +19,7 @@ import { one, query, type Row } from "./db.js";
 import { bad, HttpError } from "./errors.js";
 import { intlTag, localeOf, tr, type Locale } from "./i18n.js";
 import { escape, mailEnabled, mailLayout, sendHtmlMail } from "./mail.js";
-import { myDailyReport, myReportOutline } from "./my-report.js";
+import { myDailyReport, myReportOutline, summaryToSend } from "./my-report.js";
 import { absoluteOutlineUrl, outlineApi, OutlineError, type OutlineCall, type OutlineDocument } from "./outline.js";
 import { expiryOf, messageOf, refreshGrant, refused, storedCaller, transient, type AccountStore } from "./outline-reports.js";
 import { claim } from "./reports.js";
@@ -265,7 +265,8 @@ async function warnOwner(row: Row, message: string) {
 /** Publishes a person's report of `day`; records the outcome, and tells them when Outline refuses their account. */
 async function publishFor(row: Row, day: string, now: Date, retrying: boolean): Promise<OutlineDocument | null> {
   const lang: Locale = row.locale ?? config.defaultLocale;
-  const section = myReportOutline(await myDailyReport(row.user_id, day), lang, row.name);
+  const report = await myDailyReport(row.user_id, day);
+  const section = myReportOutline(report, lang, row.name, await summaryToSend(report, day, lang));
   if (!section) return null;
   try {
     const place: Place = { collectionId: row.collection_id, parentDocId: row.parent_doc_id, title: row.place_title, url: row.place_url };
