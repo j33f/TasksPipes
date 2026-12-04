@@ -34,3 +34,7 @@ export function typedMention(text: string, caret: number): { start: number; quer
 /** Who may be mentioned on a task (people who can open it). */
 export const mentionableOn = (taskId: string) => (q: string) =>
   api.get<Mentionable[]>(`/tasks/${taskId}/mentionable?q=${encodeURIComponent(q)}`);
+
+/** Who may be mentioned in a task being written: those who will open it, in that space and pipe (or its incoming). */
+export const mentionableIn = (spaceId: string, pipeId: string | null) => (q: string) =>
+  api.get<Mentionable[]>(`/spaces/${spaceId}/mentionable?${pipeId ? `pipeId=${pipeId}&` : ""}q=${encodeURIComponent(q)}`);
