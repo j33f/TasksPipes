@@ -380,15 +380,14 @@ describe("tasks handed to one's AI agent", () => {
     expect(handed.events.at(-1)).toMatchObject({ from: { assignee: { id: aliceId } }, to: { assignee: { id: aliceId, agent: true } } });
     expect(handed.events.at(-1).from.assignee.agent).toBeUndefined();
 
-    // The agent finds it among the tasks assigned to it.
+    // The agent finds it among the tasks assigned to it (other test files may have handed Alice's agent some too).
     const mine = await tool(token, "agent_tasks");
-    expect(mine.tasks.map((t: { id: string }) => t.id)).toEqual([task]);
-    expect(mine.tasks[0]).toMatchObject({ assignedToAgent: true, assignedToYou: true });
+    expect(mine.tasks.find((t: { id: string }) => t.id === task)).toMatchObject({ assignedToAgent: true, assignedToYou: true });
 
     // Given to someone else, it is no longer the agent's.
     await alice.patch(`/api/tasks/${task}`, { assigneeId: bobId });
     expect((await alice.get(`/api/tasks/${task}`)).body.assignee).toMatchObject({ id: bobId, agent: false });
-    expect((await tool(token, "agent_tasks")).tasks).toEqual([]);
+    expect((await tool(token, "agent_tasks")).tasks.map((t: { id: string }) => t.id)).not.toContain(task);
   });
 
   it("can be handed by the agent itself, for its person's own tasks", async () => {

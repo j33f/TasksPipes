@@ -78,7 +78,8 @@ describe("The personal daily report in Outline", () => {
     expect(res.body).toMatchObject({ mode: "day", placeKind: "collection", placeTitle: "Général", outlineUser: "Alice Martin", connection: "key", lastError: null });
     // The key is never given back, and is stored encrypted.
     expect(JSON.stringify(res.body)).not.toContain("alice-token");
-    const stored = await pool.query(`SELECT o.api_key FROM user_outline_reports o JOIN users u ON u.id = o.user_id WHERE u.name = 'Alice Martin'`);
+    // By id: the same person may exist twice, signed in from two Outline instances by other test files.
+    const stored = await pool.query(`SELECT api_key FROM user_outline_reports WHERE user_id = $1`, [(await alice.get("/api/me")).body.user.id]);
     expect(stored.rows[0].api_key).not.toContain("alice-token");
     expect((await bob.put(settings, { apiKey: "bob-token", place: "col-1", mode: "day" })).body.placeKind).toBe("collection");
     // Under a document, one document per person (the default).
