@@ -1918,6 +1918,7 @@
     "The AI could not be reached: {error}": "L'IA est injoignable : {error}",
     "The AI's answer could not be read": "La réponse de l'IA est illisible",
     "The AI gave no answer: it may have run out of tokens": "L'IA n'a rien répondu : elle a peut-être épuisé sa limite de jetons",
+    "Summary of the day": "Résumé de la journée",
     "This AI is on an internal address: allow internal addresses first": "Cette IA est sur une adresse interne : autorisez d'abord les adresses internes",
     "No AI assistant is set up on this instance": "Aucun assistant IA n'est configuré sur cette instance",
     "The AI assistant never sees confidential tasks": "L'assistant IA ne voit jamais les tâches confidentielles",

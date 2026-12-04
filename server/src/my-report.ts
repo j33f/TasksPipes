@@ -241,32 +241,103 @@ export function myReportFacts(r: MyReport, lang: Locale, keep: (g: MyGroup) => b
         ...Object.fromEntries(
           SECTIONS.filter((s) => g.sections[s].length).map((s) => [
             s,
-            g.sections[s].map((t) => ({ key: keyOf(t), title: t.title, stage: stageName(lang, g, t), viaAgent: t.viaAgent })),
+            g.sections[s].map((t) => ({ id: t.id, key: keyOf(t), title: t.title, stage: stageName(lang, g, t), viaAgent: t.viaAgent })),
           ])
         ),
       })),
   };
 }
 
-const SUMMARY_RULES = (tag: string) => `You summarize a person's work day in a task manager, for that person.
-Their daily report is given as JSON: by place (team or personal space › pipe), the tasks they created or accepted,
-started, finished (done), blocked or dropped during the period, and those still in progress or still blocked at its
-end; "viaAgent" marks what their AI agent did for them.
-Write a short summary addressed to the person ("you"), 3 to 6 sentences or a few bullet points: what was achieved,
-what is under way, what is blocked and may need their attention. Name tasks by key (e.g. TP-12) when it helps.
-Use only what the report says, invent nothing. Write in the language of the BCP 47 tag ${tag}.
-Answer with the summary only, in plain text or short Markdown.`;
+const SUMMARY_RULES = (tag: string) => `You write the summary of a work day in a task manager, for a status report a manager can read.
+The day is given as JSON: by place ("Team › Pipe": a project, a client, an area of work), the tasks created or
+accepted, started, finished (done), blocked or dropped during the period, and those still in progress or still blocked
+at its end, each with its title and the start of its description; "viaAgent" marks work done by the person's AI agent.
 
-/** The instance's AI summary of the person's report for a day (never its confidential pipes): null when there is nothing to tell, outside them. */
-export async function summarizeMyReport(userId: string, day: string, lang: Locale): Promise<string | null> {
+Write Markdown only, in this form, one block per place that has something worth telling, the most significant first:
+
+**<place, as given>**
+- <one fact>
+- <another fact>
+
+Rules:
+- Each bullet is one short, factual, impersonal statement of an outcome or a state, in the past tense or as a noun
+  phrase: "Mise en production suite aux derniers correctifs", "Refonte du formulaire de contact en cours". Never
+  address the reader ("you") nor name a person.
+- Synthesize: group related tasks into one bullet and say what was achieved and why it matters, drawn from titles and
+  descriptions. Never just list tasks, never "task X finished", no task keys or numbers.
+- Work done by the AI agent counts like the rest: never leave a task out because "viaAgent" is true; summarize it
+  the same way, without saying who did it.
+- 1 to 4 bullets per place. Put what is blocked last, starting with "Blocked:" in the language of the summary,
+  with the reason when the report gives it. Leave out minor housekeeping.
+- Use only what the report says, invent nothing. No introduction, no conclusion, no other heading.
+- Write in the language of the BCP 47 tag ${tag}.`;
+
+/** Enough of each task's description for the AI to tell what the work was about. */
+const DESCRIPTION_CHARS = 500;
+
+/** The facts of a report, each task with the start of its description (none when empty). */
+async function withDescriptions(facts: ReturnType<typeof myReportFacts>) {
+  const tasks = facts.places.flatMap((p) => SECTIONS.flatMap((s) => ((p as Record<string, unknown>)[s] as { id: string }[] | undefined) ?? []));
+  const { rows } = await query<{ id: string; description: string }>(
+    `SELECT id, left(description, $2) AS description FROM tasks WHERE id = ANY($1) AND description <> ''`,
+    [[...new Set(tasks.map((t) => t.id))], DESCRIPTION_CHARS]
+  );
+  const of = new Map(rows.map((r) => [r.id, r.description.trim()]));
+  return {
+    ...facts,
+    places: facts.places.map((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [
+      k,
+      Array.isArray(v) ? v.map(({ id, ...t }) => ({ ...t, ...(of.get(id) ? { description: of.get(id) } : {}) })) : v,
+    ]))),
+  };
+}
+
+/** The instance's AI summary of a report (never its confidential pipes): null when there is nothing to tell, outside them. */
+async function summarize(r: MyReport, day: string, lang: Locale): Promise<string | null> {
   const cfg = aiConfig();
   if (!cfg?.model) throw bad("No AI assistant is set up on this instance");
-  const facts = myReportFacts(await myDailyReport(userId, day), lang);
+  const facts = myReportFacts(r, lang);
   if (!facts.places.length) return null;
-  const text = await complete(cfg, SUMMARY_RULES(intlTag(lang)), [{ role: "user", content: JSON.stringify({ day, ...facts }) }], { maxTokens: 4000 });
+  const text = await complete(cfg, SUMMARY_RULES(intlTag(lang)), [{ role: "user", content: JSON.stringify({ day, ...(await withDescriptions(facts)) }) }], { maxTokens: 4000 });
   // An empty answer is a failure, not an empty day: a model that reasons first can spend all its tokens doing so.
   if (!text.trim()) throw bad("The AI gave no answer: it may have run out of tokens");
   return text.trim().slice(0, 4000);
+}
+
+/** The instance's AI summary of the person's report for a day, asked from the app. */
+export async function summarizeMyReport(userId: string, day: string, lang: Locale): Promise<string | null> {
+  return summarize(await myDailyReport(userId, day), day, lang);
+}
+
+/**
+ * The summary that heads a report sent by e-mail or to a URL, when the instance has an AI: null without one, or when
+ * it fails (the report goes out all the same, without it).
+ */
+export async function summaryToSend(r: MyReport, day: string, lang: Locale): Promise<string | null> {
+  if (!aiConfig()?.model) return null;
+  try {
+    return await summarize(r, day, lang);
+  } catch (err) {
+    console.warn(`Daily report summary skipped: ${(err as Error).message}`);
+    return null;
+  }
+}
+
+/** The AI's summary (bold place lines and "- " bullets) as e-mail HTML: everything escaped, only those two kept. */
+export function summaryHtml(text: string, st: ReturnType<typeof mailStyle>): string {
+  const inline = (s: string) => escape(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  const out: string[] = [];
+  let items: string[] = [];
+  const flush = () => { if (items.length) out.push(st.list(items)); items = []; };
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    const bullet = /^[-*•]\s+(.*)$/.exec(line);
+    if (bullet) { items.push(inline(bullet[1])); continue; }
+    flush();
+    if (line) out.push(`<p style="margin:10px 0 2px">${inline(line)}</p>`);
+  }
+  flush();
+  return out.join("");
 }
 
 const summary = (lang: Locale, r: MyReport) =>
@@ -274,8 +345,9 @@ const summary = (lang: Locale, r: MyReport) =>
     start: when(r.period.start, lang), end: when(r.period.end, lang), self: r.counts.self, agent: r.counts.agent,
   });
 
-export function myReportEmail(r: MyReport, lang: Locale, day: string, theme: MailTheme = null) {
+export function myReportEmail(r: MyReport, lang: Locale, day: string, theme: MailTheme = null, aiSummary: string | null = null) {
   const st = mailStyle(theme);
+  const head = aiSummary ? st.heading(tr(lang, "Summary of the day")) + st.box(summaryHtml(aiSummary, st)) : "";
   const viaAi = st.muted(` · ${escape(tr(lang, "via AI"))}`, "font-weight:600");
   const body = r.groups.map((g) => {
     const sections = SECTIONS.filter((s) => g.sections[s].length).map((s) => {
@@ -293,7 +365,7 @@ export function myReportEmail(r: MyReport, lang: Locale, day: string, theme: Mai
     html: mailLayout(lang, {
       title,
       intro: summary(lang, r),
-      body,
+      body: head + body,
       theme,
       action: { label: tr(lang, "Open TasksPipes"), url: `${config.appUrl}/` },
       footer: escape(tr(lang, "You receive this e-mail because you asked for your daily report (Settings › My daily report).")),
@@ -302,7 +374,7 @@ export function myReportEmail(r: MyReport, lang: Locale, day: string, theme: Mai
 }
 
 /** The signed JSON body: the whole report, confidential pipes reduced to their counts. */
-export function myReportJson(r: MyReport, day: string, user: { id: string; name: string }) {
+export function myReportJson(r: MyReport, day: string, user: { id: string; name: string }, aiSummary: string | null = null) {
   const open = r.groups.filter((g) => !g.confidential);
   return {
     event: "report.daily",
@@ -310,6 +382,8 @@ export function myReportJson(r: MyReport, day: string, user: { id: string; name:
     period: r.period,
     user,
     counts: r.counts,
+    // The instance's AI summary (Markdown), when it has an AI; never about confidential pipes.
+    summary: aiSummary,
     groups: open.map((g) => ({
       space: { id: g.space.id, name: g.space.name, kind: g.space.kind, mine: g.space.mine },
       pipe: g.pipe ? { id: g.pipe.id, name: g.pipe.name, url: `${config.appUrl}/pipes/${g.pipe.id}` } : null,
@@ -350,13 +424,20 @@ export function myReportOutline(r: MyReport, lang: Locale, name: string): string
   return lines.join("\n");
 }
 
+/** The AI's Markdown summary in a channel's flavour: Slack's bold and bullets, its text escaped; the others read Markdown. */
+const chatSummary = (format: Exclude<Format, "json">, text: string) =>
+  format === "slack"
+    ? slackText(text).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^\s*[-*]\s+/gm, "• ")
+    : text;
+
 /** The report as a chat message, in the channel's flavour of Markdown. */
-export function myReportText(format: Exclude<Format, "json">, r: MyReport, lang: Locale, day: string): string {
+export function myReportText(format: Exclude<Format, "json">, r: MyReport, lang: Locale, day: string, aiSummary: string | null = null): string {
   const esc = format === "slack" ? slackText : format === "discord" ? discordText : markdownText;
   const link = (label: string, url: string) => (format === "slack" ? `<${url}|${esc(label)}>` : `[${esc(label)}](${url})`);
   const bold = (s: string) => (format === "slack" ? `*${s}*` : `**${s}**`);
   const italic = (s: string) => `_${s}_`;
   const lines = [bold(esc(tr(lang, "Your day — {day}", { day }))), esc(summary(lang, r))];
+  if (aiSummary) lines.push("", bold(esc(tr(lang, "Summary of the day"))), chatSummary(format, aiSummary));
   for (const g of r.groups.filter((x) => !x.confidential)) {
     lines.push("", bold(esc(placeName(lang, g))));
     for (const s of SECTIONS.filter((x) => g.sections[x].length)) {
@@ -372,9 +453,9 @@ export function myReportText(format: Exclude<Format, "json">, r: MyReport, lang:
 }
 
 /** What is POSTed to the person's URL, in its format. */
-export function myReportBody(format: Format, r: MyReport, lang: Locale, day: string, user: { id: string; name: string }): object {
-  if (format === "json") return myReportJson(r, day, user);
-  const text = myReportText(format, r, lang, day);
+export function myReportBody(format: Format, r: MyReport, lang: Locale, day: string, user: { id: string; name: string }, aiSummary: string | null = null): object {
+  if (format === "json") return myReportJson(r, day, user, aiSummary);
+  const text = myReportText(format, r, lang, day, aiSummary);
   if (format === "slack" || format === "mattermost") return { text };
   // Discord refuses messages over 2000 characters: the end is cut, the app has the rest.
   if (format === "discord") return { content: text.length > 1990 ? `${text.slice(0, 1980)}\n…` : text, allowed_mentions: { parse: [] } };
@@ -411,10 +492,10 @@ interface Recipient {
 type MailSend = (lang: Locale, to: string, subject: string, html: string) => Promise<unknown>;
 
 /** POSTs the report to the person's URL and records the outcome, shown in their settings. */
-async function postReport(u: Recipient, r: MyReport, day: string, now = new Date()) {
+async function postReport(u: Recipient, r: MyReport, day: string, now = new Date(), aiSummary: string | null = null) {
   const lang = u.locale ?? config.defaultLocale;
   const format = cleanFormat(u.my_report_format);
-  const body = JSON.stringify(myReportBody(format, r, lang, day, { id: u.id, name: u.name }));
+  const body = JSON.stringify(myReportBody(format, r, lang, day, { id: u.id, name: u.name }, aiSummary));
   const result = await postSigned(u.my_report_url!, decrypt(u.my_report_secret!)!, "report.daily", crypto.randomUUID(), body, now);
   await query(`UPDATE users SET my_report_last = $2 WHERE id = $1`, [u.id, JSON.stringify({ at: now.toISOString(), day, ...result })]);
   return result;
@@ -442,13 +523,18 @@ export async function runMyReports(
   for (const u of rows as Recipient[]) {
     const report = await myDailyReport(u.id, day);
     if (isEmpty(report)) continue;
-    if (u.my_report_email && u.email && canMail) {
-      const lang = u.locale ?? config.defaultLocale;
-      const mail = myReportEmail(report, lang, day, u.theme ?? null);
-      await send(lang, u.email, mail.subject, mail.html).then(() => sent++, () => {});
+    const lang = u.locale ?? config.defaultLocale;
+    const mailing = Boolean(u.my_report_email && u.email && canMail);
+    const posting = Boolean(u.my_report_url && u.my_report_secret);
+    if (!mailing && !posting) continue;
+    // One summary for both, in the person's language, when the instance has an AI.
+    const aiSummary = await summaryToSend(report, day, lang);
+    if (mailing) {
+      const mail = myReportEmail(report, lang, day, u.theme ?? null, aiSummary);
+      await send(lang, u.email!, mail.subject, mail.html).then(() => sent++, () => {});
     }
-    if (u.my_report_url && u.my_report_secret) {
-      const { error } = await postReport(u, report, day, now);
+    if (posting) {
+      const { error } = await postReport(u, report, day, now, aiSummary);
       if (!error) sent++;
     }
   }
@@ -520,7 +606,8 @@ export async function myReportRoutes(app: FastifyInstance) {
     const u = await one(`SELECT ${RECIPIENT_COLUMNS} FROM users WHERE id = $1`, [me(req)]);
     if (!u?.my_report_url || !u.my_report_secret) throw bad("Give an address first");
     const day = currentReportDay();
-    const result = await postReport(u as Recipient, await myDailyReport(u.id, day), day);
+    const report = await myDailyReport(u.id, day);
+  const result = await postReport(u as Recipient, report, day, new Date(), await summaryToSend(report, day, (u.locale ?? config.defaultLocale) as Locale));
     return { ...result, day };
   });
 }
