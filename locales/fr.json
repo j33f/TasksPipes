@@ -1421,7 +1421,11 @@
     "Outline refused your account: connect it again to start again.": "Outline a refusé votre compte : connectez-le à nouveau pour reprendre.",
     "Last attempt {when}: {error}": "Dernière tentative {when} : {error}",
     "Stop publishing in Outline": "Arrêter la publication dans Outline",
-    "Publish it in Outline": "Le publier dans Outline"
+    "Publish it in Outline": "Le publier dans Outline",
+    "Sum up my day": "Résumer ma journée",
+    "The assistant sums up your day…": "L'assistant résume votre journée…",
+    "Nothing to sum up outside confidential pipes.": "Rien à résumer en dehors des pipes confidentiels.",
+    "Your AI agent can sum it up: ask it for your daily report (MCP).": "Votre agent IA peut le résumer : demandez-lui votre rapport quotidien (MCP)."
   },
   "server": {
     "{label} is required": "{label} requis",

@@ -85,6 +85,7 @@ agent is told to ask you for it rather than claim it was done.
 | `get_sprints` | The sprints of a pipe in sprints, its velocity, the points left and the end they point to | — |
 | `my_tasks` | Your tasks still to do | — |
 | `agent_tasks` | The tasks you handed to the agent ("<your name> (MCP)"), still to do | — |
+| `daily_report` | Your daily report for a day (the day in progress by default), to sum it up: what you did, by place, never confidential pipes nor spaces the token leaves out | — |
 | `search_tasks` | Search the tasks you can see | — |
 | `get_task` | A task with its column, owner, description, labels, field values, sub-tasks, dependencies, files and history | — |
 | `list_time_entries` | The time logged on a task | — |

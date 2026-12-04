@@ -32,6 +32,8 @@ import { INTERNAL_HEADER, INTERNAL_SECRET, V1, type McpScope } from "./api.js";
 import { LIMITS, enforceLimit } from "./rate-limit.js";
 import { resourceMetadataUrl } from "./oauth.js";
 import { docsContents, readDocs } from "./docs.js";
+import { currentReportDay, myDailyReport, myReportFacts } from "./my-report.js";
+import { reportDay } from "./reports.js";
 
 /** Told to the client when it connects: what TasksPipes is, and where to learn more. */
 const INSTRUCTIONS = [
@@ -505,6 +507,25 @@ function buildServer(app: FastifyInstance, c: Caller) {
     run(async () => {
       const all: Json[] = await call(app, c, "GET", "/me/tasks");
       return filtered(c, all.filter((t) => t.assignee?.agent && t.assignee.id === c.userId));
+    })
+  );
+
+  server.registerTool(
+    "daily_report",
+    {
+      title: "Daily report",
+      description:
+        "What the person did during a day, across their pipes: by place (space › pipe), the tasks they created or accepted, " +
+        "started, finished, blocked or dropped, and those still in progress or blocked at its end; viaAgent marks what you, " +
+        "their AI agent, did. A day runs from the report hour of the day before to that of the day (period). date: YYYY-MM-DD, " +
+        "the day in progress by default. Use it when asked to sum up or review the person's day.",
+      inputSchema: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
+      annotations: read,
+    },
+    run(async ({ date }) => {
+      const day = reportDay(date, currentReportDay());
+      // Confidential pipes never reach the agent, nor the spaces its token leaves out.
+      return { day, ...myReportFacts(await myDailyReport(c.userId, day), c.locale, (g) => allowedSpace(c, g.space.id)) };
     })
   );
 
