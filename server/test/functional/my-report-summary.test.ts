@@ -11,6 +11,7 @@ import { loadSettings, pool } from "../../src/db.js";
 let alice: Agent;
 let server: http.Server, url = "";
 const prompts: any[] = [];
+const posted: any[] = [];
 const summary = "You finished TP-1 and started the release notes.";
 let answer = `  ${summary}\n`;
 
@@ -19,6 +20,8 @@ beforeAll(async () => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
+      // The person's URL for the report; anything else is the AI.
+      if (req.url === "/report") return void (posted.push(JSON.parse(raw)), res.writeHead(200).end());
       prompts.push(JSON.parse(raw));
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ choices: [{ message: { content: answer } }] }));
@@ -31,7 +34,7 @@ beforeAll(async () => {
   const me = (await alice.get("/api/me")).body;
   const pipe = (await alice.post(`/api/spaces/${me.personalSpaceId}/pipes`, { name: "Summed up", kind: "dev" })).body.id;
   const secret = (await alice.post(`/api/spaces/${me.personalSpaceId}/pipes`, { name: "Garde (summary)", kind: "garde_alternee" })).body.id;
-  const done = (await alice.post("/api/tasks", { title: "Write the release notes", pipeId: pipe })).body.id;
+  const done = (await alice.post("/api/tasks", { title: "Write the release notes", pipeId: pipe, description: `Ship the fixes of the last bugs to production. ${"x".repeat(600)}TAIL` })).body.id;
   await alice.patch(`/api/tasks/${done}`, { stage: "termine" });
   await alice.post("/api/tasks", { title: "Swap the holidays", pipeId: secret, taskType: "echange_garde" });
 });
@@ -63,7 +66,13 @@ describe("the summary of one's daily report", () => {
     expect(sent.max_tokens).toBe(4000);
     const [system, user] = sent.messages;
     expect(system.content).toContain("fr-FR");
+    expect(system.content).toContain(`address the reader ("you")`);
+    expect(system.content).toContain("Work done by the AI agent counts like the rest");
     expect(user.content).toContain("Write the release notes");
+    // The start of each description, for the AI to tell what the work was about; no task ids.
+    expect(user.content).toContain("Ship the fixes of the last bugs to production.");
+    expect(user.content).not.toContain("TAIL");
+    expect(user.content).not.toContain(`"id":`);
     expect(user.content).toContain(`"day":"${res.body.day}"`);
     expect(user.content).not.toContain("Swap the holidays");
     expect(user.content).not.toContain("Garde");
@@ -75,6 +84,19 @@ describe("the summary of one's daily report", () => {
     expect(prompts.length).toBe(calls);
     // A day that is not one: the day in progress, as for the report itself.
     expect((await summarize("someday")).body.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("heads the report sent to one's URL with the summary", async () => {
+    await alice.put("/api/me/daily-report/settings", { url: url.replace(/\/v1$/, "/report"), format: "json" });
+    expect((await alice.post("/api/me/daily-report/test")).body).toMatchObject({ status: 200, error: null });
+    expect(posted.at(-1).summary).toBe(summary);
+    expect(JSON.stringify(posted.at(-1).groups)).toContain("Write the release notes");
+    // Without a word from the AI, the report goes all the same.
+    answer = "";
+    expect((await alice.post("/api/me/daily-report/test")).body).toMatchObject({ status: 200, error: null });
+    answer = `  ${summary}\n`;
+    expect(posted.at(-1).summary).toBeNull();
+    await alice.put("/api/me/daily-report/settings", { url: "" });
   });
 
   it("fails on an empty answer rather than saying there is nothing to tell", async () => {
