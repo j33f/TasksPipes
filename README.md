@@ -47,7 +47,7 @@ follows Outline's look and feel.
   other in the app; the rest of the workspace does not see them, unless you add them to a team.
 - **Time and reports** — time spent in each step of a task, a daily activity report per pipe and a weekly time
   report per task type for development pipes, readable in the app and sent by e-mail at 18:00 if asked.
-- **My daily report** — what you did each day across every pipe, by team and pipe, with what your AI agent did
+- **My daily report** — what you did each day across every pipe, by team and pipe, with what your AI agent did; from *My dashboard* and *My tasks*, summed up on demand by the instance's AI, or by your AI agent over MCP
   marked "via AI": in the app, by e-mail, posted to an address of yours (signed JSON, Slack, Mattermost,
   Teams or Discord) and/or published in Outline (one document per person, or one shared per day).
 - **Notifications by e-mail** — tasks sent to you, given to you or refused, comments and due dates, at once, in a
