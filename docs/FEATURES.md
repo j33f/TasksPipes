@@ -153,9 +153,10 @@ those types keep working. This is a personal choice: others still see every type
 - **Markdown** in descriptions, comments and refusal reasons, with a preview.
 - **Ctrl + Enter** (**⌘ + Enter** on a Mac) saves what is being edited, wherever there is a *Save* button: a
   description, a comment, a form, a setting.
-- **@mentions** in comments, descriptions and refusal reasons: typing `@` suggests the people who can open the task
-  (among those you see), and the mention shows as a link to their space. The person mentioned is told at once in
-  the app, and by e-mail if they are not in the app then; in a description, only people newly mentioned are told.
+- **@mentions** in comments, descriptions and refusal reasons — a new task's too: typing `@` suggests the people who
+  can open the task (among those you see; for a new task, those who will open it where it is made), and the mention
+  shows as a link to their space. The person mentioned is told at once in the app, and by e-mail if they are not in
+  the app then; in a description, only people newly mentioned are told.
   Mentioning someone who cannot open the task tells them nothing.
 - **Priority** of any task: *urgent*, *high*, *medium*, *low* or none, shown as a colored flag on cards and lists.
   (The *Priority* field of user stories became this priority: its values were copied once.)
