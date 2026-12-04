@@ -137,6 +137,35 @@ describe("the AI assistant on a task", () => {
     expect((await alice.post("/api/search/assistant", { question: " " })).body.error).toBe("Ask a question first");
   });
 
+  it("may propose another type among the pipe's, and tells the AI which", async () => {
+    const id = (await alice.post("/api/tasks", { title: "Crash on save", pipeId: board, taskType: "user_story" })).body.id;
+    answer = JSON.stringify({ taskType: "bug", notes: "It is a defect." });
+    expect((await alice.post(`/api/tasks/${id}/assist`)).body).toEqual({ taskType: "bug", notes: "It is a defect." });
+    const facts = JSON.parse(prompts.at(-1).messages[1].content);
+    expect(facts.types.map((x: { id: string }) => x.id)).toEqual(["task", "user_story", "bug", "tache_technique", "release"]);
+  });
+
+  it("rephrases the description being written, of a task or of a new one", async () => {
+    const text = "need to export the board as csv for the accountant, each month, with the times";
+    answer = "  Export the board as CSV each month for the accountant, with logged times.\n";
+    const id = (await alice.post("/api/tasks", { title: "Export", pipeId: board })).body.id;
+    expect((await alice.post("/api/assist/rephrase", { taskId: id, title: "Export", text })).body).toEqual({ text: "Export the board as CSV each month for the accountant, with logged times." });
+    const facts = JSON.parse(prompts.at(-1).messages[1].content);
+    expect(facts).toMatchObject({ title: "Export", text, pipe: "Product" });
+    expect(prompts.at(-1).messages[0].content).toContain("invent nothing");
+    // A new task: where it will be made; in one's own incoming bucket too.
+    expect((await alice.post("/api/assist/rephrase", { pipeId: board, taskType: "bug", title: "Export", text })).status).toBe(200);
+    expect(JSON.parse(prompts.at(-1).messages[1].content).type).toBe("Bug");
+    expect((await alice.post("/api/assist/rephrase", { pipeId: null, title: "Export", text })).status).toBe(200);
+    // Too little to rephrase; not in a pipe of someone else's space; never for a confidential one.
+    expect((await alice.post("/api/assist/rephrase", { pipeId: board, title: "Export", text: "csv" })).body.error).toBe("Write a little more first");
+    expect((await carol.post("/api/assist/rephrase", { pipeId: board, title: "Export", text })).status).toBe(404);
+    expect((await carol.post("/api/assist/rephrase", { taskId: id, title: "Export", text })).status).toBe(404);
+    const before = prompts.length;
+    expect((await alice.post("/api/assist/rephrase", { taskId: secret, title: "A learner", text })).status).toBe(403);
+    expect(prompts.length).toBe(before);
+  });
+
   it("tells when the answer cannot be read", async () => {
     answer = "Sorry, I can't.";
     const id = (await alice.post("/api/tasks", { title: "z", pipeId: board })).body.id;

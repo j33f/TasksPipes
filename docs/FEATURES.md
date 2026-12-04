@@ -410,13 +410,19 @@ Once an administrator has connected an AI (see [Administration](#administration)
 **Assistant** to whoever may edit it, except in confidential and team-reserved pipes. The assistant reads the task —
 title, description, fields, sub-tasks and its last 40 comments — and proposes a clearer **title**, a complete
 **description** and values for the **fields** of its type (text, choices, dates, numbers…; never people or files),
-without inventing facts: what is missing goes in a note. The proposal shows next to what is there; tick what to keep
+without inventing facts: what is missing goes in a note. When the task clearly is of another kind, it proposes another
+**type** among those of its pipe (a bug written as a user story…), and then no fields. The proposal shows next to what is there; tick what to keep
 and **Apply** (one change, in the history as usual), or **Ask again**. Nothing changes until then.
 
 **Answer its questions** asks the assistant what is missing or vague: at most six questions, each with the answers it
 guesses, **Other** (free text) and **Let's discuss it** — a short discussion with the assistant about the task. Then
 **Complete the task with my answers**: a new proposal uses what you answered and discussed, shown and applied the same
 way. Answers and discussion stay in that window; nothing is saved but what you apply.
+
+**Rephrase**, under the description being written — of a new task or while editing one — asks the AI for a clearer
+version of the text (once there is a title and a few sentences): it keeps every fact, link and mention, invents
+nothing, and shows below the editor, to **use** or not. Creating a task in a pipe, **Improve it with the AI once
+created** opens the assistant on it at once.
 
 It follows general rules, then those of the pipe's type and of the task's type, which any model can set (*Rules for
 the AI assistant*). Built in: development pipes ask for short, assertive titles keeping the decisions of the comments;

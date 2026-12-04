@@ -21,6 +21,8 @@ class AppState {
   noOutline = $derived(this.isGuest || this.me?.features.outline === false);
   /** Dialog opened from the user menu (or the dashboard, notifications…, the search with Ctrl/⌘ + K). */
   dialog = $state<"settings" | "calendar" | "about" | "invite" | "search" | "inbox" | "myReport" | null>(null);
+  /** A task just made with "Improve it with the AI": its window opens the assistant. */
+  assistOnOpen = $state<string | null>(null);
   /** The menu of a task opened with a right click (TaskContextMenu.svelte), where it was asked for. */
   taskMenu = $state<{ task: Task; x: number; y: number } | null>(null);
   /** A task to show in yellow on the page it is on, reached from a notification (highlight.ts). */

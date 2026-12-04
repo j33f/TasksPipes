@@ -1427,7 +1427,14 @@
     "Sum up my day": "Resumir mi día",
     "The assistant sums up your day…": "El asistente resume su día…",
     "Nothing to sum up outside confidential pipes.": "Nada que resumir fuera de los pipes confidenciales.",
-    "Your AI agent can sum it up: ask it for your daily report (MCP).": "Su agente de IA puede resumirlo: pídale su informe diario (MCP)."
+    "Your AI agent can sum it up: ask it for your daily report (MCP).": "Su agente de IA puede resumirlo: pídale su informe diario (MCP).",
+    "Rephrase": "Reformular",
+    "The AI rephrases…": "La IA reformula…",
+    "The AI proposes a clearer version; you keep it or not.": "La IA propone una versión más clara; usted decide si la conserva.",
+    "Write a title and a few sentences first.": "Escriba primero un título y unas frases.",
+    "Keep mine": "Conservar el mío",
+    "Use this version": "Usar esta versión",
+    "Improve it with the AI once created (fields, type, questions)": "Mejorarla con la IA una vez creada (campos, tipo, preguntas)"
   },
   "server": {
     "{label} is required": "{label}: obligatorio",
@@ -1945,7 +1952,8 @@
     "Outline ended the connection made for your daily report: {error}": "Outline terminó la conexión hecha para su informe diario: {error}",
     "Outline refused the API key given for your daily report: {error}": "Outline rechazó la clave de API indicada para su informe diario: {error}",
     "Connect your Outline account again in Settings › My daily report to start again.": "Vuelva a conectar su cuenta de Outline en Ajustes › Mi informe diario para reanudarlo.",
-    "You receive this e-mail because you asked for your daily report in Outline (Settings › My daily report).": "Recibe este correo porque pidió su informe diario en Outline (Ajustes › Mi informe diario)."
+    "You receive this e-mail because you asked for your daily report in Outline (Settings › My daily report).": "Recibe este correo porque pidió su informe diario en Outline (Ajustes › Mi informe diario).",
+    "Write a little more first": "Escriba un poco más primero"
   },
   "catalog": {
     "Prêt à démarrer": "Lista para empezar",
