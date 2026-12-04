@@ -455,7 +455,8 @@ is under way, what is blocked. Confidential pipes never reach it.
 - **Next action** follows Getting Things Done: capture an idea into your Personal pipe, see the tasks in progress
   (check their next sub-task, finish them), and get a suggestion of the next task to start — late or due soon first,
   then ready, already begun or waiting for long; a task still waiting for other tasks is never suggested. Beyond
-  three tasks in progress, it suggests finishing one first.
+  three tasks in progress, it suggests finishing one first. Tasks handed to your AI agent (MCP) are the agent's to
+  finish: they are neither suggested nor counted, and a note says how many it has.
 
 ## Live updates
 
