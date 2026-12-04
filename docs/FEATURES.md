@@ -287,8 +287,9 @@ on or off per pipe in its settings — the members of the team estimate tasks to
   same headers and HMAC-SHA256 signature as a pipe's webhooks, with its own secret) or a message for a Slack,
   Mattermost, Microsoft Teams or Discord channel, with the same protections as webhooks (https, no internal
   address). *See my report* opens on the day in progress; **Sum up my day** (once an administrator has connected an
-  AI) asks the AI for a few sentences on it, on demand, never with confidential pipes — without one, one's AI agent
-  can do it over MCP (`daily_report`); *Test* sends that report at once and the settings show how the last sending went. Confidential
+  AI) asks the AI for a short bulleted summary by pipe, on demand, never with confidential pipes — without one, one's AI agent
+  can do it over MCP (`daily_report`). With an AI, the report sent by e-mail or to an address opens with that summary
+  (`summary` in the JSON), then lists the tasks; *Test* sends that report at once and the settings show how the last sending went. Confidential
   pipes stay in the app: an address only gets how many of their tasks moved.
   It can also be **published in Outline**, with one's own Outline account (connected with OAuth, or an API key), in a
   collection or under a document, filed by year then quarter (`2026 › Q4`): **one document per person and day**
@@ -443,8 +444,10 @@ left to do for ACME?"* — in a few sentences, with the tasks it relies on, to o
 searches, reads only the tasks they find among those you can see (title, place, owner, excerpt; never confidential
 ones) and names the ones that answer.
 
-**Sum up my day**, in the daily report window, asks the AI for a short summary of that day: what was achieved, what
-is under way, what is blocked. Confidential pipes never reach it.
+**Sum up my day**, in the daily report window, asks the AI for a short summary of that day, for a status report: a few
+factual bullets per pipe (what was achieved, what is under way, what is blocked), drawn from the tasks' titles and the
+start of their descriptions, the AI agent's work included. The daily report sent by e-mail or to an address opens with
+it. Confidential pipes never reach the AI.
 
 ## My tasks and Next action
 

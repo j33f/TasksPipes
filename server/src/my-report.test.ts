@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildMyReport, myReportBody, myReportText, type MyEvent, type PlaceInfo } from "./my-report.js";
+import { buildMyReport, myReportBody, myReportEmail, myReportText, summaryHtml, type MyEvent, type PlaceInfo } from "./my-report.js";
+import { mailStyle } from "./mail.js";
 
 const ME = "u-me";
 const period = { start: new Date("2026-12-02T18:00:00Z"), end: new Date("2026-12-03T18:00:00Z") };
@@ -64,6 +65,30 @@ describe("buildMyReport", () => {
     const json = myReportBody("json", r, "en", "2026-12-03", { id: ME, name: "Alice" }) as { groups: unknown[]; confidentialTasks: number };
     expect(json.groups).toHaveLength(1);
     expect(json.confidentialTasks).toBe(1);
+  });
+
+  it("puts the AI's summary first, in each format, before the tasks", () => {
+    const ai = "**Ops › Runbook**\n- Login fixed <for> everyone & docs drafted\n- Blocked: waiting for the keys";
+    const mail = myReportEmail(r, "fr", "2026-12-03", null, ai).html;
+    expect(mail).toContain("Résumé de la journée");
+    expect(mail).toContain("<strong>Ops › Runbook</strong>");
+    expect(mail).toContain("Login fixed &#60;for&#62; everyone &#38; docs drafted");
+    expect(mail.indexOf("Login fixed")).toBeLessThan(mail.indexOf("Fix *the* [login]"));
+    expect(myReportEmail(r, "en", "2026-12-03").html).not.toContain("Summary of the day");
+    const slack = myReportText("slack", r, "en", "2026-12-03", ai);
+    expect(slack).toContain("*Summary of the day*\n*Ops › Runbook*\n• Login fixed &lt;for&gt; everyone &amp; docs drafted");
+    expect(slack.indexOf("Login fixed")).toBeLessThan(slack.indexOf("Write &lt;docs&gt;"));
+    expect(myReportText("mattermost", r, "en", "2026-12-03", ai)).toContain("**Summary of the day**\n**Ops › Runbook**\n- Login fixed");
+    expect((myReportBody("json", r, "en", "2026-12-03", { id: ME, name: "Alice" }, ai) as { summary: string }).summary).toBe(ai);
+    expect((myReportBody("json", r, "en", "2026-12-03", { id: ME, name: "Alice" }) as { summary: unknown }).summary).toBeNull();
+  });
+
+  it("renders only bold lines and bullets of the summary in e-mails, everything else escaped", () => {
+    const html = summaryHtml("**A**\n- one\n* two\n<script>x</script>\n[link](javascript:alert(1))", mailStyle());
+    expect(html).toContain("<strong>A</strong>");
+    expect(html.match(/<li/g)).toHaveLength(2);
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<a ");
   });
 
   it("keeps Discord messages under its 2000 characters, without pings", () => {
