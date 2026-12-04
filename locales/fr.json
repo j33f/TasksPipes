@@ -816,6 +816,8 @@
     "{n} d ago": "il y a {n} j",
     "{n} day late": "en retard de {n} jour",
     "{n} days late": "en retard de {n} jours",
+    "{n} task with your AI agent: it is the agent's to finish.": "{n} tâche chez votre agent IA : c'est à lui de la terminer.",
+    "{n} tasks with your AI agent: they are the agent's to finish.": "{n} tâches chez votre agent IA : c'est à lui de les terminer.",
     "{n} files added": "{n} fichiers ajoutés",
     "{n} h ago": "il y a {n} h",
     "{n} line to correct": "{n} ligne à corriger",

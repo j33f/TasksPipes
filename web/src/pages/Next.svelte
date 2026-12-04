@@ -6,7 +6,8 @@
   import type { Task } from "../lib/types";
   import Icon, { iconOf } from "../components/Icon.svelte";
   import TaskRow from "../components/TaskRow.svelte";
-  import { t } from "../lib/i18n.svelte";
+  import McpTag from "../components/McpTag.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
   /** Beyond this many tasks in progress, finishing one is suggested before starting another. */
   const WIP_LIMIT = 3;
@@ -21,9 +22,12 @@
     api.get<Task[]>("/me/tasks").then((d) => (tasks = d));
   });
 
-  const doing = $derived((tasks ?? []).filter((task) => task.status === "started" || task.status === "ongoing"));
-  const blocked = $derived((tasks ?? []).filter((task) => task.status === "blocked"));
-  const ranked = $derived(suggestions(tasks ?? []));
+  // A task handed to one's AI agent is the agent's to finish: it is not suggested and does not count as in progress.
+  const mine = $derived((tasks ?? []).filter((task) => !task.assignee?.agent));
+  const withAgent = $derived((tasks ?? []).filter((task) => task.assignee?.agent && task.status !== "done" && task.status !== "abandoned").length);
+  const doing = $derived(mine.filter((task) => task.status === "started" || task.status === "ongoing"));
+  const blocked = $derived(mine.filter((task) => task.status === "blocked"));
+  const ranked = $derived(suggestions(mine));
   const pick = $derived(ranked.find((s) => !skipped.includes(s.task.id)) ?? null);
   const defaultPipe = $derived(app.sidebar.mine.find((p) => p.isDefault));
 
@@ -161,6 +165,13 @@
       {/each}
     </div>
 
+    {#if withAgent}
+      <p class="small muted agent-note">
+        <McpTag />{tn(withAgent, "{n} task with your AI agent: it is the agent's to finish.", "{n} tasks with your AI agent: they are the agent's to finish.")}
+        <a href="/tasks">{t("All my tasks")}</a>
+      </p>
+    {/if}
+
     {#if blocked.length}
       <div class="section">
         <div class="section-title"><Icon name="flag" />{t("Blocked: chase them up?")}<span class="count neutral">{blocked.length}</span></div>
@@ -172,6 +183,7 @@
 
 <style>
   .narrow { max-width: 820px; }
+  .agent-note { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
   .capture {
     display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--input-border);
     border-radius: 10px; color: var(--text-tertiary);
