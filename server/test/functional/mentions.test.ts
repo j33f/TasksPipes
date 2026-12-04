@@ -55,6 +55,26 @@ describe("who can be mentioned", () => {
 });
 
 describe("mentions", () => {
+  it("in a task being written: those who will open it, where it is made", async () => {
+    const before = async (a: Agent, space: string, pipe?: string, q = "") =>
+      ((await a.get(`/api/spaces/${space}/mentionable?${pipe ? `pipeId=${pipe}&` : ""}q=${q}`)).body as { name: string }[]).map((p) => p.name);
+    expect(await before(alice, team, board)).toEqual(["Bob Durand"]);
+    expect(await before(alice, team, open)).toEqual(expect.arrayContaining(["Bob Durand", "Carol Petit"]));
+    expect(await before(alice, team, open, "car")).toEqual(["Carol Petit"]);
+    // The team's incoming bucket: its members.
+    expect(await before(alice, team)).toEqual(["Bob Durand"]);
+    // Not in a space one cannot reach, nor with a pipe of another space.
+    expect((await carol.get(`/api/spaces/${team}/mentionable?pipeId=${board}`)).status).toBe(404);
+    const mine = (await alice.get("/api/me")).body.personalSpaceId;
+    expect((await alice.get(`/api/spaces/${mine}/mentionable?pipeId=${board}`)).status).toBe(404);
+    expect((await alice.get(`/api/spaces/${team}/mentionable?pipeId=nope`)).status).toBe(404);
+  });
+
+  it("in a new task's description notify those mentioned", async () => {
+    const task = (await alice.post("/api/tasks", { title: "Written with a mention", pipeId: board, description: `For ${mention("Bob Durand")}` })).body.id;
+    expect(await queued(task)).toContain("Bob Durand:mention");
+  });
+
   it("in a comment notify the person mentioned, and only if they can open the task", async () => {
     const task = (await alice.post("/api/tasks", { title: "Mention me", pipeId: board })).body.id;
     await alice.post(`/api/tasks/${task}/comments`, { body: `${mention("Bob Durand")} ${mention("Carol Petit")} ${mention("Alice Martin")} look` });

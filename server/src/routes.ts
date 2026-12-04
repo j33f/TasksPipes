@@ -31,7 +31,7 @@ import { tokenRoutes } from "./api.js";
 import { queueWebhooks, webhookRoutes } from "./webhooks.js";
 import { myReportRoutes } from "./my-report.js";
 import { myReportOutlineRoutes } from "./my-report-outline.js";
-import { mentionRecipients, mentionable, mentionedIds, newMentions } from "./mentions.js";
+import { mentionRecipients, mentionable, mentionableNew, mentionedIds, newMentions } from "./mentions.js";
 import { occurrencesBetween, presentRecurrence, recurrenceRoutes, type RecordCreated, type Rule } from "./recurrence.js";
 import { LIMITS, perPerson, rateLimited } from "./rate-limit.js";
 import { cleanPrefs, notificationState, prefsOf, queueNotifications, savePrefs } from "./notifications.js";
@@ -1224,6 +1224,18 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get("/tasks/:id/mentionable", async (req: Req) => {
     const { t } = await loadTaskFor(req.params.id, me(req));
     return mentionable(t.id, me(req), String(req.query.q ?? ""));
+  });
+
+  // Whom one may mention in a task being written, in that space (and pipe, or its incoming bucket): those who will
+  // open it. Only where one can write it: a pipe of a space one belongs to, or the incoming bucket of a space one reaches.
+  app.get<{ Params: { id: string }; Querystring: { pipeId?: string; q?: string } }>("/spaces/:id/mentionable", async (req) => {
+    const spaceId = req.params.id;
+    if (!UUID.test(spaceId) || !(await spaceVisible(spaceId, me(req)))) throw new HttpError(404, "Not found");
+    const pipeId = req.query.pipeId || null;
+    if (pipeId && (!UUID.test(pipeId) || !(await memberRole(spaceId, me(req))) || !(await one(`SELECT 1 FROM pipes WHERE id = $1 AND space_id = $2`, [pipeId, spaceId])))) {
+      throw new HttpError(404, "Not found");
+    }
+    return mentionableNew(spaceId, pipeId, me(req), String(req.query.q ?? ""));
   });
 
   // ----- Search -------------------------------------------------------------
