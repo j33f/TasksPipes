@@ -43,6 +43,7 @@
       <h1>{greeting} {app.me?.user.name.split(" ")[0]}</h1>
       <div class="subtitle">{t("Your tasks, your pipes and other people's.")}</div>
     </div>
+    <button class="btn neutral" onclick={() => (app.dialog = "myReport")}><Icon name="clipboard" size={18} />{t("My daily report")}</button>
     <button class="btn" onclick={() => (creating = true)}><Icon name="plus" size={18} />{t("New task")}</button>
   </div>
 

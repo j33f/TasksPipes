@@ -99,7 +99,10 @@
         <div class="subtitle">{t("Everything assigned to you and still to do, across all pipes.")}</div>
       {/if}
     </div>
-    {#if !person}<a class="btn neutral" href="/next"><Icon name="target" size={18} />{t("Next action")}</a>{/if}
+    {#if !person}
+      <button class="btn neutral" onclick={() => (app.dialog = "myReport")}><Icon name="clipboard" size={18} />{t("My daily report")}</button>
+      <a class="btn neutral" href="/next"><Icon name="target" size={18} />{t("Next action")}</a>
+    {/if}
   </div>
 
   <div class="toolbar">
