@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signIn, startApp, stopApp, type Agent } from "./helpers.js";
 import { loadSettings, pool } from "../../src/db.js";
 
-let alice: Agent;
+let alice: Agent, pipe = "";
 let server: http.Server, url = "";
 const prompts: any[] = [];
 const posted: any[] = [];
@@ -32,7 +32,7 @@ beforeAll(async () => {
   await startApp();
   alice = await signIn("alice-token");
   const me = (await alice.get("/api/me")).body;
-  const pipe = (await alice.post(`/api/spaces/${me.personalSpaceId}/pipes`, { name: "Summed up", kind: "dev" })).body.id;
+  pipe = (await alice.post(`/api/spaces/${me.personalSpaceId}/pipes`, { name: "Summed up", kind: "dev" })).body.id;
   const secret = (await alice.post(`/api/spaces/${me.personalSpaceId}/pipes`, { name: "Garde (summary)", kind: "garde_alternee" })).body.id;
   const done = (await alice.post("/api/tasks", { title: "Write the release notes", pipeId: pipe, description: `Ship the fixes of the last bugs to production. ${"x".repeat(600)}TAIL` })).body.id;
   await alice.patch(`/api/tasks/${done}`, { stage: "termine" });
@@ -91,7 +91,8 @@ describe("the summary of one's daily report", () => {
     expect((await alice.post("/api/me/daily-report/test")).body).toMatchObject({ status: 200, error: null });
     expect(posted.at(-1).summary).toBe(summary);
     expect(JSON.stringify(posted.at(-1).groups)).toContain("Write the release notes");
-    // Without a word from the AI, the report goes all the same.
+    // Without a word from the AI, the report goes all the same (another day's work: a summary is kept for the same one).
+    await alice.post("/api/tasks", { title: "Plan the next sprint", pipeId: pipe });
     answer = "";
     expect((await alice.post("/api/me/daily-report/test")).body).toMatchObject({ status: 200, error: null });
     answer = `  ${summary}\n`;

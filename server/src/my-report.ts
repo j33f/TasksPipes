@@ -314,14 +314,26 @@ export async function summarizeMyReport(userId: string, day: string, lang: Local
  * it fails (the report goes out all the same, without it).
  */
 export async function summaryToSend(r: MyReport, day: string, lang: Locale): Promise<string | null> {
-  if (!aiConfig()?.model) return null;
+  if (!aiConfig()?.model || !myReportFacts(r, lang).places.length) return null;
+  // The same day, sent by e-mail or to a URL and published in Outline, costs one call to the AI.
+  const key = crypto.createHash("sha256").update(JSON.stringify([day, lang, myReportFacts(r, lang)])).digest("hex");
+  const now = Date.now();
+  for (const [k, v] of sentSummaries) if (now - v.at > SUMMARY_KEPT_MS) sentSummaries.delete(k);
+  const kept = sentSummaries.get(key);
+  if (kept) return kept.text;
   try {
-    return await summarize(r, day, lang);
+    const text = await summarize(r, day, lang);
+    sentSummaries.set(key, { text, at: now });
+    return text;
   } catch (err) {
     console.warn(`Daily report summary skipped: ${(err as Error).message}`);
     return null;
   }
 }
+
+/** Summaries made for sending, kept a while for the other ways the same report goes (e-mail, URL, Outline). */
+const sentSummaries = new Map<string, { text: string | null; at: number }>();
+const SUMMARY_KEPT_MS = 2 * 3600_000;
 
 /** The AI's summary (bold place lines and "- " bullets) as e-mail HTML: everything escaped, only those two kept. */
 export function summaryHtml(text: string, st: ReturnType<typeof mailStyle>): string {
@@ -407,10 +419,12 @@ const discordText = (s: string) => s.replace(/([\\[\]*_`~|])/g, "\\$1");
  * The report as Outline Markdown, under a heading for the person: confidential pipes are left out altogether (the
  * document is read by others), so is the summary, which counts them. Empty when nothing else is left.
  */
-export function myReportOutline(r: MyReport, lang: Locale, name: string): string {
+export function myReportOutline(r: MyReport, lang: Locale, name: string, aiSummary: string | null = null): string {
   const open = r.groups.filter((g) => !g.confidential);
   if (!open.length) return "";
   const lines = [`## ${md(name)}`];
+  // The instance's AI summary first (Markdown, never about confidential pipes), then the tasks.
+  if (aiSummary) lines.push("", `### ${md(tr(lang, "Summary of the day"))}`, "", aiSummary);
   for (const g of open) {
     lines.push("", `### ${md(placeName(lang, g))}`);
     for (const s of SECTIONS.filter((x) => g.sections[x].length)) {

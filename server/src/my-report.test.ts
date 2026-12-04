@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMyReport, myReportBody, myReportEmail, myReportText, summaryHtml, type MyEvent, type PlaceInfo } from "./my-report.js";
+import { buildMyReport, myReportBody, myReportEmail, myReportOutline, myReportText, summaryHtml, type MyEvent, type PlaceInfo } from "./my-report.js";
 import { mailStyle } from "./mail.js";
 
 const ME = "u-me";
@@ -81,6 +81,13 @@ describe("buildMyReport", () => {
     expect(myReportText("mattermost", r, "en", "2026-12-03", ai)).toContain("**Summary of the day**\n**Ops › Runbook**\n- Login fixed");
     expect((myReportBody("json", r, "en", "2026-12-03", { id: ME, name: "Alice" }, ai) as { summary: string }).summary).toBe(ai);
     expect((myReportBody("json", r, "en", "2026-12-03", { id: ME, name: "Alice" }) as { summary: unknown }).summary).toBeNull();
+  });
+
+  it("opens the Outline section with the summary, under the person's heading", () => {
+    const ai = "**Ops › Runbook**\n- Login fixed";
+    const doc = myReportOutline(r, "fr", "Alice", ai);
+    expect(doc.startsWith("## Alice\n\n### Résumé de la journée\n\n**Ops › Runbook**\n- Login fixed\n\n### Ops › Runbook")).toBe(true);
+    expect(myReportOutline(r, "fr", "Alice")).not.toContain("Résumé de la journée");
   });
 
   it("renders only bold lines and bullets of the summary in e-mails, everything else escaped", () => {
