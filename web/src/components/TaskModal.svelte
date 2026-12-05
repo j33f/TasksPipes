@@ -10,6 +10,7 @@
   import Markdown from "./Markdown.svelte";
   import AssistDialog from "./AssistDialog.svelte";
   import MarkdownEditor from "./MarkdownEditor.svelte";
+  import Rephrase from "./Rephrase.svelte";
   import Avatar from "./Avatar.svelte";
   import Icon, { iconOf } from "./Icon.svelte";
   import UserSelect from "./UserSelect.svelte";
@@ -84,6 +85,11 @@
       }
       // A pipe in sprints: its sprints, to plan the task in one.
       sprints = detail.pipe && app.pipeType(detail.pipe.kind)?.sprints ? await api.get<Sprint[]>(`/pipes/${detail.pipe.id}/sprints`) : [];
+      // Made with "Improve it with the AI": the assistant opens at once.
+      if (app.assistOnOpen === detail.id) {
+        app.assistOnOpen = null;
+        if (canAssist) dialog = "assist";
+      }
     } catch (err) {
       loadError = errorMessage(err);
     }
@@ -363,6 +369,7 @@
 
         {#if editingDescription}
           <MarkdownEditor bind:value={descriptionDraft} rows={10} autofocus mentions={mentionableOn(task.id)} />
+          {#if canAssist}<Rephrase bind:value={descriptionDraft} {title} where={{ taskId: task.id }} />{/if}
           <div class="row" style="margin-top:8px; justify-content:flex-end">
             <button class="btn neutral small" onclick={() => (editingDescription = false)}>{t("Cancel")}</button>
             <button data-save class="btn small" disabled={busy} onclick={saveDescription}>{t("Save")}</button>

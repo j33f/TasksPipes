@@ -17,6 +17,8 @@ import { searchTasks } from "./search.js";
 const FILLABLE = new Set(["text", "textarea", "number", "money", "date", "url", "email", "phone", "select", "multiselect", "checkbox"]);
 
 export interface Proposal {
+  /** Another type that fits the task better, among those its pipe offers. */
+  taskType?: string;
   title?: string;
   description?: string;
   fields?: Record<string, unknown>;
@@ -31,10 +33,19 @@ Improve the task given as JSON:
   description and the comments); never invent facts, names, dates or figures: when something is missing, say it in notes;
 - fields: fill or improve the fields listed, only with what the task and its comments say; for a "select" field use one of
   its options exactly; for "multiselect" a list of them; dates as YYYY-MM-DD; numbers as numbers; leave out a field you cannot fill.
+- taskType: when the task clearly is of another kind than its type, the id of a better one among "types" (else null);
+  then leave fields out (they belong to the current type) and say why in notes.
 Write in the language of the task (the one of its title and description).
 Answer with one JSON object and nothing else:
-{"title": string or null, "description": string or null, "fields": {"<field id>": value}, "notes": string}
+{"taskType": string or null, "title": string or null, "description": string or null, "fields": {"<field id>": value}, "notes": string}
 null (or leaving a field out) keeps what is there.`;
+
+/** The task types a task may take in its pipe: plain task, and those of the pipe's type. */
+export function typeChoices(pipeKind: string | null) {
+  const ids = ["task", ...(pipeTypeById(pipeKind)?.taskTypes ?? [])];
+  return ids.map((id) => taskTypeById(id)).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    .map((x) => ({ id: x.id, label: x.label, description: x.description }));
+}
 
 /** What the AI is told of a task. */
 export async function taskFacts(t: Row, fields: Field[]) {
@@ -47,7 +58,9 @@ export async function taskFacts(t: Row, fields: Field[]) {
     query(`SELECT text, done FROM task_items WHERE task_id = $1 ORDER BY position, created_at LIMIT 100`, [t.id]),
   ]);
   const values = (t.fields ?? {}) as Record<string, unknown>;
+  const types = typeChoices(t.pipe_kind ?? null);
   return {
+    ...(types.length > 1 ? { types } : {}),
     title: t.title,
     description: t.description ?? "",
     type: taskTypeById(t.task_type)?.label ?? t.task_type,
@@ -74,6 +87,8 @@ export function parseAnswer(text: string): Record<string, unknown> {
 /** The parts of an answer that are valid and differ from the task; what is wrong is dropped. */
 export function cleanProposal(answer: Record<string, unknown>, t: Row, fields: Field[]): Proposal {
   const out: Proposal = {};
+  const type = typeof answer.taskType === "string" ? answer.taskType : "";
+  if (type && type !== t.task_type && typeChoices(t.pipe_kind ?? null).some((x) => x.id === type)) out.taskType = type;
   const title = typeof answer.title === "string" ? answer.title.trim().slice(0, 300) : "";
   if (title && title !== t.title) out.title = title;
   const description = typeof answer.description === "string" ? answer.description.trim().slice(0, 100_000) : "";
@@ -88,7 +103,8 @@ export function cleanProposal(answer: Record<string, unknown>, t: Row, fields: F
       if (v !== null && JSON.stringify(v) !== JSON.stringify(current[f.id] ?? null)) values[f.id] = v;
     } catch { /* a value the field refuses: left out */ }
   }
-  if (Object.keys(values).length) out.fields = values;
+  // Fields belong to the current type: none with another one.
+  if (Object.keys(values).length && !out.taskType) out.fields = values;
   if (typeof answer.notes === "string" && answer.notes.trim()) out.notes = answer.notes.trim().slice(0, 1000);
   return out;
 }
@@ -133,6 +149,29 @@ export async function assistTask(t: Row, exchange: Exchange = {}): Promise<Propo
   const text = await complete(cfg, RULES + kindRules, [{ role: "user", content: JSON.stringify(facts) + told }], { maxTokens: 8000 });
   return cleanProposal(parseAnswer(text), t, fields);
 }
+
+const REPHRASE = `You help a person write a task in a task manager. Rephrase the text they are writing (a task's
+description) so that it is clear, well organised and easy to act on, as Markdown: short paragraphs, lists where they
+help, headings only for long texts.
+- Keep every fact, figure, date, name, link and decision; invent nothing, add nothing that is not said.
+- Keep mentions written @[Name](mention:<id>) and links exactly as they are.
+- Write in the language of the text.
+Answer with the rephrased text only.`;
+
+/** A clearer version of the text being written, for a task of that title and type (never for a confidential one). */
+export async function rephrase(input: { text: string; title: string; type: string | null; pipe: string | null }): Promise<string> {
+  const cfg = aiConfig();
+  if (!cfg?.model) throw bad("No AI assistant is set up on this instance");
+  const text = input.text.trim().slice(0, 20_000);
+  if (text.length < REPHRASE_MIN) throw bad("Write a little more first");
+  const facts = { title: input.title.trim().slice(0, 300), type: input.type, pipe: input.pipe, text };
+  const answer = (await complete(cfg, REPHRASE, [{ role: "user", content: JSON.stringify(facts) }], { maxTokens: 8000 })).trim();
+  if (!answer) throw bad("The AI gave no answer: it may have run out of tokens");
+  return answer.slice(0, 100_000);
+}
+
+/** Below this, there is too little to rephrase. */
+export const REPHRASE_MIN = 30;
 
 const QUESTIONS = `You help people keep their tasks clear and complete, in a task manager.
 Read the task given as JSON and find what is missing or unclear to do it (or to fill its empty fields).

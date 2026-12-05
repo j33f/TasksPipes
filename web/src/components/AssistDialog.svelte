@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The AI assistant on a task. It first proposes changes (title, description, fields), shown next to what is there;
+  // The AI assistant on a task. It first proposes changes (type, title, description, fields), shown next to what is there;
   // only what the person ticks is applied. It can also ask its questions — each with the answers it guesses, "Other"
   // (free text) and "Let's discuss it" (a short discussion) — and then propose again with what the person said.
   // Nothing changes until "Apply"; answers and discussion live in this window only.
@@ -15,6 +15,8 @@
   let { task, type, onclose, ondone }: { task: TaskDetail; type: TaskType | undefined; onclose: () => void; ondone: () => void } = $props();
 
   interface Proposal {
+    /** Another type among those of the pipe (then no fields: they belong to the current type). */
+    taskType?: string;
     title?: string;
     description?: string;
     fields?: Record<string, unknown>;
@@ -45,7 +47,7 @@
   const fieldLabel = (id: string) => type?.fields.find((f) => f.id === id)?.label ?? id;
   const shown = (v: unknown) =>
     v === null || v === undefined || v === "" ? "—" : Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? t("Yes") : t("No")) : String(v);
-  const nothing = $derived(proposal !== null && !proposal.title && !proposal.description && !Object.keys(proposal.fields ?? {}).length);
+  const nothing = $derived(proposal !== null && !proposal.taskType && !proposal.title && !proposal.description && !Object.keys(proposal.fields ?? {}).length);
 
   /** The answers given, as the server takes them. */
   const given = () =>
@@ -62,7 +64,7 @@
     try {
       const p = await api.post<Proposal>(`/tasks/${task.id}/assist`, { answers: given(), discussion });
       proposal = p;
-      kept = Object.fromEntries([...(p.title ? ["title"] : []), ...(p.description ? ["description"] : []), ...Object.keys(p.fields ?? {})].map((k) => [k, true]));
+      kept = Object.fromEntries([...(p.taskType ? ["taskType"] : []), ...(p.title ? ["title"] : []), ...(p.description ? ["description"] : []), ...Object.keys(p.fields ?? {})].map((k) => [k, true]));
     } catch (err) {
       error = errorMessage(err);
     } finally {
@@ -117,6 +119,7 @@
     e.preventDefault();
     if (!proposal) return;
     const body: Record<string, unknown> = {};
+    if (proposal.taskType && kept.taskType) body.taskType = proposal.taskType;
     if (proposal.title && kept.title) body.title = proposal.title;
     if (proposal.description && kept.description) body.description = proposal.description;
     const fields = Object.fromEntries(Object.entries(proposal.fields ?? {}).filter(([id]) => kept[id]));
@@ -145,6 +148,16 @@
           <p class="muted">{t("The assistant has nothing to change.")}</p>
         {:else}
           <p class="muted small" style="margin-top:0">{t("Tick what to keep. Nothing changes until you apply it.")}</p>
+        {/if}
+        {#if proposal.taskType}
+          <label class="part">
+            <input type="checkbox" bind:checked={kept.taskType} />
+            <span class="grow">
+              <span class="label-text">{t("Type")}</span>
+              <span class="before">{type?.label ?? task.taskType}</span>
+              <span class="after">{app.taskType(proposal.taskType)?.label ?? proposal.taskType}</span>
+            </span>
+          </label>
         {/if}
         {#if proposal.title}
           <label class="part">

@@ -7,7 +7,7 @@ const fields: Field[] = [
   { id: "severite", label: "Sévérité", type: "select", options: ["Bloquant", "Mineur"] },
   { id: "debut", label: "Début", type: "date" },
 ];
-const task = { title: "Save", description: "Old", fields: { role: "admin" } };
+const task = { title: "Save", description: "Old", fields: { role: "admin" }, task_type: "user_story", pipe_kind: "dev" };
 
 describe("the assistant's answer", () => {
   it("is found even inside a code block or a sentence", () => {
@@ -22,6 +22,13 @@ describe("the assistant's answer", () => {
       fields: { role: "admin", severite: "Grave", debut: "2026-12-01", unknown: "x" },
     }, task, fields);
     expect(p).toEqual({ title: "Ctrl+Enter saves", fields: { debut: "2026-12-01" }, notes: "Missing: the version." });
+  });
+
+  it("proposes another type of the pipe, without the current type's fields", () => {
+    expect(cleanProposal({ taskType: "bug", fields: { severite: "Mineur" }, notes: "A bug." }, task, fields)).toEqual({ taskType: "bug", notes: "A bug." });
+    // Not a type of the pipe, nor the same one.
+    expect(cleanProposal({ taskType: "opportunite" }, task, fields)).toEqual({});
+    expect(cleanProposal({ taskType: "user_story" }, task, fields)).toEqual({});
   });
 
   it("keeps a valid choice, and nothing for an empty answer", () => {
