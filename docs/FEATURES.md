@@ -153,9 +153,10 @@ those types keep working. This is a personal choice: others still see every type
 - **Markdown** in descriptions, comments and refusal reasons, with a preview.
 - **Ctrl + Enter** (**⌘ + Enter** on a Mac) saves what is being edited, wherever there is a *Save* button: a
   description, a comment, a form, a setting.
-- **@mentions** in comments, descriptions and refusal reasons: typing `@` suggests the people who can open the task
-  (among those you see), and the mention shows as a link to their space. The person mentioned is told at once in
-  the app, and by e-mail if they are not in the app then; in a description, only people newly mentioned are told.
+- **@mentions** in comments, descriptions and refusal reasons — a new task's too: typing `@` suggests the people who
+  can open the task (among those you see; for a new task, those who will open it where it is made), and the mention
+  shows as a link to their space. The person mentioned is told at once in the app, and by e-mail if they are not in
+  the app then; in a description, only people newly mentioned are told.
   Mentioning someone who cannot open the task tells them nothing.
 - **Priority** of any task: *urgent*, *high*, *medium*, *low* or none, shown as a colored flag on cards and lists.
   (The *Priority* field of user stories became this priority: its values were copied once.)
@@ -410,13 +411,19 @@ Once an administrator has connected an AI (see [Administration](#administration)
 **Assistant** to whoever may edit it, except in confidential and team-reserved pipes. The assistant reads the task —
 title, description, fields, sub-tasks and its last 40 comments — and proposes a clearer **title**, a complete
 **description** and values for the **fields** of its type (text, choices, dates, numbers…; never people or files),
-without inventing facts: what is missing goes in a note. The proposal shows next to what is there; tick what to keep
+without inventing facts: what is missing goes in a note. When the task clearly is of another kind, it proposes another
+**type** among those of its pipe (a bug written as a user story…), and then no fields. The proposal shows next to what is there; tick what to keep
 and **Apply** (one change, in the history as usual), or **Ask again**. Nothing changes until then.
 
 **Answer its questions** asks the assistant what is missing or vague: at most six questions, each with the answers it
 guesses, **Other** (free text) and **Let's discuss it** — a short discussion with the assistant about the task. Then
 **Complete the task with my answers**: a new proposal uses what you answered and discussed, shown and applied the same
 way. Answers and discussion stay in that window; nothing is saved but what you apply.
+
+**Rephrase**, under the description being written — of a new task or while editing one — asks the AI for a clearer
+version of the text (once there is a title and a few sentences): it keeps every fact, link and mention, invents
+nothing, and shows below the editor, to **use** or not. Creating a task in a pipe, **Improve it with the AI once
+created** opens the assistant on it at once.
 
 It follows general rules, then those of the pipe's type and of the task's type, which any model can set (*Rules for
 the AI assistant*). Built in: development pipes ask for short, assertive titles keeping the decisions of the comments;

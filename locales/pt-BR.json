@@ -1427,7 +1427,14 @@
     "Sum up my day": "Resumir meu dia",
     "The assistant sums up your day…": "O assistente resume seu dia…",
     "Nothing to sum up outside confidential pipes.": "Nada a resumir fora dos pipes confidenciais.",
-    "Your AI agent can sum it up: ask it for your daily report (MCP).": "Seu agente de IA pode resumi-lo: peça a ele seu relatório diário (MCP)."
+    "Your AI agent can sum it up: ask it for your daily report (MCP).": "Seu agente de IA pode resumi-lo: peça a ele seu relatório diário (MCP).",
+    "Rephrase": "Reformular",
+    "The AI rephrases…": "A IA reformula…",
+    "The AI proposes a clearer version; you keep it or not.": "A IA propõe uma versão mais clara; você fica com ela ou não.",
+    "Write a title and a few sentences first.": "Escreva primeiro um título e algumas frases.",
+    "Keep mine": "Manter o meu",
+    "Use this version": "Usar esta versão",
+    "Improve it with the AI once created (fields, type, questions)": "Melhorá-la com a IA depois de criada (campos, tipo, perguntas)"
   },
   "server": {
     "{label} is required": "{label}: obrigatório",
@@ -1945,7 +1952,8 @@
     "Outline ended the connection made for your daily report: {error}": "O Outline encerrou a conexão feita para seu relatório diário: {error}",
     "Outline refused the API key given for your daily report: {error}": "O Outline recusou a chave de API informada para seu relatório diário: {error}",
     "Connect your Outline account again in Settings › My daily report to start again.": "Conecte de novo sua conta do Outline em Configurações › Meu relatório diário para retomar.",
-    "You receive this e-mail because you asked for your daily report in Outline (Settings › My daily report).": "Você recebe este e-mail porque pediu seu relatório diário no Outline (Configurações › Meu relatório diário)."
+    "You receive this e-mail because you asked for your daily report in Outline (Settings › My daily report).": "Você recebe este e-mail porque pediu seu relatório diário no Outline (Configurações › Meu relatório diário).",
+    "Write a little more first": "Escreva um pouco mais primeiro"
   },
   "catalog": {
     "Prêt à démarrer": "Pronta para começar",

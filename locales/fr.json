@@ -1427,7 +1427,14 @@
     "Sum up my day": "Résumer ma journée",
     "The assistant sums up your day…": "L'assistant résume votre journée…",
     "Nothing to sum up outside confidential pipes.": "Rien à résumer en dehors des pipes confidentiels.",
-    "Your AI agent can sum it up: ask it for your daily report (MCP).": "Votre agent IA peut le résumer : demandez-lui votre rapport quotidien (MCP)."
+    "Your AI agent can sum it up: ask it for your daily report (MCP).": "Votre agent IA peut le résumer : demandez-lui votre rapport quotidien (MCP).",
+    "Rephrase": "Reformuler",
+    "The AI rephrases…": "L'IA reformule…",
+    "The AI proposes a clearer version; you keep it or not.": "L'IA propose une version plus claire ; vous la gardez ou non.",
+    "Write a title and a few sentences first.": "Écrivez d'abord un titre et quelques phrases.",
+    "Keep mine": "Garder le mien",
+    "Use this version": "Utiliser cette version",
+    "Improve it with the AI once created (fields, type, questions)": "L'améliorer avec l'IA une fois créée (champs, type, questions)"
   },
   "server": {
     "{label} is required": "{label} requis",
@@ -1945,7 +1952,8 @@
     "Outline ended the connection made for your daily report: {error}": "Outline a mis fin à la connexion faite pour votre rapport quotidien : {error}",
     "Outline refused the API key given for your daily report: {error}": "Outline a refusé la clé d'API donnée pour votre rapport quotidien : {error}",
     "Connect your Outline account again in Settings › My daily report to start again.": "Connectez à nouveau votre compte Outline dans Paramètres › Mon rapport quotidien pour reprendre.",
-    "You receive this e-mail because you asked for your daily report in Outline (Settings › My daily report).": "Vous recevez cet e-mail parce que vous avez demandé votre rapport quotidien dans Outline (Paramètres › Mon rapport quotidien)."
+    "You receive this e-mail because you asked for your daily report in Outline (Settings › My daily report).": "Vous recevez cet e-mail parce que vous avez demandé votre rapport quotidien dans Outline (Paramètres › Mon rapport quotidien).",
+    "Write a little more first": "Écrivez-en un peu plus d'abord"
   },
   "catalog": {}
 }

@@ -7,6 +7,7 @@
   import { POINTS, PRIORITIES, pointsText } from "../lib/labels";
   import Modal from "./Modal.svelte";
   import MarkdownEditor from "./MarkdownEditor.svelte";
+  import Rephrase from "./Rephrase.svelte";
   import SpaceSelect from "./SpaceSelect.svelte";
   import UserSelect from "./UserSelect.svelte";
   import { agentChoices, ownerBody } from "../lib/agents";
@@ -16,6 +17,7 @@
   import Checklist from "./Checklist.svelte";
   import type { ChecklistItem } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
+  import { mentionableIn } from "../lib/mentions";
 
   let { pipe = null, stage: initialStage = null, spaceId: initialSpaceId = null, dueDate: initialDueDate = null, sprintId = null, onclose }: {
     /** Sprint of the pipe the board shows: the task goes in it. */
@@ -68,11 +70,16 @@
   let error = $state("");
 
   const toIncoming = $derived(!pipe);
+  // The instance's AI helps write it, except in a confidential or team-only pipe (it never sees those).
+  const canAssist = $derived(Boolean(app.me?.features.ai) && !(pipe && (app.pipeType(pipe.kind)?.confidential || app.pipeType(pipe.kind)?.teamOnly)));
+  let improve = $state(false);
   const sendingToOther = $derived(toIncoming && spaceId !== app.me?.personalSpaceId);
 
   // An owner is chosen only in a team; in a personal space the task belongs to that person.
   const targetSpaceId = $derived(pipe ? pipe.spaceId : spaceId);
   const isTeam = $derived(app.spaces.find((s) => s.id === targetSpaceId)?.kind === "team");
+  // @mentions: those who will open the task, where it is made.
+  const mentions = $derived(targetSpaceId ? mentionableIn(targetSpaceId, pipe?.id ?? null) : undefined);
   let members = $state<UserRef[]>([]);
   $effect(() => {
     if (pipe || !spaceId) return;
@@ -118,7 +125,10 @@
       app.toast(sendingToOther ? t("Task sent") : t("Task created"));
       app.refresh();
       onclose();
-      if (!sendingToOther) app.openTask(id);
+      if (!sendingToOther) {
+        if (improve && canAssist && pipe) app.assistOnOpen = id;
+        app.openTask(id);
+      }
     } catch (err) {
       error = errorMessage(err);
     } finally {
@@ -148,7 +158,8 @@
     </div>
     <div class="field">
       <span class="label-text">{t("Description")}</span>
-      <MarkdownEditor bind:value={description} rows={5} />
+      <MarkdownEditor bind:value={description} rows={5} mentions={mentions} />
+      {#if canAssist}<Rephrase bind:value={description} {title} where={{ pipeId: pipe?.id ?? null, taskType: taskTypeId }} />{/if}
     </div>
 
     <div class="field">
@@ -238,11 +249,14 @@
     {#if sendingToOther}
       <div class="field">
         <span class="label-text">{t("Message to the recipient (optional)")}</span>
-        <MarkdownEditor bind:value={comment} rows={3} />
+        <MarkdownEditor bind:value={comment} rows={3} mentions={mentions} />
       </div>
     {/if}
 
     {#if error}<div class="error-text">{error}</div>{/if}
+    {#if canAssist && pipe}
+      <label class="check improve"><input type="checkbox" bind:checked={improve} />{t("Improve it with the AI once created (fields, type, questions)")}</label>
+    {/if}
     <div class="modal-actions">
       <button type="button" class="btn neutral" onclick={onclose}>{t("Cancel")}</button>
       <button class="btn" disabled={busy || !title.trim() || (!pipe && !spaceId)}>
@@ -263,4 +277,5 @@
   .section-title { margin-top: 4px; }
   .labels { display: flex; flex-wrap: wrap; gap: 6px 12px; }
   .labels .check { display: inline-flex; align-items: center; gap: 4px; }
+  .improve { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 14px; }
 </style>

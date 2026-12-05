@@ -31,7 +31,7 @@ import { tokenRoutes } from "./api.js";
 import { queueWebhooks, webhookRoutes } from "./webhooks.js";
 import { myReportRoutes } from "./my-report.js";
 import { myReportOutlineRoutes } from "./my-report-outline.js";
-import { mentionRecipients, mentionable, mentionedIds, newMentions } from "./mentions.js";
+import { mentionRecipients, mentionable, mentionableNew, mentionedIds, newMentions } from "./mentions.js";
 import { occurrencesBetween, presentRecurrence, recurrenceRoutes, type RecordCreated, type Rule } from "./recurrence.js";
 import { LIMITS, perPerson, rateLimited } from "./rate-limit.js";
 import { cleanPrefs, notificationState, prefsOf, queueNotifications, savePrefs } from "./notifications.js";
@@ -40,7 +40,7 @@ import { hasDevices, pushRoutes } from "./push.js";
 import { updateRoutes } from "./updates.js";
 import { emailDomainAllowed } from "./settings.js";
 import { aiReady } from "./ai.js";
-import { assistDiscussion, assistQuestions, assistSearch, assistTask, cleanExchange } from "./assistant.js";
+import { assistDiscussion, assistQuestions, assistSearch, assistTask, cleanExchange, rephrase } from "./assistant.js";
 import { cleanLabelIds, cleanPriority, keepSpaceLabels, labelRoutes, setTaskLabels } from "./labels.js";
 import { cleanPoints } from "./points.js";
 import { cleanSprintId, cleanSprintSettings, pipeSprints, pipeVelocity, sprintChange, sprintRoutes, sprintSettings, worksInSprints } from "./sprints.js";
@@ -51,7 +51,7 @@ import { cleanDay, cleanEstimate, cleanMinutes, cleanNote, getEntry, presentEntr
 import { addDependency, addRelation, dependenciesOf, isResolved, openBlockers, releaseWaiting, removeRelation } from "./dependencies.js";
 import { columnsFor, csvRows, exportCsv, exportJson, planImport, targetsFor, taskTypesOf, trelloRows, TRELLO_MAPPING, type ExportedTask, type Person, type Target } from "./pipe-io.js";
 import {
-  SPACE_NAME, TASK_SELECT, getTaskRow, memberRole, spaceVisible, taskPermissions, taskVisibleSql, teamOnlyKinds, type TaskPermissions,
+  SPACE_NAME, TASK_SELECT, getTaskRow, isConfidential, memberRole, spaceVisible, taskPermissions, taskVisibleSql, teamOnlyKinds, type TaskPermissions,
 } from "./access.js";
 
 export const STATUSES = ["backlog", "ready", "started", "ongoing", "blocked", "abandoned", "done"] as const;
@@ -1226,6 +1226,18 @@ export async function apiRoutes(app: FastifyInstance) {
     return mentionable(t.id, me(req), String(req.query.q ?? ""));
   });
 
+  // Whom one may mention in a task being written, in that space (and pipe, or its incoming bucket): those who will
+  // open it. Only where one can write it: a pipe of a space one belongs to, or the incoming bucket of a space one reaches.
+  app.get<{ Params: { id: string }; Querystring: { pipeId?: string; q?: string } }>("/spaces/:id/mentionable", async (req) => {
+    const spaceId = req.params.id;
+    if (!UUID.test(spaceId) || !(await spaceVisible(spaceId, me(req)))) throw new HttpError(404, "Not found");
+    const pipeId = req.query.pipeId || null;
+    if (pipeId && (!UUID.test(pipeId) || !(await memberRole(spaceId, me(req))) || !(await one(`SELECT 1 FROM pipes WHERE id = $1 AND space_id = $2`, [pipeId, spaceId])))) {
+      throw new HttpError(404, "Not found");
+    }
+    return mentionableNew(spaceId, pipeId, me(req), String(req.query.q ?? ""));
+  });
+
   // ----- Search -------------------------------------------------------------
 
   // Tasks one can see anywhere, by text or number; filters by status ("open" too), owner, task type, label and priority.
@@ -1992,6 +2004,25 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post("/tasks/:id/assist", rateLimited(LIMITS.assistant), async (req: Req) => {
     const { t } = await loadTaskFor(req.params.id, me(req), "editContent");
     return assistTask(t, cleanExchange(req.body));
+  });
+
+  // "Rephrase": a clearer version of the description being written, on a task or a new one (where it will be made);
+  // never for a confidential or team-only one. Nothing is saved: the person takes it or not.
+  app.post("/assist/rephrase", rateLimited(LIMITS.assistant), async (req: Req) => {
+    const b = req.body || {};
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    let where: { pipe_kind: string | null; pipe_name: string | null; task_type: string };
+    if (b.taskId) {
+      const { t } = await loadTaskFor(String(b.taskId), me(req), "editContent");
+      where = { pipe_kind: t.pipe_kind, pipe_name: t.pipe_name ?? null, task_type: t.task_type };
+    } else {
+      const pipe = b.pipeId && UUID.test(String(b.pipeId)) ? await one(`SELECT kind, name, space_id FROM pipes WHERE id = $1`, [b.pipeId]) : null;
+      if (b.pipeId && (!pipe || !(await memberRole(pipe.space_id, me(req))))) throw new HttpError(404, "Not found");
+      where = { pipe_kind: pipe?.kind ?? null, pipe_name: pipe?.name ?? null, task_type: taskType(b.taskType).id };
+    }
+    if (isConfidential(where)) throw forbidden("The AI assistant never sees confidential tasks");
+    const type = taskTypeById(where.task_type);
+    return { text: await rephrase({ text: str(b.text), title: str(b.title), type: type ? localize(localeOf(req), type.label) : null, pipe: where.pipe_name }) };
   });
 
   // The assistant's questions on what is missing or vague, with the answers it guesses.
