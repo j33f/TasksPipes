@@ -142,15 +142,37 @@ export function completionBody(cfg: AiConfig, system: string, messages: AiMessag
   };
 }
 
+/** Text of a message's content: a string, or a list of parts of which the text ones count (not reasoning). */
+function textOf(content: unknown): string | undefined {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return undefined;
+  return content
+    .map((p) => (typeof p === "string" ? p : p?.type === "text" && typeof p.text === "string" ? p.text : ""))
+    .join("");
+}
+
 /** The text of an answer, in the AI's API. */
 export function completionText(cfg: AiConfig, j: unknown): string {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const a = j as any;
-  const text = cfg.api === "anthropic"
-    ? (Array.isArray(a?.content) ? a.content.filter((b: { type?: string }) => b?.type === "text").map((b: { text?: string }) => b.text ?? "").join("") : undefined)
-    : a?.choices?.[0]?.message?.content;
-  if (typeof text !== "string") throw bad("The AI's answer could not be read");
-  return text;
+  // Anthropic: the text blocks of the content. OpenAI and compatible servers: the message's content, a string or,
+  // for some reasoning models (Mistral's Magistral…), a list of parts.
+  const choice = a?.choices?.[0];
+  const text = cfg.api === "anthropic" ? (Array.isArray(a?.content) ? textOf(a.content) : undefined) : textOf(choice?.message?.content);
+  if (text?.trim()) return text;
+  // No text, but the answer stopped at its limit, or the model only reasoned: it ran out of tokens doing so.
+  const message = choice?.message ?? {};
+  const cutShort = choice?.finish_reason === "length" || a?.stop_reason === "max_tokens"
+    || Boolean(message.reasoning_content || message.reasoning || (Array.isArray(a?.content) && a.content.length));
+  if (cutShort) throw bad("The AI gave no answer: it may have run out of tokens");
+  if (typeof text !== "string" && !(choice?.message && "content" in choice.message)) throw bad("The AI's answer could not be read");
+  return "";
+}
+
+/** In the server's logs, why an answer of the AI was refused, with the start of it (never the key). */
+function logFailure(cfg: AiConfig, reason: string, status: number, text: string) {
+  const excerpt = text.replaceAll(cfg.apiKey || "\u0000", "***").replace(/\s+/g, " ").slice(0, 2000);
+  console.warn(`AI answer refused (${reason}): provider=${cfg.provider} api=${cfg.api} model=${cfg.model} status=${status} body=${excerpt}`);
 }
 
 /** One answer of the AI, as text. */
@@ -162,8 +184,17 @@ export async function complete(cfg: AiConfig, system: string, messages: AiMessag
     res = await postJson(`${cfg.url}/${cfg.api === "anthropic" ? "messages" : "chat/completions"}`, headers(cfg),
       JSON.stringify(completionBody(cfg, system, messages, maxTokens)), guardedLookup(cfg.allowPrivate), { timeoutMs });
   } catch (err) {
+    console.warn(`AI unreachable: provider=${cfg.provider} url=${cfg.url} error=${(err as Error).message}`);
     throw unreachable(err as Error);
   }
-  if (res.status !== 200) throw failure(res.status, res.text, cfg);
-  return completionText(cfg, parse(res.text));
+  if (res.status !== 200) {
+    logFailure(cfg, "HTTP error", res.status, res.text);
+    throw failure(res.status, res.text, cfg);
+  }
+  try {
+    return completionText(cfg, parse(res.text));
+  } catch (err) {
+    logFailure(cfg, (err as Error).message, res.status, res.text);
+    throw err;
+  }
 }
