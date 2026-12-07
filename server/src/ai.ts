@@ -142,6 +142,11 @@ export function completionBody(cfg: AiConfig, system: string, messages: AiMessag
   };
 }
 
+/** What a model that spent all its tokens reasoning, and wrote nothing, is said to have done. */
+const NO_ANSWER = "The AI gave no answer: it may have run out of tokens";
+/** The most tokens an answer is given when asked again, after a model ran out of them. */
+const MAX_RETRY_TOKENS = 32_000;
+
 /** Text of a message's content: a string, or a list of parts of which the text ones count (not reasoning). */
 function textOf(content: unknown): string | undefined {
   if (typeof content === "string") return content;
@@ -158,25 +163,34 @@ export function completionText(cfg: AiConfig, j: unknown): string {
   // Anthropic: the text blocks of the content. OpenAI and compatible servers: the message's content, a string or,
   // for some reasoning models (Mistral's Magistral…), a list of parts.
   const choice = a?.choices?.[0];
-  const text = cfg.api === "anthropic" ? (Array.isArray(a?.content) ? textOf(a.content) : undefined) : textOf(choice?.message?.content);
-  if (text?.trim()) return text;
+  const given = cfg.api === "anthropic" ? (Array.isArray(a?.content) ? textOf(a.content) : undefined) : textOf(choice?.message?.content);
+  // Some models served by Ollama and the like write their reasoning in the text, between <think> tags (unclosed when
+  // they stopped while reasoning): left out.
+  const text = given?.replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
+  if (text?.trim()) return text.trim();
   // No text, but the answer stopped at its limit, or the model only reasoned: it ran out of tokens doing so.
   const message = choice?.message ?? {};
   const cutShort = choice?.finish_reason === "length" || a?.stop_reason === "max_tokens"
     || Boolean(message.reasoning_content || message.reasoning || (Array.isArray(a?.content) && a.content.length));
-  if (cutShort) throw bad("The AI gave no answer: it may have run out of tokens");
+  if (cutShort) throw bad(NO_ANSWER);
   if (typeof text !== "string" && !(choice?.message && "content" in choice.message)) throw bad("The AI's answer could not be read");
   return "";
 }
 
-/** In the server's logs, why an answer of the AI was refused, with the start of it (never the key). */
-function logFailure(cfg: AiConfig, reason: string, status: number, text: string) {
-  const excerpt = text.replaceAll(cfg.apiKey || "\u0000", "***").replace(/\s+/g, " ").slice(0, 2000);
-  console.warn(`AI answer refused (${reason}): provider=${cfg.provider} api=${cfg.api} model=${cfg.model} status=${status} body=${excerpt}`);
+/**
+ * In the server's logs, why an answer of the AI was refused, with the answer as it came (never the key): its start and
+ * its end when it is long, where a reasoning model puts its reasoning and the reason it stopped.
+ */
+function logFailure(cfg: AiConfig, reason: string, status: number, text: string, maxTokens: number) {
+  const raw = text.replaceAll(cfg.apiKey || "\u0000", "***").replace(/\s+/g, " ");
+  const excerpt = raw.length > 12_000 ? `${raw.slice(0, 8000)} […${raw.length - 12_000} characters…] ${raw.slice(-4000)}` : raw;
+  console.warn(`AI answer refused (${reason}): provider=${cfg.provider} api=${cfg.api} model=${cfg.model} max_tokens=${maxTokens} status=${status} body=${excerpt}`);
 }
 
-/** One answer of the AI, as text. */
-export async function complete(cfg: AiConfig, system: string, messages: AiMessage[], { maxTokens = 4000, timeoutMs = 120_000 } = {}): Promise<string> {
+/** One answer of the AI, as text (never empty). */
+export async function complete(
+  cfg: AiConfig, system: string, messages: AiMessage[], { maxTokens = 4000, timeoutMs = 120_000, retry = true } = {}
+): Promise<string> {
   if (!cfg.model) throw bad("Choose the AI's model first");
   assertAddressAllowed(cfg);
   let res;
@@ -184,17 +198,28 @@ export async function complete(cfg: AiConfig, system: string, messages: AiMessag
     res = await postJson(`${cfg.url}/${cfg.api === "anthropic" ? "messages" : "chat/completions"}`, headers(cfg),
       JSON.stringify(completionBody(cfg, system, messages, maxTokens)), guardedLookup(cfg.allowPrivate), { timeoutMs });
   } catch (err) {
-    console.warn(`AI unreachable: provider=${cfg.provider} url=${cfg.url} error=${(err as Error).message}`);
+    console.warn(`AI unreachable: provider=${cfg.provider} url=${cfg.url} model=${cfg.model} max_tokens=${maxTokens} error=${(err as Error).message}`);
     throw unreachable(err as Error);
   }
   if (res.status !== 200) {
-    logFailure(cfg, "HTTP error", res.status, res.text);
+    logFailure(cfg, "HTTP error", res.status, res.text, maxTokens);
     throw failure(res.status, res.text, cfg);
   }
+  let text: string;
   try {
-    return completionText(cfg, parse(res.text));
+    text = completionText(cfg, parse(res.text));
+    if (!text.trim()) throw bad(NO_ANSWER);
   } catch (err) {
-    logFailure(cfg, (err as Error).message, res.status, res.text);
+    logFailure(cfg, (err as Error).message, res.status, res.text, maxTokens);
+    // A verbose model may spend its tokens reasoning: asked once more with room for both, and the time it takes.
+    if ((err as Error).message === NO_ANSWER && retry && maxTokens < MAX_RETRY_TOKENS) {
+      const more = { maxTokens: Math.min(maxTokens * 4, MAX_RETRY_TOKENS), timeoutMs: Math.max(timeoutMs, 300_000), retry: false };
+      // A model that cannot give that many tokens refuses the request: then it ran out of them all the same.
+      return complete(cfg, system, messages, more).catch((again: Error) => {
+        throw again.message.startsWith("The AI answered {status}") ? err : again;
+      });
+    }
     throw err;
   }
+  return text;
 }
