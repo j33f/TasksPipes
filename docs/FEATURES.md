@@ -432,8 +432,10 @@ expected behaviour and numbered steps to reproduce. Each person can ask it 30 ti
 
 When the AI fails — an error of its server, an answer that cannot be read, or none because a reasoning model ran out
 of tokens — the person sees why, and the server's log gets a line `AI answer refused (…)` with the provider, model,
-HTTP status and the start of the answer (2,000 characters, the key masked), to find out what the AI sent. An answer
-given as a list of parts (some reasoning models) is read too, its reasoning left out.
+token limit, HTTP status and the answer as it came (its start and end when long, the key masked). A model that wrote
+nothing is asked once more with four times the tokens (32,000 at most) and up to five minutes. An answer given as a
+list of parts (some reasoning models) is read too, its reasoning left out, as is reasoning written between `<think>`
+tags.
 
 ## Search
 
