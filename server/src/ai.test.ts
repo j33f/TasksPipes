@@ -55,6 +55,12 @@ describe("AI requests", () => {
     expect(completionText(base, { choices: [{ message: { content: "" }, finish_reason: "stop" }] })).toBe("");
   });
 
+  it("leave out the reasoning written between <think> tags", () => {
+    expect(completionText(base, { choices: [{ message: { content: "<think>Let me see… a lot.</think>\n\nBonjour" } }] })).toBe("Bonjour");
+    expect(() => completionText(base, { choices: [{ message: { content: "<think>Still thinking when it stopped" }, finish_reason: "length" }] }))
+      .toThrow("The AI gave no answer: it may have run out of tokens");
+  });
+
   it("refuse an answer they cannot read", () => {
     expect(() => completionText(base, { choices: [] })).toThrow();
     expect(() => completionText({ ...base, api: "anthropic" }, { error: "x" })).toThrow();

@@ -17,6 +17,8 @@ const summary = "You finished TP-1 and started the release notes.";
 let answer = `  ${summary}\n`;
 /** A whole body for the AI to answer instead, when set. */
 let body: string | null = null;
+/** Bodies for the next answers of the AI, one each. */
+const bodies: string[] = [];
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -27,7 +29,7 @@ beforeAll(async () => {
       if (req.url === "/report") return void (posted.push(JSON.parse(raw)), res.writeHead(200).end());
       prompts.push(JSON.parse(raw));
       res.setHeader("content-type", "application/json");
-      res.end(body ?? JSON.stringify({ choices: [{ message: { content: answer } }] }));
+      res.end(bodies.shift() ?? body ?? JSON.stringify({ choices: [{ message: { content: answer } }] }));
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -109,13 +111,34 @@ describe("the summary of one's daily report", () => {
     await alice.put("/api/me/daily-report/settings", { url: "" });
   });
 
-  it("fails on an empty answer rather than saying there is nothing to tell", async () => {
+  it("fails on an empty answer rather than saying there is nothing to tell, after asking once more", async () => {
     // A model that reasons first may spend all its tokens doing so, and answer nothing.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = prompts.length;
     answer = "\n  ";
     const res = await summarize();
     answer = `  ${summary}\n`;
+    const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("AI answer refused"));
+    warn.mockRestore();
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("The AI gave no answer: it may have run out of tokens");
+    // Once more with room to reason, then no more; each answer in the log as it came.
+    expect(prompts.slice(calls).map((p) => p.max_tokens)).toEqual([4000, 16000]);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(`max_tokens=16000 status=200 body={"choices":[{"message":{"content":"\\n "}}]}`);
+  });
+
+  it("asks a model that ran out of tokens once more, with room for its reasoning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = prompts.length;
+    bodies.push(JSON.stringify({ choices: [{ message: { content: null, reasoning_content: "Let me think. ".repeat(50) }, finish_reason: "length" }] }));
+    // Another day's facts, for the summary not to be the one kept.
+    await alice.post("/api/tasks", { title: "Review the summary", pipeId: pipe });
+    const res = await summarize();
+    warn.mockRestore();
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.summary).toBe(summary);
+    expect(prompts.slice(calls).map((p) => p.max_tokens)).toEqual([4000, 16000]);
   });
 
   it("writes an answer it cannot read in the server's logs, without the key", async () => {
@@ -126,7 +149,7 @@ describe("the summary of one's daily report", () => {
     const line = warn.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("AI answer refused"));
     warn.mockRestore();
     expect(res.body.error).toBe("The AI's answer could not be read");
-    expect(line).toContain("model=m status=200");
+    expect(line).toContain("model=m max_tokens=4000 status=200");
     expect(line).toContain(`body={"choices":[{"delta":"<html>***</html>"}]}`);
   });
 });
