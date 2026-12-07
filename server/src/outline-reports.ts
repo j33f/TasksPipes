@@ -17,7 +17,7 @@ import { decrypt, encrypt } from "./crypto-box.js";
 import { one, query, tx, type Row } from "./db.js";
 import { bad, forbidden, HttpError, notFound } from "./errors.js";
 import { TASK_KEY_PREFIX } from "./git.js";
-import { intlTag, localeOf, localize, tr, type Locale } from "./i18n.js";
+import { intlTag, LANG_SQL, langOf, localeOf, localize, tr, type Locale } from "./i18n.js";
 import { escape, mailEnabled, mailLayout, sendHtmlMail } from "./mail.js";
 import {
   absoluteOutlineUrl, outlineApi, OutlineError, outlineToken, type OAuthTokens, type OutlineCall, type OutlineDocument,
@@ -365,9 +365,9 @@ async function recordFailure(row: Row, pipe: Row, err: unknown, now: Date): Prom
 
 async function warnOwner(row: Row, pipe: Row, message: string) {
   if (!mailEnabled() || !row.created_by) return;
-  const u = await one(`SELECT email, locale FROM users WHERE id = $1 AND disabled_at IS NULL AND email IS NOT NULL`, [row.created_by]);
+  const u = await one(`SELECT email, ${LANG_SQL("users")} AS locale FROM users WHERE id = $1 AND disabled_at IS NULL AND email IS NOT NULL`, [row.created_by]);
   if (!u) return;
-  const lang: Locale = u.locale ?? config.defaultLocale;
+  const lang = langOf(u.locale);
   const title = tr(lang, "Reports of {pipe} are no longer published to Outline", { pipe: pipe.name });
   await sendHtmlMail(lang, u.email, title, mailLayout(lang, {
     title,
@@ -415,7 +415,7 @@ const settingsOf = (pipeId: string) =>
 export async function exportSprintToOutline(pipe: Row, sprint: Row): Promise<PublishedDoc | null> {
   const row = await settingsOf(pipe.id);
   if (!row?.sprints || row.key_refused || !row.owner_active || !config.outlineEnabled) return null;
-  return publishForPipe(row, pipe, sprintDocument(pipe, sprint, row.locale ?? config.defaultLocale));
+  return publishForPipe(row, pipe, sprintDocument(pipe, sprint, langOf(row.locale)));
 }
 
 /** What a scheduled pass did: the documents created, and the pipes it could not publish (for the logs). */
@@ -462,7 +462,7 @@ async function publishDue(run: ScheduledRun, kind: "daily" | "weekly", now: Date
     const runKind = prefix + pipe.id;
     if (!(await claim(runKind, end))) continue;
     try {
-      const lang: Locale = row.locale ?? config.defaultLocale;
+      const lang = langOf(row.locale);
       const doc = kind === "daily"
         ? dailyDocument(pipe, await pipeDailyReport(pipe.id, reportDay), lang, reportDay)
         : weeklyDocument(pipe, await pipeWeeklyReport(pipe.id, reportDay), lang, reportDay);

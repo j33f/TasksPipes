@@ -14,7 +14,7 @@ import { lastWeekday, localDay } from "./time.js";
 import { PROVIDERS, TASK_KEY_PREFIX, gitItems, verifyGithub, verifyGitlab, type GitItem, type Provider } from "./git.js";
 import crypto from "node:crypto";
 import { cleanFields } from "./fields.js";
-import { csvSeparator, isLocale, localeOf, localize, localizePipeType, localizeTaskType, tr, type Locale } from "./i18n.js";
+import { csvSeparator, isLocale, LANG_SQL, langOf, localeOf, localize, localizePipeType, localizeTaskType, tr, type Locale } from "./i18n.js";
 import QRCode from "qrcode";
 import { INVITE_LINK_HOURS, createLoginLink, decrypt, encrypt, ensurePersonalSpace, reenableInvited } from "./auth.js";
 import { newSecret, otpauthUrl, verifyTotp } from "./totp.js";
@@ -788,28 +788,35 @@ export async function apiRoutes(app: FastifyInstance) {
     },
   });
 
-  app.get("/me", async (req) => ({
-    user: req.user,
-    personalSpaceId: await personalSpaceId(me(req)),
-    outlineUrl: req.outlineUrl,
-    // Administrator of the instance (ADMIN_EMAILS): the administration page is offered.
-    admin: await requestIsAdmin(req),
-    features: {
-      invitations: config.allowEmailInvitations, notifications: notificationState.enabled, outline: config.outlineEnabled,
-      // A pipe's publishing to Outline can connect an Outline account with OAuth (the configured server only).
-      outlineConnect: config.outlineEnabled && config.oauthEnabled && req.outlineUrl === config.outlineUrl,
-      // AI agents over MCP (mcp.ts): agent tokens can be made.
-      mcp: config.mcpEnabled,
-      // The AI assistant (ai.ts): an AI is connected with a model chosen.
-      ai: aiReady(),
-    },
-    // An AI agent that works: tasks can be handed to it ("me (MCP)").
-    hasAgent: await hasAgent(me(req)),
-    // The instance's AI answers comments on the tasks handed to the agent (ai-replies.ts).
-    aiReplies: Boolean((await one(`SELECT ai_replies FROM users WHERE id = $1`, [me(req)]))?.ai_replies),
-    // Choices of notifications: by e-mail when it is set up, and for push notifications.
-    notificationPrefs: prefsOf((await one(`SELECT notification_prefs FROM users WHERE id = $1`, [me(req)]))?.notification_prefs),
-  }));
+  app.get("/me", async (req) => {
+    // An account that follows its browser's language: keep it, so that e-mails and reports come in it too.
+    const seen = req.headers["x-locale"];
+    if (!req.user!.locale && typeof seen === "string" && isLocale(seen)) {
+      await query(`UPDATE users SET browser_locale = $2 WHERE id = $1 AND browser_locale IS DISTINCT FROM $2`, [me(req), seen]);
+    }
+    return {
+      user: req.user,
+      personalSpaceId: await personalSpaceId(me(req)),
+      outlineUrl: req.outlineUrl,
+      // Administrator of the instance (ADMIN_EMAILS): the administration page is offered.
+      admin: await requestIsAdmin(req),
+      features: {
+        invitations: config.allowEmailInvitations, notifications: notificationState.enabled, outline: config.outlineEnabled,
+        // A pipe's publishing to Outline can connect an Outline account with OAuth (the configured server only).
+        outlineConnect: config.outlineEnabled && config.oauthEnabled && req.outlineUrl === config.outlineUrl,
+        // AI agents over MCP (mcp.ts): agent tokens can be made.
+        mcp: config.mcpEnabled,
+        // The AI assistant (ai.ts): an AI is connected with a model chosen.
+        ai: aiReady(),
+      },
+      // An AI agent that works: tasks can be handed to it ("me (MCP)").
+      hasAgent: await hasAgent(me(req)),
+      // The instance's AI answers comments on the tasks handed to the agent (ai-replies.ts).
+      aiReplies: Boolean((await one(`SELECT ai_replies FROM users WHERE id = $1`, [me(req)]))?.ai_replies),
+      // Choices of notifications: by e-mail when it is set up, and for push notifications.
+      notificationPrefs: prefsOf((await one(`SELECT notification_prefs FROM users WHERE id = $1`, [me(req)]))?.notification_prefs),
+    };
+  });
 
   app.put("/me/notifications", async (req: Req) => {
     // Without e-mail, the choices still apply to push notifications, for those who turned them on.
@@ -1118,12 +1125,12 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post("/users/:id/invite", rateLimited(LIMITS.outlineInvite), async (req: Req) => {
     const id = uuid(req.params.id, "Person");
     const u = await one(
-      `SELECT name, email, locale, outline_url, auth_kind, last_login_at FROM users WHERE id = $1 AND user_visible($2, id)`,
+      `SELECT name, email, ${LANG_SQL("users")} AS locale, outline_url, auth_kind, last_login_at FROM users WHERE id = $1 AND user_visible($2, id)`,
       [id, me(req)]
     );
     if (!u) throw bad("Unknown user");
     if (u.auth_kind !== "outline" || u.last_login_at) throw bad("{name} already uses TasksPipes.", { name: u.name });
-    const sent = Boolean(u.email) && (await sendOutlineInvite(u.locale ?? config.defaultLocale, u.email, req.user!.name, u.outline_url));
+    const sent = Boolean(u.email) && (await sendOutlineInvite(langOf(u.locale), u.email, req.user!.name, u.outline_url));
     req.log.info({ userId: id, sent }, "Outline colleague invited");
     return sent ? { sent: true } : { sent: false, link: config.appUrl };
   });

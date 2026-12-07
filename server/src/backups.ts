@@ -8,7 +8,7 @@
 import type { FastifyInstance } from "fastify";
 import { config } from "./config.js";
 import { one, query, type Row } from "./db.js";
-import { tr, type Locale } from "./i18n.js";
+import { langOf, tr, type Locale } from "./i18n.js";
 import { escape, mailLayout, sendHtmlMail, type MailTheme } from "./mail.js";
 import { pushTo } from "./push.js";
 import { admins } from "./updates.js";
@@ -141,7 +141,7 @@ type Send = (lang: Locale, to: string, subject: string, html: string) => Promise
 
 async function tell(problem: Exclude<BackupProblem, null>, detail: { error?: string | null; since?: string | null }, send: Send) {
   for (const a of await admins()) {
-    const lang = (a.locale as Locale) ?? config.defaultLocale;
+    const lang = langOf(a.locale);
     const mail = backupEmail(lang, problem, detail, a.theme ?? null);
     await send(lang, a.email, mail.subject, mail.html).catch(() => {});
     await pushTo(a.id, { title: mail.subject, body: tr(lang, "See the backups"), url: "/admin?tab=backups", tag: "backup" }).catch(() => 0);

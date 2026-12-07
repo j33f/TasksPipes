@@ -8,7 +8,7 @@ import { config } from "./config.js";
 import { one, query } from "./db.js";
 import { isInstanceAdmin, requestIsAdmin } from "./admin.js";
 import { HttpError, bad, forbidden } from "./errors.js";
-import { tr, type Locale } from "./i18n.js";
+import { LANG_SQL, langOf, tr, type Locale } from "./i18n.js";
 import { escape, mailLayout, sendHtmlMail, type MailTheme } from "./mail.js";
 import { pushTo } from "./push.js";
 import { setting } from "./settings-store.js";
@@ -129,7 +129,7 @@ export function updateEmail(lang: Locale, release: Release, theme: MailTheme = n
 export async function admins() {
   if (!config.adminEmails.length) return [];
   const { rows } = await query(
-    `SELECT id, email, auth_kind, outline_url, oidc_issuer, oidc_email_verified, locale, theme FROM users
+    `SELECT id, email, auth_kind, outline_url, oidc_issuer, oidc_email_verified, ${LANG_SQL("users")} AS locale, theme FROM users
      WHERE lower(email) = ANY($1) AND disabled_at IS NULL`,
     [config.adminEmails]
   );
@@ -176,7 +176,7 @@ export async function checkForUpdate(send: Send = sendHtmlMail): Promise<string 
   const first = await one(`INSERT INTO update_notices (version) VALUES ($1) ON CONFLICT DO NOTHING RETURNING version`, [latest.version]);
   if (!first) return null;
   for (const a of await admins()) {
-    const lang = (a.locale as Locale) ?? config.defaultLocale;
+    const lang = langOf(a.locale);
     const mail = updateEmail(lang, latest, a.theme ?? null);
     await send(lang, a.email, mail.subject, mail.html).catch(() => {});
     await pushTo(a.id, { title: mail.subject, body: runningLine(lang), url: "/?about", tag: "update" }).catch(() => 0);

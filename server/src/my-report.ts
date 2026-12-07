@@ -15,7 +15,7 @@ import { one, query, type Queryable } from "./db.js";
 import { decrypt, encrypt } from "./auth.js";
 import { bad } from "./errors.js";
 import { TASK_KEY_PREFIX } from "./git.js";
-import { intlTag, localeOf, localize, tr, type Locale } from "./i18n.js";
+import { intlTag, LANG_SQL, langOf, localeOf, localize, tr, type Locale } from "./i18n.js";
 import { escape, mailEnabled, mailLayout, mailStyle, sendHtmlMail, type MailTheme } from "./mail.js";
 import { pipeTypeById, stageLabel, type Status } from "./pipeTypes.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
@@ -507,7 +507,7 @@ type MailSend = (lang: Locale, to: string, subject: string, html: string) => Pro
 
 /** POSTs the report to the person's URL and records the outcome, shown in their settings. */
 async function postReport(u: Recipient, r: MyReport, day: string, now = new Date(), aiSummary: string | null = null) {
-  const lang = u.locale ?? config.defaultLocale;
+  const lang = langOf(u.locale);
   const format = cleanFormat(u.my_report_format);
   const body = JSON.stringify(myReportBody(format, r, lang, day, { id: u.id, name: u.name }, aiSummary));
   const result = await postSigned(u.my_report_url!, decrypt(u.my_report_secret!)!, "report.daily", crypto.randomUUID(), body, now);
@@ -515,7 +515,7 @@ async function postReport(u: Recipient, r: MyReport, day: string, now = new Date
   return result;
 }
 
-const RECIPIENT_COLUMNS = `id, name, email, locale, theme, my_report_email, my_report_url, my_report_format, my_report_secret`;
+const RECIPIENT_COLUMNS = `id, name, email, ${LANG_SQL("users")} AS locale, theme, my_report_email, my_report_url, my_report_format, my_report_secret`;
 
 /**
  * Sends the personal reports of the day once the report hour has passed (call it every minute): to each person who
@@ -537,11 +537,11 @@ export async function runMyReports(
   for (const u of rows as Recipient[]) {
     const report = await myDailyReport(u.id, day);
     if (isEmpty(report)) continue;
-    const lang = u.locale ?? config.defaultLocale;
+    const lang = langOf(u.locale);
     const mailing = Boolean(u.my_report_email && u.email && canMail);
     const posting = Boolean(u.my_report_url && u.my_report_secret);
     if (!mailing && !posting) continue;
-    // One summary for both, in the person's language, when the instance has an AI.
+    // One summary for both, in the person's language (chosen, else their browser's, else the instance's), when there is an AI.
     const aiSummary = await summaryToSend(report, day, lang);
     if (mailing) {
       const mail = myReportEmail(report, lang, day, u.theme ?? null, aiSummary);
@@ -621,7 +621,7 @@ export async function myReportRoutes(app: FastifyInstance) {
     if (!u?.my_report_url || !u.my_report_secret) throw bad("Give an address first");
     const day = currentReportDay();
     const report = await myDailyReport(u.id, day);
-  const result = await postReport(u as Recipient, report, day, new Date(), await summaryToSend(report, day, (u.locale ?? config.defaultLocale) as Locale));
+  const result = await postReport(u as Recipient, report, day, new Date(), await summaryToSend(report, day, langOf(u.locale)));
     return { ...result, day };
   });
 }

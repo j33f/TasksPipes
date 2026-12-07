@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import AdminSettings from "./AdminSettings.svelte";
 
 const settings = [
+  { key: "instance.locale", section: "instance", kind: "string", locked: false, env: "DEFAULT_LOCALE", default: "en", value: "en", choices: ["en", "es", "fr"] },
   { key: "smtp.host", section: "smtp", kind: "string", locked: false, env: "SMTP_HOST", default: "", value: "" },
   { key: "smtp.pass", section: "smtp", kind: "secret", locked: false, env: "SMTP_PASS", default: "", value: null, isSet: true },
   { key: "smtp.from", section: "smtp", kind: "string", locked: false, env: "MAIL_FROM", default: "", value: "" },
@@ -51,6 +52,16 @@ describe("instance settings page", () => {
     const signin = document.querySelector('[data-section="signin"]') as HTMLElement;
     await userEvent.click(within(signin).getByRole("button", { name: "Save" }));
     expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toEqual({ settings: { "signin.emailDomains": ["example.com", "example.org"] } });
+  });
+
+  it("offers the languages of the instance by their names, and saves the one chosen", async () => {
+    render(AdminSettings);
+    const lang = (await screen.findByLabelText("Language of the instance")) as HTMLSelectElement;
+    expect([...lang.options].map((o) => o.textContent)).toEqual(["English", "Español", "Français"]);
+    await userEvent.selectOptions(lang, "fr");
+    const section = document.querySelector('[data-section="instance"]') as HTMLElement;
+    await userEvent.click(within(section).getByRole("button", { name: "Save" }));
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ settings: { "instance.locale": "fr" } });
   });
 
   it("sends a test e-mail", async () => {

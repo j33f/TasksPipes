@@ -8,7 +8,7 @@
  */
 import { config } from "./config.js";
 import { one, query, type Queryable } from "./db.js";
-import { intlTag, localize, tr, type Locale } from "./i18n.js";
+import { intlTag, LANG_SQL, langOf, localize, tr, type Locale } from "./i18n.js";
 import { escape, mailLayout, mailStyle, sendHtmlMail, type MailTheme } from "./mail.js";
 import { TASK_KEY_PREFIX } from "./git.js";
 import { pipeTypeById, stageLabel, taskTypeById, type Status } from "./pipeTypes.js";
@@ -381,7 +381,7 @@ type Send = (lang: Locale, to: string, subject: string, html: string) => Promise
 
 export async function recipients(spaceId: string) {
   const { rows } = await query(
-    `SELECT u.email, u.locale, u.theme FROM space_members m JOIN users u ON u.id = m.user_id
+    `SELECT u.email, ${LANG_SQL()} AS locale, u.theme FROM space_members m JOIN users u ON u.id = m.user_id
      WHERE m.space_id = $1 AND u.email IS NOT NULL AND u.auth_kind <> 'system' AND u.disabled_at IS NULL
        AND u.last_login_at IS NOT NULL`,
     [spaceId]
@@ -400,9 +400,9 @@ export async function runScheduledReports(now = new Date(), send: Send = (l, to,
   let sent = 0;
   const deliver = async (pipe: PipeRow, build: (lang: Locale, theme: MailTheme) => { subject: string; html: string; empty: boolean }) => {
     for (const r of await recipients(pipe.space_id)) {
-      const mail = build(r.locale ?? config.defaultLocale, r.theme ?? null);
+      const mail = build(langOf(r.locale), r.theme ?? null);
       if (mail.empty) return;
-      await send(r.locale ?? config.defaultLocale, r.email, mail.subject, mail.html).then(() => sent++, () => {});
+      await send(langOf(r.locale), r.email, mail.subject, mail.html).then(() => sent++, () => {});
     }
   };
   if (await claim("daily", end)) {

@@ -3,7 +3,7 @@
 /** One setting of the instance, as the server shows it (a secret's value never comes back). */
 export interface Setting {
   key: string;
-  section: "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "push" | "updates" | "mcp" | "ai";
+  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "push" | "updates" | "mcp" | "ai";
   kind: "string" | "url" | "bool" | "int" | "list" | "secret";
   locked: boolean;
   env: string;
@@ -16,6 +16,7 @@ export interface Setting {
 
 /** Label and help of each setting. */
 export const LABELS: Record<string, [string, string?]> = {
+  "instance.locale": ["Language of the instance", "For e-mails, reports and AI summaries, when a person chose no language and their browser's is not known"],
   "smtp.host": ["SMTP server"],
   "smtp.port": ["Port"],
   "smtp.secure": ["TLS from the start (port 465)"],
@@ -70,6 +71,7 @@ export const SHOWN_WHEN: Record<string, (draft: Record<string, unknown>) => bool
   "ai.api": (d) => d["ai.provider"] === "other",
 };
 export const SECTIONS: { id: Setting["section"]; title: string; intro: string }[] = [
+  { id: "instance", title: "Instance", intro: "What applies to everyone on this instance." },
   { id: "smtp", title: "E-mail (SMTP)", intro: "Sign-in links, invitations, notifications and reports." },
   { id: "outline", title: "Outline", intro: "Sign-in with Outline, and the documents linked to tasks." },
   { id: "outlineOauth", title: "Outline OAuth", intro: "Sign-in with Outline in one click: create an application in Outline › Settings › Applications with this redirect URL." },

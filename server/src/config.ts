@@ -6,6 +6,9 @@ const trimSlash = (s?: string) => (s || "").replace(/\/+$/, "");
 const appUrl = trimSlash(process.env.APP_URL || "http://localhost:3000");
 /** A setting changed by the administrators (settings-store.ts); its environment variable, when set, locks it. */
 const s = <T>(key: string) => setting<T>(key);
+/** Whether a language has its file in locales/: set by i18n.ts, which reads them (config.ts cannot import it). */
+let knownLocale: (v: string) => boolean = () => true;
+export const setLocaleCheck = (check: (v: string) => boolean) => (knownLocale = check);
 
 /** Version of the server, from its package.json (dist/ in production, src/ in development: both one level down). */
 const version: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -86,7 +89,11 @@ export const config = {
   timezone: process.env.TIMEZONE || "UTC",
   reportHour: Math.min(23, Math.max(0, Number(process.env.REPORT_HOUR ?? 18) || 0)),
   /** Language when neither the page nor the browser gives one: a file of locales/ ("en", "fr"…; else "en"). */
-  defaultLocale: process.env.DEFAULT_LOCALE || "en",
+  /** Language of the instance (Administration › Settings, or DEFAULT_LOCALE): English when unset or unknown. */
+  get defaultLocale(): string {
+    const v = s<string>("instance.locale");
+    return v && knownLocale(v) ? v : "en";
+  },
   /** People can create an account with just their e-mail address and a name (needs SMTP). */
   get allowEmailSignup() {
     return s<boolean>("signin.emailSignup");

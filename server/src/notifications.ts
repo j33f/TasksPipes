@@ -15,7 +15,7 @@ import { one, query, type Queryable, type Row } from "./db.js";
 import { getTaskRow, isConfidential, taskPermissions } from "./access.js";
 import { isOnline } from "./realtime.js";
 import { bad } from "./errors.js";
-import { localeOf, localize, tr, type Locale } from "./i18n.js";
+import { LANG_SQL, langOf, localeOf, localize, tr, type Locale } from "./i18n.js";
 import { escape, mailEnabled, mailLayout, mailStyle, sendHtmlMail, type MailTheme } from "./mail.js";
 import { stageLabel } from "./pipeTypes.js";
 import { TASK_KEY_PREFIX } from "./git.js";
@@ -338,7 +338,7 @@ export async function notificationRoutes(app: FastifyInstance) {
   const handle = (apply: boolean) => async (req: FastifyRequest<Link>, reply: FastifyReply) => {
     const q = req.query;
     const link = verifyUnsubscribe(q.u, q.k, q.s);
-    const user = link && (await one(`SELECT locale FROM users WHERE id = $1`, [link.userId]).catch(() => null));
+    const user = link && (await one(`SELECT ${LANG_SQL("users")} AS locale FROM users WHERE id = $1`, [link.userId]).catch(() => null));
     const lang: Locale = (user?.locale as Locale) || localeOf(req);
     reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
     if (!link) {
@@ -413,8 +413,8 @@ interface Recipient {
 }
 
 async function recipientsOf(ids: string[]): Promise<Map<string, Recipient>> {
-  const { rows } = await query(`SELECT u.id, u.email, u.locale, u.theme, u.notification_prefs FROM users u WHERE u.id = ANY($1) AND ${ELIGIBLE}`, [ids]);
-  return new Map(rows.map((r) => [r.id, { id: r.id, email: r.email, lang: (r.locale as Locale) ?? config.defaultLocale, theme: r.theme ?? null, prefs: prefsOf(r.notification_prefs) }]));
+  const { rows } = await query(`SELECT u.id, u.email, ${LANG_SQL()} AS locale, u.theme, u.notification_prefs FROM users u WHERE u.id = ANY($1) AND ${ELIGIBLE}`, [ids]);
+  return new Map(rows.map((r) => [r.id, { id: r.id, email: r.email, lang: langOf(r.locale), theme: r.theme ?? null, prefs: prefsOf(r.notification_prefs) }]));
 }
 
 async function deliver(send: Send, r: Recipient, mail: { subject: string; html: string }, unsubscribe: string) {
