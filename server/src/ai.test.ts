@@ -41,6 +41,20 @@ describe("AI requests", () => {
     expect(completionText(cfg, { content: [{ type: "thinking", thinking: "" }, { type: "text", text: "Hel" }, { type: "text", text: "lo" }] })).toBe("Hello");
   });
 
+  it("read the parts of a content given as a list, leaving the reasoning out", () => {
+    const answer = { choices: [{ message: { content: [{ type: "thinking", thinking: [{ type: "text", text: "Hmm" }] }, { type: "text", text: "Bon" }, "jour"] } }] };
+    expect(completionText(base, answer)).toBe("Bonjour");
+  });
+
+  it("tell a model that ran out of tokens from an answer they cannot read", () => {
+    const noTokens = "The AI gave no answer: it may have run out of tokens";
+    expect(() => completionText(base, { choices: [{ message: { content: null, reasoning_content: "…" }, finish_reason: "length" }] })).toThrow(noTokens);
+    expect(() => completionText(base, { choices: [{ message: { content: "" }, finish_reason: "length" }] })).toThrow(noTokens);
+    expect(() => completionText({ ...base, api: "anthropic" }, { content: [{ type: "thinking", thinking: "…" }], stop_reason: "max_tokens" })).toThrow(noTokens);
+    // An empty answer otherwise: up to the caller.
+    expect(completionText(base, { choices: [{ message: { content: "" }, finish_reason: "stop" }] })).toBe("");
+  });
+
   it("refuse an answer they cannot read", () => {
     expect(() => completionText(base, { choices: [] })).toThrow();
     expect(() => completionText({ ...base, api: "anthropic" }, { error: "x" })).toThrow();

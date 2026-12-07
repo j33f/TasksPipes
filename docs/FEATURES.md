@@ -430,6 +430,11 @@ the AI assistant*). Built in: development pipes ask for short, assertive titles 
 user stories get "As a… / I want… / So that…" and acceptance criteria (Given… When… Then…); bugs get the observed and
 expected behaviour and numbered steps to reproduce. Each person can ask it 30 times an hour.
 
+When the AI fails — an error of its server, an answer that cannot be read, or none because a reasoning model ran out
+of tokens — the person sees why, and the server's log gets a line `AI answer refused (…)` with the provider, model,
+HTTP status and the start of the answer (2,000 characters, the key masked), to find out what the AI sent. An answer
+given as a list of parts (some reasoning models) is read too, its reasoning left out.
+
 ## Search
 
 **Search** at the top of the sidebar, or **Ctrl + K** (**⌘ + K** on a Mac) anywhere, finds tasks in every pipe and

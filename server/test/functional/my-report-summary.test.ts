@@ -5,7 +5,7 @@
  */
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { agent, signIn, startApp, stopApp, type Agent } from "./helpers.js";
 import { loadSettings, pool } from "../../src/db.js";
 
@@ -15,6 +15,8 @@ const prompts: any[] = [];
 const posted: any[] = [];
 const summary = "You finished TP-1 and started the release notes.";
 let answer = `  ${summary}\n`;
+/** A whole body for the AI to answer instead, when set. */
+let body: string | null = null;
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -25,7 +27,7 @@ beforeAll(async () => {
       if (req.url === "/report") return void (posted.push(JSON.parse(raw)), res.writeHead(200).end());
       prompts.push(JSON.parse(raw));
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ choices: [{ message: { content: answer } }] }));
+      res.end(body ?? JSON.stringify({ choices: [{ message: { content: answer } }] }));
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -114,5 +116,17 @@ describe("the summary of one's daily report", () => {
     answer = `  ${summary}\n`;
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("The AI gave no answer: it may have run out of tokens");
+  });
+
+  it("writes an answer it cannot read in the server's logs, without the key", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    body = `{"choices":[{"delta":"<html>k</html>"}]}`;
+    const res = await summarize();
+    body = null;
+    const line = warn.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("AI answer refused"));
+    warn.mockRestore();
+    expect(res.body.error).toBe("The AI's answer could not be read");
+    expect(line).toContain("model=m status=200");
+    expect(line).toContain(`body={"choices":[{"delta":"<html>***</html>"}]}`);
   });
 });
