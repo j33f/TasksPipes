@@ -8,7 +8,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { FastifyRequest } from "fastify";
-import { config } from "./config.js";
+import { config, setLocaleCheck } from "./config.js";
+import { settingDef } from "./settings-store.js";
 import type { Params } from "./errors.js";
 import type { PipeType, TaskType } from "./pipeTypes.js";
 
@@ -51,8 +52,17 @@ if (!LOCALE_FILES.en) throw new Error("locales/en.json is missing");
 /** The languages available, English first. */
 export const LOCALES: Locale[] = ["en", ...Object.keys(LOCALE_FILES).filter((l) => l !== "en").sort()];
 export const isLocale = (v: unknown): boolean => typeof v === "string" && Object.hasOwn(LOCALE_FILES, v);
-// DEFAULT_LOCALE must name an available language.
-if (!isLocale(config.defaultLocale)) config.defaultLocale = "en";
+// The language of the instance must name an available language, and may be any of them.
+setLocaleCheck(isLocale);
+settingDef("instance.locale")!.choices = LOCALES;
+
+/**
+ * Language the server writes in for someone (e-mails, reports, AI summaries), as an SQL expression on users `u`: the
+ * one they chose, else their browser's last seen in the app, else the instance's (NULL, see langOf).
+ */
+export const LANG_SQL = (u = "u") => `COALESCE(${u}.locale, ${u}.browser_locale)`;
+/** A language read with LANG_SQL, or the instance's when the person gave none (or it is no longer available). */
+export const langOf = (v: unknown): Locale => (isLocale(v) ? (v as Locale) : config.defaultLocale);
 
 /** BCP 47 tag of a language, for Intl. */
 export const intlTag = (lang: Locale) => LOCALE_FILES[lang]?.intl ?? lang;

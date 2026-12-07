@@ -1434,7 +1434,11 @@
     "Write a title and a few sentences first.": "Escreva primeiro um título e algumas frases.",
     "Keep mine": "Manter o meu",
     "Use this version": "Usar esta versão",
-    "Improve it with the AI once created (fields, type, questions)": "Melhorá-la com a IA depois de criada (campos, tipo, perguntas)"
+    "Improve it with the AI once created (fields, type, questions)": "Melhorá-la com a IA depois de criada (campos, tipo, perguntas)",
+    "Language of the instance": "Idioma da instância",
+    "For e-mails, reports and AI summaries, when a person chose no language and their browser's is not known": "Para os e-mails, os relatórios e os resumos da IA, quando uma pessoa não escolheu nenhum idioma e o do seu navegador não é conhecido",
+    "Instance": "Instância",
+    "What applies to everyone on this instance.": "O que se aplica a todos nesta instância."
   },
   "server": {
     "{label} is required": "{label}: obrigatório",

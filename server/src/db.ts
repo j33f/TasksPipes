@@ -265,6 +265,9 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS outline_url text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS locale text;
 -- Languages are the files of locales/ (i18n.ts): checked by the app, no longer by a fixed list here.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_locale_check;
+-- Language of the browser last seen in the app, for an account that follows it: what the server writes in for them
+-- (e-mails, reports) instead of the instance's language. LANG_SQL in i18n.ts.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS browser_locale text;
 -- Pipe types someone turned off (no longer offered to them; their task types follow when no other type offers them).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_pipe_types text[] NOT NULL DEFAULT '{}';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS theme text CHECK (theme IN ('light', 'dark'));

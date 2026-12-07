@@ -17,7 +17,7 @@ import { handleOutlineGrant, outlineGrant, startOutlineGrant } from "./auth.js";
 import { decrypt, encrypt } from "./crypto-box.js";
 import { one, query, type Row } from "./db.js";
 import { bad, HttpError } from "./errors.js";
-import { intlTag, localeOf, tr, type Locale } from "./i18n.js";
+import { intlTag, LANG_SQL, langOf, localeOf, tr, type Locale } from "./i18n.js";
 import { escape, mailEnabled, mailLayout, sendHtmlMail } from "./mail.js";
 import { myDailyReport, myReportOutline, summaryToSend } from "./my-report.js";
 import { absoluteOutlineUrl, outlineApi, OutlineError, type OutlineCall, type OutlineDocument } from "./outline.js";
@@ -249,7 +249,7 @@ const RETRY_AFTER_MS = 10 * 60_000;
 
 async function warnOwner(row: Row, message: string) {
   if (!mailEnabled() || !row.email) return;
-  const lang: Locale = row.locale ?? config.defaultLocale;
+  const lang: Locale = langOf(row.locale);
   const title = tr(lang, "Your daily report is no longer published to Outline");
   await sendHtmlMail(lang, row.email, title, mailLayout(lang, {
     title,
@@ -264,7 +264,7 @@ async function warnOwner(row: Row, message: string) {
 
 /** Publishes a person's report of `day`; records the outcome, and tells them when Outline refuses their account. */
 async function publishFor(row: Row, day: string, now: Date, retrying: boolean): Promise<OutlineDocument | null> {
-  const lang: Locale = row.locale ?? config.defaultLocale;
+  const lang: Locale = langOf(row.locale);
   const report = await myDailyReport(row.user_id, day);
   const section = myReportOutline(report, lang, row.name, await summaryToSend(report, day, lang));
   if (!section) return null;
@@ -301,7 +301,7 @@ export async function runMyOutlineReports(now = new Date()): Promise<{ published
   const end = dailyPeriod(day, config.reportHour, config.timezone).end;
   if (now < end) return run;
   const { rows } = await query(
-    `SELECT o.*, u.name, u.email, u.locale FROM user_outline_reports o JOIN users u ON u.id = o.user_id
+    `SELECT o.*, u.name, u.email, ${LANG_SQL()} AS locale FROM user_outline_reports o JOIN users u ON u.id = o.user_id
      WHERE NOT o.key_refused AND ${ACTIVE_PERSON} AND (o.last_error_at IS NULL OR o.last_error_at <= $1)
        AND NOT EXISTS (SELECT 1 FROM report_runs r WHERE r.kind = 'my-outline:' || o.user_id::text AND r.period_end = $2)`,
     [new Date(now.getTime() - RETRY_AFTER_MS), end]
@@ -326,7 +326,7 @@ export async function refreshIdleMyOutlineConnections(now = new Date()): Promise
   const failed: { userId: string; message: string }[] = [];
   if (!config.outlineEnabled || !config.oauthEnabled) return failed;
   const { rows } = await query(
-    `SELECT o.*, u.email, u.locale FROM user_outline_reports o JOIN users u ON u.id = o.user_id
+    `SELECT o.*, u.email, ${LANG_SQL()} AS locale FROM user_outline_reports o JOIN users u ON u.id = o.user_id
      WHERE o.oauth AND NOT o.key_refused AND ${ACTIVE_PERSON} AND o.token_expires_at < $1::timestamptz - interval '7 days'`,
     [now]
   );

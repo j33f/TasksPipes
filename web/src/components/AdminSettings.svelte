@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, errorMessage } from "../lib/api";
   import { app } from "../lib/app.svelte";
-  import { t } from "../lib/i18n.svelte";
+  import { LOCALES, t } from "../lib/i18n.svelte";
   import { BRANDS, CHOICES, LABELS, SECTIONS, SHOWN_WHEN, type Setting } from "../lib/admin-settings";
 
 
@@ -168,7 +168,7 @@
             {:else if s.choices}
               <select id={`set-${s.key}`} class="input" disabled={s.locked} bind:value={draft[s.key]}>
                 {#each [...("" in (CHOICES[s.key] ?? {}) ? [""] : []), ...s.choices] as c (c)}
-                  <option value={c}>{CHOICES[s.key]?.[c] ? t(CHOICES[s.key][c]) : (BRANDS[c] ?? c)}</option>
+                  <option value={c}>{CHOICES[s.key]?.[c] ? t(CHOICES[s.key][c]) : (BRANDS[c] ?? LOCALES.find((l) => l.id === c && s.key === "instance.locale")?.label ?? c)}</option>
                 {/each}
               </select>
             {:else if s.key === "ai.model"}

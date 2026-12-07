@@ -613,7 +613,7 @@ Invitations can be turned off for the whole instance (`ALLOW_EMAIL_INVITATIONS=f
 Your name at the bottom of the sidebar opens a menu, like Outline's:
 
 - **Invite people** — invite someone by e-mail (when invitations are on);
-- **Settings** — language (English, French, Spanish or Portuguese of Brazil or Portugal — one file per language, see [TRANSLATION.md](TRANSLATION.md) — following the browser unless chosen), theme (automatic, light or
+- **Settings** — language (English, French, Spanish or Portuguese of Brazil or Portugal — one file per language, see [TRANSLATION.md](TRANSLATION.md) — following the browser unless chosen; e-mails, reports and AI summaries sent without the browser at hand come in the chosen language, else in the browser's last seen in the app, else in the instance's), theme (automatic, light or
   dark), name and picture of e-mail accounts, two-factor authentication, invitations and requests to connect;
 - **Calendar** — your calendar subscription link;
 - **About** — the version, a link to the source code on GitHub and the license;
@@ -644,6 +644,8 @@ another administrator.
 
 Its **Settings** tab manages the instance while it runs, without a restart:
 
+- **Instance**: its **language**, in which the server writes to people who chose none and whose browser is not
+  known yet (e-mails, reports, AI summaries); `DEFAULT_LOCALE` sets it, English by default;
 - **E-mail (SMTP)**: server, port, TLS, user, password, sender, and a *Send me a test e-mail* button;
 - **Outline**: turn it on or off (off, Outline accounts are signed out and can no longer sign in, their tasks stay, and
   the Outline documents of tasks are hidden), main server, its API address, other servers allowed, internal

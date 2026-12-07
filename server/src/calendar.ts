@@ -9,7 +9,7 @@ import type { FastifyInstance } from "fastify";
 import { config } from "./config.js";
 import { one, query, type Row } from "./db.js";
 import { decrypt, encrypt, hash } from "./auth.js";
-import { localize, tr, type Locale } from "./i18n.js";
+import { LANG_SQL, langOf, localize, tr, type Locale } from "./i18n.js";
 import { stageLabel } from "./pipeTypes.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
 
@@ -99,9 +99,9 @@ export async function calendarRoutes(app: FastifyInstance) {
   // Counted per feed: calendar services fetch many people's feeds from the same addresses.
   app.get<{ Params: { file: string } }>("/cal/:file", rateLimited(LIMITS.calendar), async (req, reply) => {
     const token = req.params.file.replace(/\.ics$/, "");
-    const user = token.length >= 20 ? await one(`SELECT id, name, locale FROM users WHERE calendar_token_hash = $1`, [hash(token)]) : null;
+    const user = token.length >= 20 ? await one(`SELECT id, name, ${LANG_SQL("users")} AS locale FROM users WHERE calendar_token_hash = $1`, [hash(token)]) : null;
     if (!user) return reply.code(404).type("text/plain").send("Not found");
-    const lang: Locale = user.locale ?? config.defaultLocale;
+    const lang = langOf(user.locale);
     // Same tasks as "My tasks", with a due date; dropped ones are left out, done ones kept for a while.
     const { rows } = await query(
       `SELECT t.id, t.title, t.description, t.status, t.stage, t.due_date, t.updated_at,

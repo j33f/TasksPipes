@@ -32,7 +32,9 @@ A language file holds:
 
 The web app bundles every file of `locales/` when it is built; the server reads them when it starts. The web app
 sends its language with each request (`X-Locale` header); otherwise the server uses the browser's `Accept-Language`,
-then `DEFAULT_LOCALE`. A browser language matches a file by its full tag first, then by its first two letters:
+then the language of the instance (`DEFAULT_LOCALE`, or Administration › Settings). What the server sends without a
+request (e-mails, reports, AI summaries) is in the language chosen in the profile, else the browser's last seen in the
+app, else the instance's. A browser language matches a file by its full tag first, then by its first two letters:
 `pt-BR` gets `pt-BR.json`, while `pt-PT` or `pt-AO` get `pt.json`.
 
 The built-in catalog is the exception: it describes French training centres, so it is written in French, and the
