@@ -11,13 +11,17 @@ export interface SettingDef {
   key: string;
   env: string;
   kind: SettingKind;
-  section: "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "push" | "updates" | "mcp" | "ai";
+  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "push" | "updates" | "mcp" | "ai";
   default: string | number | boolean | string[] | null;
   /** The values a string may take (empty always allowed). */
   choices?: string[];
 }
 
 export const SETTINGS: SettingDef[] = [
+  // Language of the instance: what the server writes in when a person chose none and their browser's is unknown
+  // (e-mails, reports, AI summaries). Its choices are the files of locales/, given by i18n.ts.
+  { key: "instance.locale", env: "DEFAULT_LOCALE", kind: "string", section: "instance", default: "en", choices: [] },
+
   { key: "smtp.host", env: "SMTP_HOST", kind: "string", section: "smtp", default: "" },
   { key: "smtp.port", env: "SMTP_PORT", kind: "int", section: "smtp", default: 587 },
   // null: TLS from the start on port 465 only.

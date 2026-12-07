@@ -13,7 +13,7 @@ import { config } from "./config.js";
 import { HttpError, bad } from "./errors.js";
 import { createTask } from "./routes.js";
 import { enforceLimit } from "./rate-limit.js";
-import { tr, type Locale } from "./i18n.js";
+import { LANG_SQL, langOf, tr, type Locale } from "./i18n.js";
 import { plainMentions } from "./mentions.js";
 import { pool } from "./db.js";
 
@@ -115,7 +115,7 @@ export async function receive(
   if (!t.title) return { status: 400, body: { error: "No title: send a title, or set the webhook's title template" } };
 
   const author = integ.created_by
-    ? await one(`SELECT id, name, locale FROM users WHERE id = $1 AND disabled_at IS NULL`, [integ.created_by])
+    ? await one(`SELECT id, name, ${LANG_SQL("users")} AS locale FROM users WHERE id = $1 AND disabled_at IS NULL`, [integ.created_by])
     : null;
   if (!author) return { status: 403, body: { error: "The person who set up this webhook can no longer create tasks" } };
 
@@ -151,7 +151,7 @@ async function createOnce(
     id = await createTask(author.id, author.name, {
       pipeId: integ.pipe_id, title: t.title, description: t.description, dueDate: t.dueDate, priority: t.priority,
       // In the history, in the language of its author.
-      comment: tr((author.locale as Locale) ?? config.defaultLocale, "Created by an incoming webhook"),
+      comment: tr(langOf(author.locale), "Created by an incoming webhook"),
     });
   } catch (err) {
     // The author lost their rights on the pipe, the pipe is archived…: said to the other side.

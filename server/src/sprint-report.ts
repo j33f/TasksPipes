@@ -5,7 +5,7 @@
  */
 import type { Row } from "./db.js";
 import { config } from "./config.js";
-import { intlTag, localize, tr, type Locale } from "./i18n.js";
+import { intlTag, langOf, localize, tr, type Locale } from "./i18n.js";
 import { escape, mailLayout, mailStyle, sendHtmlMail, type MailTheme } from "./mail.js";
 import { taskTypeById } from "./pipeTypes.js";
 import { recipients } from "./reports.js";
@@ -73,7 +73,7 @@ export function sprintEmail(pipe: Row, sprint: Row, lang: Locale, theme: MailThe
 export async function sendSprintReport(pipe: Row, sprint: Row, send = sendHtmlMail): Promise<number> {
   let sent = 0;
   for (const r of await recipients(pipe.space_id)) {
-    const lang = r.locale ?? config.defaultLocale;
+    const lang = langOf(r.locale);
     const mail = sprintEmail(pipe, sprint, lang, r.theme ?? null);
     await send(lang, r.email, mail.subject, mail.html).then(() => sent++, () => {});
   }

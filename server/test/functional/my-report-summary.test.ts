@@ -1,11 +1,12 @@
 /**
  * The instance's AI sums up one's daily report (POST /api/me/daily-report/summary), against a fake AI server: on
- * demand only, never with confidential pipes, and no call when there is nothing to tell.
+ * demand only, never with confidential pipes, and no call when there is nothing to tell; sent with the report, in the
+ * person's language even without their browser.
  */
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { signIn, startApp, stopApp, type Agent } from "./helpers.js";
+import { agent, signIn, startApp, stopApp, type Agent } from "./helpers.js";
 import { loadSettings, pool } from "../../src/db.js";
 
 let alice: Agent, pipe = "";
@@ -91,6 +92,12 @@ describe("the summary of one's daily report", () => {
     expect((await alice.post("/api/me/daily-report/test")).body).toMatchObject({ status: 200, error: null });
     expect(posted.at(-1).summary).toBe(summary);
     expect(JSON.stringify(posted.at(-1).groups)).toContain("Write the release notes");
+    // Sent without the browser at hand: in the language of the browser last seen, for someone who chose none.
+    await alice.patch("/api/me", { locale: null });
+    await agent(alice.cookie, "fr").get("/api/me");
+    expect((await alice.post("/api/me/daily-report/test")).body).toMatchObject({ status: 200, error: null });
+    expect(prompts.at(-1).messages[0].content).toContain("fr-FR");
+    await alice.get("/api/me");
     // Without a word from the AI, the report goes all the same (another day's work: a summary is kept for the same one).
     await alice.post("/api/tasks", { title: "Plan the next sprint", pipeId: pipe });
     answer = "";

@@ -148,7 +148,7 @@ the setting in the app. Those settings are: `SMTP_*`, `MAIL_FROM`, `OUTLINE_ENAB
 | `RATE_LIMIT_BACKOFF_FACTOR` | A client over a limit is blocked for a minute, then this many times longer at each new offence (2 by default; 1 keeps it the same). |
 | `TIMEZONE` | Time zone of the reports (e.g. `Europe/Paris`); `UTC` by default. |
 | `REPORT_HOUR` | Hour (0–23) at which daily reports, and on Fridays weekly time reports, are due: 18 by default. |
-| `DEFAULT_LOCALE` | Language used when neither the profile nor the browser gives one: the code of a file of `locales/` (`en` by default, `fr`, `es`…). |
+| `DEFAULT_LOCALE` | Language of the instance, used when neither the profile nor the browser gives one (e-mails, reports and AI summaries of people who chose none and whose browser was never seen): the code of a file of `locales/` (`en` by default, `fr`, `es`…). Also in Administration › Settings › Instance; set here, it is locked there. |
 | `LOCALES_DIR` | Folder of the language files, when they are not next to the server (`locales/`, found by default). |
 | `SESSION_DAYS` | Session length, 30 days by default. |
 | `LOG_LEVEL` | `info` by default. |
