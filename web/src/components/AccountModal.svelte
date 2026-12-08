@@ -310,6 +310,15 @@
       <h4>{t("Passkeys")}</h4>
       <PasskeysSection />
     </div>
+  {:else}
+    <!-- An Outline account signs in through Outline: its second factor is Outline's. -->
+    <div class="section">
+      <div class="section-title"><Icon name="shield" />{t("Two-factor authentication")}</div>
+      <p class="small muted">
+        {t("You sign in with your Outline account: two-factor authentication is set up in Outline, and it protects TasksPipes too.")}
+        {#if app.me?.outlineUrl}<a href={app.me.outlineUrl} target="_blank" rel="noopener noreferrer">{t("Open Outline")}</a>{/if}
+      </p>
+    </div>
   {/if}
 
   <div class="section">

@@ -1457,7 +1457,9 @@
     "Use a passkey": "Usar uma chave de acesso",
     "This browser cannot use passkeys.": "Este navegador não consegue usar chaves de acesso.",
     "last used {when}": "usada {when}",
-    "not used yet": "ainda não usada"
+    "not used yet": "ainda não usada",
+    "You sign in with your Outline account: two-factor authentication is set up in Outline, and it protects TasksPipes too.": "Inicia sessão com a sua conta Outline: a autenticação de dois fatores configura-se no Outline e protege também o TasksPipes.",
+    "Open Outline": "Abrir o Outline"
   },
   "server": {
     "{label} is required": "{label}: obrigatório",
