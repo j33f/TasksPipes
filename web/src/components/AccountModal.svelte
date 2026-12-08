@@ -13,6 +13,7 @@
   import MyReportSection from "./MyReportSection.svelte";
   import AgentsSection from "./AgentsSection.svelte";
   import PasskeysSection from "./PasskeysSection.svelte";
+  import SignInSection from "./SignInSection.svelte";
   import { LOCALES, prefs, t, type Locale, type Theme } from "../lib/i18n.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -265,7 +266,7 @@
     </div>
   {/if}
 
-  {#if app.isGuest}
+  {#if app.isGuest || user.emailSignIn || user.totp || user.passkey}
     <div class="section">
       <div class="section-title"><Icon name="shield" />{t("Two-factor authentication")}</div>
       <p class="small muted">{t("Asked at each sign-in only if you turn on one of them: a code from an app, or a passkey. With both, you choose each time.")}</p>
@@ -309,6 +310,15 @@
       {/if}
       <h4>{t("Passkeys")}</h4>
       <PasskeysSection />
+    </div>
+  {:else}
+    <!-- An Outline account signs in through Outline: its second factor is Outline's. -->
+    <div class="section">
+      <div class="section-title"><Icon name="shield" />{t("Two-factor authentication")}</div>
+      <p class="small muted">
+        {t("You sign in with your Outline account: two-factor authentication is set up in Outline, and it protects TasksPipes too.")}
+        {#if app.me?.outlineUrl}<a href={app.me.outlineUrl} target="_blank" rel="noopener noreferrer">{t("Open Outline")}</a>{/if}
+      </p>
     </div>
   {/if}
 
@@ -355,6 +365,7 @@
   <MyReportSection />
   <TokensSection />
   {#if app.me?.features.mcp}<AgentsSection />{/if}
+  <SignInSection />
   <DataSection />
 </Modal>
 

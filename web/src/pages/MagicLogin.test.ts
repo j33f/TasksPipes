@@ -57,7 +57,7 @@ describe("signing in with an e-mailed link", () => {
   it("asks which factors are set up after the company's sign-in", async () => {
     (window as { PublicKeyCredential?: unknown }).PublicKeyCredential = function PublicKeyCredential() {};
     answers["/auth/second-factor"] = { methods: ["totp"] };
-    open("/magic?totp=1");
+    open("/login/magic?totp=1");
     expect(await screen.findByLabelText("Code")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Use a passkey" })).toBeNull();
   });

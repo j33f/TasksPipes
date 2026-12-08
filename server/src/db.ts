@@ -393,6 +393,22 @@ CREATE INDEX IF NOT EXISTS passkeys_user_idx ON passkeys(user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS passkey_challenge text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS passkey_challenge_expires timestamptz;
 
+-- Addresses an account signs in with by e-mailed link besides its own e-mail account's: an Outline account an
+-- administrator let sign in by e-mail (it keeps that access when gone from Outline), or the address of an account
+-- merged into it (accounts.ts). Kept in lower case; each address signs in to one account only.
+CREATE TABLE IF NOT EXISTS sign_in_emails (
+  email text PRIMARY KEY CHECK (email = lower(email)),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  added_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sign_in_emails_user_idx ON sign_in_emails(user_id);
+-- After an Outline sign-in, the second factor step keeps the Outline session to open (encrypted).
+ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS outline_session text;
+-- Merging accounts (accounts.ts): the link sent to the address of the account to merge ('merge', user_id) names the
+-- account that asked (merge_with).
+ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS merge_with uuid REFERENCES users(id) ON DELETE CASCADE;
+
 -- Disabled accounts cannot sign in, get no e-mail and are seen by nobody but themselves. 'unused_invitation': an
 -- account created by an invitation and never signed in, once its link expired (48 hours); inviting it again
 -- turns it back on.
@@ -568,6 +584,13 @@ DO $$ BEGIN
                  AND pg_get_constraintdef(oid) LIKE '%delete%') THEN
     ALTER TABLE login_tokens DROP CONSTRAINT IF EXISTS login_tokens_purpose_check;
     ALTER TABLE login_tokens ADD CONSTRAINT login_tokens_purpose_check CHECK (purpose IN ('magic', 'totp', 'delete'));
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'login_tokens_purpose_check'
+                 AND pg_get_constraintdef(oid) LIKE '%merge%') THEN
+    ALTER TABLE login_tokens DROP CONSTRAINT IF EXISTS login_tokens_purpose_check;
+    ALTER TABLE login_tokens ADD CONSTRAINT login_tokens_purpose_check CHECK (purpose IN ('magic', 'totp', 'delete', 'merge'));
   END IF;
 END $$;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;

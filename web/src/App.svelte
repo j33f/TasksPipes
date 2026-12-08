@@ -33,6 +33,7 @@
   import Designer from "./pages/Designer.svelte";
   import Admin from "./pages/Admin.svelte";
   import AccountDelete from "./pages/AccountDelete.svelte";
+  import AccountMerge from "./pages/AccountMerge.svelte";
 
   let navOpen = $state(false);
 
@@ -120,7 +121,8 @@
 
   // Logged out users are sent to the login page, logged in users away from it.
   $effect(() => {
-    if (router.path === "/login/magic") return;
+    // Pages of e-mailed links work signed in or not.
+    if (["/login/magic", "/account/delete", "/account/merge"].includes(router.path)) return;
     if (app.me === null && router.path === "/oauth/consent") {
       remember(router.path + router.search);
       navigate(`/login?next=${encodeURIComponent(router.path + router.search)}`, { replace: true });
@@ -191,6 +193,8 @@
   {#if app.me}<OAuthConsent />{/if}
 {:else if router.path === "/account/delete"}
   {#if app.me !== undefined}<AccountDelete />{/if}
+{:else if router.path === "/account/merge"}
+  {#if app.me !== undefined}<AccountMerge />{/if}
 {:else if app.me === null && router.path === "/login"}
   <Login />
 {:else if app.me}

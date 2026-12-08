@@ -16,7 +16,7 @@ import crypto from "node:crypto";
 import { cleanFields } from "./fields.js";
 import { csvSeparator, isLocale, LANG_SQL, langOf, localeOf, localize, localizePipeType, localizeTaskType, tr, type Locale } from "./i18n.js";
 import QRCode from "qrcode";
-import { INVITE_LINK_HOURS, createLoginLink, decrypt, encrypt, ensurePersonalSpace, reenableInvited } from "./auth.js";
+import { INVITE_LINK_HOURS, createLoginLink, decrypt, encrypt, ensurePersonalSpace, reenableInvited, signsInWithEmail } from "./auth.js";
 import { newSecret, otpauthUrl, verifyTotp } from "./totp.js";
 import { isEmail, sendLinkMail, sendOutlineInvite } from "./mail.js";
 import { notifySpace, notifyUser } from "./realtime.js";
@@ -28,6 +28,7 @@ import { calendarUrl } from "./calendar.js";
 import { adminRoutes, requestIsAdmin } from "./admin.js";
 import { accountRoutes } from "./account.js";
 import { passkeyRoutes } from "./passkeys.js";
+import { mergeRoutes, signInEmails } from "./accounts.js";
 import { tokenRoutes } from "./api.js";
 import { queueWebhooks, webhookRoutes } from "./webhooks.js";
 import { myReportRoutes } from "./my-report.js";
@@ -767,6 +768,7 @@ export async function apiRoutes(app: FastifyInstance) {
   await app.register(updateRoutes);
   await app.register(accountRoutes, { present: presentTask, events: getEvents });
   await app.register(passkeyRoutes);
+  await app.register(mergeRoutes);
   await app.register(sprintRoutes, {
     loadPipeFor,
     recordSprintChange: async (db, taskId, actorId, details) => {
@@ -813,6 +815,8 @@ export async function apiRoutes(app: FastifyInstance) {
       },
       // An AI agent that works: tasks can be handed to it ("me (MCP)").
       hasAgent: await hasAgent(me(req)),
+      // Addresses one also signs in with by e-mailed link (given by an administrator, or of a merged account).
+      signInEmails: await signInEmails(me(req)),
       // The instance's AI answers comments on the tasks handed to the agent (ai-replies.ts).
       aiReplies: Boolean((await one(`SELECT ai_replies FROM users WHERE id = $1`, [me(req)]))?.ai_replies),
       // Choices of notifications: by e-mail when it is set up, and for push notifications.
@@ -898,7 +902,7 @@ export async function apiRoutes(app: FastifyInstance) {
   });
 
   const requireEmailAccount = (req: Req) => {
-    if (req.user!.kind === "outline") throw bad("Two-factor authentication is for accounts invited by e-mail; an Outline account sets it up in Outline.");
+    if (req.user!.kind === "outline" && !req.user!.emailSignIn) throw bad("Two-factor authentication is for accounts invited by e-mail; an Outline account sets it up in Outline.");
   };
 
   // Step 1: a new secret, kept aside until a first code confirms the app is set up.
@@ -1001,12 +1005,12 @@ export async function apiRoutes(app: FastifyInstance) {
     // An Outline account from a server people choose themselves asserts its own e-mail, so it must not match
     // (otherwise claiming someone's address there would hijack invitations meant for them).
     const existing = await one(
-      `SELECT id, name, email, locale, disabled_reason FROM users
-       WHERE lower(email) = $1 AND id <> $2
-         AND (auth_kind = 'email'
-              OR (auth_kind = 'oidc' AND oidc_email_verified)
-              OR (auth_kind = 'outline' AND outline_url = $3))
-       ORDER BY auth_kind = 'email' DESC, outline_url = $3 DESC NULLS LAST LIMIT 1`,
+      `SELECT id, name, $1::text AS email, locale, disabled_reason FROM users
+       WHERE id <> $2
+         AND (${signsInWithEmail("$1")}
+              OR (lower(email) = $1 AND auth_kind = 'oidc' AND oidc_email_verified)
+              OR (lower(email) = $1 AND auth_kind = 'outline' AND outline_url = $3))
+       ORDER BY ${signsInWithEmail("$1")} DESC, outline_url = $3 DESC NULLS LAST LIMIT 1`,
       [email, uid, config.outlineUrl]
     );
 
