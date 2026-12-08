@@ -8,6 +8,7 @@ import fastifyStatic from "@fastify/static";
 import { config } from "./config.js";
 import { pool } from "./db.js";
 import { authPlugin, loginError } from "./auth.js";
+import { passkeySignInRoutes } from "./passkeys.js";
 import { oidcRoutes } from "./oidc.js";
 import { apiRoutes, gitWebhooks } from "./routes.js";
 import { publicApi } from "./api.js";
@@ -90,6 +91,8 @@ export async function buildApp({ logger = true, web = true }: AppOptions = {}) {
   trackVia(app);
   await app.register(cookie);
   await app.register(authPlugin);
+  // The passkey step of sign-in (passkeys.ts), mounted here rather than by auth.ts: passkeys.ts relies on auth.ts.
+  await passkeySignInRoutes(app);
   await app.register(oidcRoutes);
   await app.register(realtime);
   await app.register(calendarRoutes);

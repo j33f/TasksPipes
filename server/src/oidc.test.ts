@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { config } from "./config.js";
 import { domainAllowed, oidcTransport, resetOidcCache, verifyIdToken } from "./oidc.js";
-import { isInstanceAdmin } from "./admin.js";
+import { isInstanceAdmin } from "./admin-check.js";
 
 const ISSUER = "https://idp.test/realms/acme";
 const rsa = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });

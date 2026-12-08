@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SPRINT_SETTINGS, cleanDay, cleanSprintSettings, isoWeekday, nextSprintDates, sprintSettings } from "./sprints.js";
+import { DEFAULT_SPRINT_SETTINGS, cleanDay, cleanSprintSettings, nextSprintDates, sprintSettings } from "./sprints.js";
+import { isoWeekday } from "./time.js";
 
 describe("sprint settings", () => {
   it("fill what is missing or wrong with the defaults", () => {

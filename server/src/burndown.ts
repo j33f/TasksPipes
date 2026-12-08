@@ -12,8 +12,7 @@
  */
 import { config } from "./config.js";
 import { query, type Queryable, type Row } from "./db.js";
-import { addDays, zonedInstant } from "./time.js";
-import { isoWeekday } from "./sprints.js";
+import { addDays, isoWeekday, zonedInstant } from "./time.js";
 
 export interface TaskNow {
   id: string;

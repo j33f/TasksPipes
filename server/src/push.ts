@@ -9,7 +9,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { config } from "./config.js";
 import { one, query } from "./db.js";
 import { bad } from "./errors.js";
-import { decrypt, encrypt, hash } from "./auth.js";
+import { decrypt, encrypt, hash } from "./crypto-box.js";
 import { guardedLookup, postJson } from "./net.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
 
