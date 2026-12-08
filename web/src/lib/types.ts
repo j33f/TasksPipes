@@ -35,7 +35,9 @@ export interface Me {
   user: UserRef & {
     email: string | null;
     kind: "outline" | "email" | "oidc";
+    /** Second factors set up: TOTP, at least one passkey. */
     totp: boolean;
+    passkey?: boolean;
     /** Chosen language and theme; null follows the browser / the system. */
     locale: string | null;
     theme: "light" | "dark" | null;
@@ -812,4 +814,12 @@ export interface Recurrence {
   active: boolean;
   /** The next dates, the first being nextOn. */
   upcoming: string[];
+}
+
+/** A passkey of one's account (second factor). */
+export interface Passkey {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
 }

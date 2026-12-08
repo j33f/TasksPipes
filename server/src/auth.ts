@@ -11,6 +11,7 @@ import { LIMITS, rateLimited } from "./rate-limit.js";
 import { closeUserConnections } from "./realtime.js";
 import { V1, tokenUser } from "./api.js";
 import { verifyTotp } from "./totp.js";
+import { passkeySignInRoutes } from "./passkeys.js";
 import { decrypt, encrypt } from "./crypto-box.js";
 import { emailDomainAllowed } from "./settings.js";
 
@@ -33,8 +34,9 @@ export interface SessionUser {
   avatarUrl: string | null;
   /** "outline": signs in with Outline; "email": invited by e-mail, signs in with e-mailed links; "oidc": company sign-in. */
   kind: "outline" | "email" | "oidc";
-  /** Second factor enabled (e-mail accounts). */
+  /** Second factors set up (accounts invited by e-mail or from the company's sign-in): TOTP, passkeys. */
   totp: boolean;
+  passkey?: boolean;
   /** Chosen language and theme; null follows the browser / the system. */
   locale: string | null;
   theme: "light" | "dark" | null;
@@ -283,21 +285,73 @@ async function closeAccount(userId: string) {
   closeUserConnections(userId);
 }
 
+export type SecondFactor = "passkey" | "totp";
+
+/** The second factors an account set up, a passkey first: none, and it signs in without a second step. */
+export async function secondFactors(userId: string): Promise<SecondFactor[]> {
+  const u = await one(
+    `SELECT totp_secret IS NOT NULL AS totp, EXISTS (SELECT 1 FROM passkeys WHERE user_id = $1) AS passkey FROM users WHERE id = $1`,
+    [userId]
+  );
+  return [...(u?.passkey ? (["passkey"] as const) : []), ...(u?.totp ? (["totp"] as const) : [])];
+}
+
 /**
- * Signs in an account proven otherwise (OpenID Connect): with a second factor, its step comes first (the TOTP
- * cookie, then the code page); otherwise a session at once.
+ * Starts the second factor step of an account that has one: a pending step for ten minutes, its key in a cookie.
+ * Returns the factors it may use, or null when it has none.
+ */
+async function startSecondFactor(reply: FastifyReply, userId: string): Promise<SecondFactor[] | null> {
+  const methods = await secondFactors(userId);
+  if (!methods.length) return null;
+  const pending = crypto.randomBytes(32).toString("base64url");
+  await query(`INSERT INTO login_tokens (id, user_id, purpose, expires_at) VALUES ($1, $2, 'totp', now() + interval '10 minutes')`, [
+    hash(pending),
+    userId,
+  ]);
+  reply.setCookie(TOTP_COOKIE, pending, cookieOptions(600));
+  return methods;
+}
+
+/**
+ * The pending second factor step of this browser, if still valid. `attempt` counts one try (five at most); the
+ * challenge is the one a passkey must sign.
+ */
+export async function pendingSecondFactor(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  { attempt }: { attempt: boolean }
+): Promise<{ userId: string; challenge: string | null } | null> {
+  const pending = req.cookies[TOTP_COOKIE];
+  const row = pending
+    ? await one(
+        `UPDATE login_tokens SET attempts = attempts + $2
+         WHERE id = $1 AND purpose = 'totp' AND used_at IS NULL AND expires_at > now() AND attempts < 5
+         RETURNING user_id, challenge`,
+        [hash(pending), attempt ? 1 : 0]
+      )
+    : null;
+  if (!row) reply.clearCookie(TOTP_COOKIE, { path: "/" });
+  return row ? { userId: row.user_id, challenge: row.challenge } : null;
+}
+
+export async function setSecondFactorChallenge(req: FastifyRequest, challenge: string) {
+  await query(`UPDATE login_tokens SET challenge = $2 WHERE id = $1`, [hash(req.cookies[TOTP_COOKIE]!), challenge]);
+}
+
+/** The second factor was given: the step is used up, and the session starts. */
+export async function finishSecondFactor(req: FastifyRequest, reply: FastifyReply, userId: string) {
+  await query(`UPDATE login_tokens SET used_at = now() WHERE id = $1`, [hash(req.cookies[TOTP_COOKIE]!)]);
+  await query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [userId]);
+  reply.clearCookie(TOTP_COOKIE, { path: "/" });
+  await createSession(reply, userId, null);
+}
+
+/**
+ * Signs in an account proven otherwise (OpenID Connect): with a second factor, its step comes first (the
+ * cookie, then the second factor page); otherwise a session at once.
  */
 export async function signInAccount(reply: FastifyReply, userId: string): Promise<"totp" | "session"> {
-  const user = await one(`SELECT totp_secret FROM users WHERE id = $1`, [userId]);
-  if (user?.totp_secret) {
-    const pending = crypto.randomBytes(32).toString("base64url");
-    await query(`INSERT INTO login_tokens (id, user_id, purpose, expires_at) VALUES ($1, $2, 'totp', now() + interval '10 minutes')`, [
-      hash(pending),
-      userId,
-    ]);
-    reply.setCookie(TOTP_COOKIE, pending, cookieOptions(600));
-    return "totp";
-  }
+  if (await startSecondFactor(reply, userId)) return "totp";
   await query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [userId]);
   await createSession(reply, userId, null);
   return "session";
@@ -399,7 +453,8 @@ async function auth(app: FastifyInstance) {
     const token = req.cookies[SESSION_COOKIE];
     if (!token) return;
     const session = await one(
-      `SELECT s.*, u.name, u.email, u.avatar_url, u.auth_kind, u.totp_secret IS NOT NULL AS totp, u.locale, u.theme
+      `SELECT s.*, u.name, u.email, u.avatar_url, u.auth_kind, u.totp_secret IS NOT NULL AS totp, u.locale, u.theme,
+              EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id) AS passkey
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.id = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`,
       [hash(token)]
@@ -407,7 +462,7 @@ async function auth(app: FastifyInstance) {
     if (!session) return;
     req.user = {
       id: session.user_id, name: session.name, email: session.email, avatarUrl: session.avatar_url,
-      kind: session.auth_kind, totp: session.totp, locale: session.locale, theme: session.theme,
+      kind: session.auth_kind, totp: session.totp, passkey: session.passkey, locale: session.locale, theme: session.theme,
     };
     req.outline = outlineCallerFor(session);
     req.outlineUrl = session.outline_url ?? config.outlineUrl;
@@ -535,7 +590,7 @@ async function auth(app: FastifyInstance) {
       [hash(token)]
     );
     if (!row) return reply.code(400).send({ error: tr(localeOf(req), "This link is no longer valid (already used or expired). Ask for a new one.") });
-    const user = await one(`SELECT id, totp_secret, disabled_at, disabled_reason FROM users WHERE id = $1 AND auth_kind = 'email'`, [row.user_id]);
+    const user = await one(`SELECT id, disabled_at, disabled_reason FROM users WHERE id = $1 AND auth_kind = 'email'`, [row.user_id]);
     if (!user) return reply.code(400).send({ error: tr(localeOf(req), "Account not found") });
     if (user.disabled_at) {
       // A link sent by signing up again gets back an account whose invitation was never used; other links of a
@@ -545,47 +600,37 @@ async function auth(app: FastifyInstance) {
       }
       await reenableInvited(user.id);
     }
-    if (user.totp_secret) {
-      const pending = crypto.randomBytes(32).toString("base64url");
-      await query(`INSERT INTO login_tokens (id, user_id, purpose, expires_at) VALUES ($1, $2, 'totp', now() + interval '10 minutes')`, [
-        hash(pending),
-        user.id,
-      ]);
-      reply.setCookie(TOTP_COOKIE, pending, cookieOptions(600));
-      return { totp: true };
-    }
+    // A second factor only for an account that set one up.
+    const methods = await startSecondFactor(reply, user.id);
+    if (methods) return { secondFactor: methods };
     await query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [user.id]);
     await createSession(reply, user.id, null);
     req.log.info({ userId: user.id }, "User logged in by e-mail link");
     return { ok: true };
   });
 
+  // The factors the pending step may use (the page opened after a company sign-in asks for them).
+  app.get("/api/auth/second-factor", rateLimited(LIMITS.totp), async (req, reply) => {
+    const row = await pendingSecondFactor(req, reply, { attempt: false });
+    if (!row) return reply.code(400).send({ error: tr(localeOf(req), "Verification expired or too many attempts: sign in again with a new link.") });
+    return { methods: await secondFactors(row.userId) };
+  });
+
   app.post<{ Body: { code?: string } }>("/api/auth/totp", rateLimited(LIMITS.totp), async (req, reply) => {
-    const pending = req.cookies[TOTP_COOKIE];
-    const row = pending
-      ? await one(
-          `UPDATE login_tokens SET attempts = attempts + 1
-           WHERE id = $1 AND purpose = 'totp' AND used_at IS NULL AND expires_at > now() AND attempts < 5
-           RETURNING user_id`,
-          [hash(pending)]
-        )
-      : null;
-    if (!row) {
-      reply.clearCookie(TOTP_COOKIE, { path: "/" });
-      return reply.code(400).send({ error: tr(localeOf(req), "Verification expired or too many attempts: sign in again with a new link.") });
-    }
-    const user = await one(`SELECT id, totp_secret, totp_last_step FROM users WHERE id = $1 AND disabled_at IS NULL`, [row.user_id]);
+    const row = await pendingSecondFactor(req, reply, { attempt: true });
+    if (!row) return reply.code(400).send({ error: tr(localeOf(req), "Verification expired or too many attempts: sign in again with a new link.") });
+    const user = await one(`SELECT id, totp_secret, totp_last_step FROM users WHERE id = $1 AND disabled_at IS NULL`, [row.userId]);
     const step = user?.totp_secret
       ? verifyTotp(decrypt(user.totp_secret)!, String(req.body?.code || ""), user.totp_last_step === null ? null : Number(user.totp_last_step))
       : null;
     if (step === null) return reply.code(400).send({ error: tr(localeOf(req), "Wrong code") });
-    await query(`UPDATE login_tokens SET used_at = now() WHERE id = $1`, [hash(pending!)]);
-    await query(`UPDATE users SET totp_last_step = $2, last_login_at = now() WHERE id = $1`, [user!.id, step]);
-    reply.clearCookie(TOTP_COOKIE, { path: "/" });
-    await createSession(reply, user!.id, null);
-    req.log.info({ userId: user!.id }, "User logged in by e-mail link and TOTP");
+    await query(`UPDATE users SET totp_last_step = $2 WHERE id = $1`, [user!.id, step]);
+    await finishSecondFactor(req, reply, user!.id);
+    req.log.info({ userId: user!.id }, "User logged in with a second factor (TOTP)");
     return { ok: true };
   });
+
+  await passkeySignInRoutes(app);
 
   app.get("/auth/outline", rateLimited(LIMITS.oauth), async (req, reply) => {
     if (!config.oauthEnabled) return loginError(reply, tr(localeOf(req), "OAuth is not set up"));

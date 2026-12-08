@@ -56,10 +56,10 @@
     </div>
   {/each}
 
-  {#if app.isGuest && !app.me?.user.totp}
+  {#if app.isGuest && !app.me?.user.totp && !app.me?.user.passkey}
     <button class="callout warning secure" onclick={() => (app.dialog = "settings")}>
       <Icon name="shield" />
-      <span>{t("Secure your account: turn on two-factor authentication (Google Authenticator) besides the e-mail link.")}</span>
+      <span>{t("Secure your account: besides the e-mail link, ask for a code from an app or a passkey.")}</span>
     </button>
   {/if}
 

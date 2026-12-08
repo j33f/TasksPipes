@@ -362,7 +362,7 @@ CREATE TABLE IF NOT EXISTS user_avatars (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- One-time sign-in links ('magic') and pending second factor steps ('totp'); ids are hashes.
+-- One-time sign-in links ('magic') and pending second factor steps ('totp', for a passkey too); ids are hashes.
 CREATE TABLE IF NOT EXISTS login_tokens (
   id text PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -373,6 +373,25 @@ CREATE TABLE IF NOT EXISTS login_tokens (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS login_tokens_user_idx ON login_tokens(user_id, created_at);
+-- The challenge a passkey signs during the second factor step ('totp' rows, whatever the factor).
+ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS challenge text;
+
+-- Passkeys (WebAuthn): a second factor besides TOTP or instead of it. Only their public key is kept. The challenge
+-- of one being added waits on the account for five minutes.
+CREATE TABLE IF NOT EXISTS passkeys (
+  id uuid PRIMARY KEY DEFAULT gen_uuidv7(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  credential_id text NOT NULL UNIQUE,
+  public_key bytea NOT NULL,
+  counter bigint NOT NULL DEFAULT 0,
+  transports text[] NOT NULL DEFAULT '{}',
+  name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS passkeys_user_idx ON passkeys(user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS passkey_challenge text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS passkey_challenge_expires timestamptz;
 
 -- Disabled accounts cannot sign in, get no e-mail and are seen by nobody but themselves. 'unused_invitation': an
 -- account created by an invitation and never signed in, once its link expired (48 hours); inviting it again

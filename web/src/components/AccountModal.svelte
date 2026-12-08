@@ -12,6 +12,7 @@
   import TokensSection from "./TokensSection.svelte";
   import MyReportSection from "./MyReportSection.svelte";
   import AgentsSection from "./AgentsSection.svelte";
+  import PasskeysSection from "./PasskeysSection.svelte";
   import { LOCALES, prefs, t, type Locale, type Theme } from "../lib/i18n.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -267,6 +268,8 @@
   {#if app.isGuest}
     <div class="section">
       <div class="section-title"><Icon name="shield" />{t("Two-factor authentication")}</div>
+      <p class="small muted">{t("Asked at each sign-in only if you turn on one of them: a code from an app, or a passkey. With both, you choose each time.")}</p>
+      <h4>{t("Code from an app")}</h4>
       {#if user.totp}
         <p class="small">
           <span class="ok"><Icon name="check" size={14} />{t("On.")}</span>
@@ -304,6 +307,8 @@
         <p class="small">{t("Protect your account: besides the link received by e-mail, a code from your phone will be asked at each sign-in.")}</p>
         <button class="btn small" disabled={busy} onclick={startSetup}>{t("Turn on with Google Authenticator…")}</button>
       {/if}
+      <h4>{t("Passkeys")}</h4>
+      <PasskeysSection />
     </div>
   {/if}
 
@@ -365,6 +370,7 @@
   .remove-pic { margin-left: -8px; }
   .grow { flex: 1; min-width: 0; }
   .section { margin-top: 24px; }
+  .section h4 { margin: 14px 0 4px; font-size: 14px; }
   .ok { color: #2a9d63; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
   .steps { padding-left: 18px; margin: 4px 0 8px; }
   .qr-row { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; }

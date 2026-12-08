@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { api, errorMessage } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { navigate, router } from "../lib/router.svelte";
@@ -8,6 +9,9 @@
   const token = router.params.get("token") ?? "";
   // Signed in by the company's provider, the second factor is all that is left (?totp=1).
   let step = $state<"link" | "totp">(router.params.get("totp") === "1" ? "totp" : "link");
+  /** The second factors the account set up, a passkey first: one of them is enough. */
+  let methods = $state<("passkey" | "totp")[]>([]);
+  const canPasskey = browserSupportsWebAuthn();
   let code = $state("");
   let busy = $state(false);
   let error = $state("");
@@ -21,9 +25,40 @@
     busy = true;
     error = "";
     try {
-      const r = await api.post<{ totp?: boolean }>("/auth/magic", { token });
-      if (r.totp) step = "totp";
-      else await done();
+      const r = await api.post<{ secondFactor?: ("passkey" | "totp")[] }>("/auth/magic", { token });
+      if (r.secondFactor) {
+        methods = r.secondFactor;
+        step = "totp";
+      } else await done();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  // After the company's sign-in, the page asks which factors the pending step takes.
+  if (router.params.get("totp") === "1") {
+    api
+      .get<{ methods: ("passkey" | "totp")[] }>("/auth/second-factor")
+      .then((r) => (methods = r.methods))
+      .catch((err) => (error = errorMessage(err)));
+  }
+
+  async function withPasskey() {
+    busy = true;
+    error = "";
+    try {
+      const optionsJSON = await api.post<Parameters<typeof startAuthentication>[0]["optionsJSON"]>("/auth/passkey/options");
+      let response;
+      try {
+        response = await startAuthentication({ optionsJSON });
+      } catch {
+        error = t("The passkey was not used (cancelled or not allowed). Try again.");
+        return;
+      }
+      await api.post("/auth/passkey", { response });
+      await done();
     } catch (err) {
       error = errorMessage(err);
     } finally {
@@ -66,16 +101,27 @@
       <p class="small"><a href="/login">{t("Ask for a new link")}</a></p>
     {:else}
       <h1>{t("Two-factor authentication")}</h1>
-      <p class="muted">{t("Enter the 6-digit code shown by your app (Google Authenticator…).")}</p>
       {#if error}<div class="callout danger">{error}</div>{/if}
-      <form onsubmit={verify}>
-        <div class="field">
-          <!-- svelte-ignore a11y_autofocus -->
-          <input class="input code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"
-            bind:value={code} autofocus aria-label={t("Code")} />
-        </div>
-        <button class="btn full" disabled={busy || code.replace(/\s/g, "").length !== 6}>{t("Confirm")}</button>
-      </form>
+      {#if methods.includes("passkey")}
+        {#if canPasskey}
+          <p class="muted">{t("Confirm with your passkey (fingerprint, face, PIN or security key).")}</p>
+          <button class="btn full" disabled={busy} onclick={withPasskey}>{t("Use a passkey")}</button>
+        {:else}
+          <p class="muted">{t("This browser cannot use passkeys.")}</p>
+        {/if}
+      {/if}
+      {#if methods.includes("totp")}
+        {#if methods.includes("passkey")}<p class="or muted">{t("or")}</p>{/if}
+        <p class="muted">{t("Enter the 6-digit code shown by your app (Google Authenticator…).")}</p>
+        <form onsubmit={verify}>
+          <div class="field">
+            <!-- svelte-ignore a11y_autofocus -->
+            <input class="input code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"
+              bind:value={code} autofocus={!methods.includes("passkey")} aria-label={t("Code")} />
+          </div>
+          <button class="btn full" disabled={busy || code.replace(/\s/g, "").length !== 6}>{t("Confirm")}</button>
+        </form>
+      {/if}
     {/if}
   </div>
 </div>
@@ -87,4 +133,5 @@
   .full { width: 100%; height: 40px; font-size: 15px; margin-top: 8px; }
   .code { font-size: 24px; letter-spacing: 0.2em; text-align: center; font-variant-numeric: tabular-nums; }
   .small { margin-top: 16px; }
+  .or { text-align: center; margin: 16px 0 4px; }
 </style>
