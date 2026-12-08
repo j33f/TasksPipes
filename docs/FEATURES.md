@@ -598,6 +598,14 @@ sign-in. It takes a code from an app (TOTP, e.g. Google Authenticator), **passke
 a security key; up to 20, each named, with the date it was last used), or both: with both, the person chooses at each
 sign-in. Removing the last passkey and turning TOTP off brings back sign-in with the link alone.
 
+**Merging two accounts** (Settings › Sign-in): someone with two accounts — an Outline one and an e-mail one, say —
+gives the other one's address; a link sent there shows both accounts and confirms the merge. The Outline account is
+kept when there is one, else the one that asked. Everything of the other moves to it: its personal space's pipes,
+tasks and labels (a label of the same name is shared), its teams (the higher role kept), comments, history, files,
+time, tokens, passkeys and the rest; its address becomes a sign-in address of the kept account, its company sign-in
+and its TOTP too when the kept account has none. Then it is deleted. Two Outline accounts, or two company sign-in
+accounts, cannot be merged.
+
 ## Invitations and connections
 
 From **Invite people** in the account menu (or the *People* section of the sidebar), invite someone by e-mail, optionally into one of your
@@ -653,6 +661,11 @@ address the provider vouches for can be one: another Outline server could claim 
 state) and can **disable** one — its sessions and open pages are closed at once, it can no longer sign in, its tasks
 and history stay, and teams show it as disabled — or enable it again. An administrator cannot disable themselves or
 another administrator.
+
+An administrator can also **let an Outline account sign in by e-mail** (*Allow e-mail sign-in*, its Outline address):
+it then also signs in with a link sent there, and keeps that access when suspended in Outline or gone from it (without
+Outline's documents in a session opened by e-mail). It may then turn on two-factor authentication, asked after
+Outline too. *×* takes the e-mail sign-in back.
 
 Its **Settings** tab manages the instance while it runs, without a restart:
 

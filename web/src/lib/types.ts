@@ -38,12 +38,16 @@ export interface Me {
     /** Second factors set up: TOTP, at least one passkey. */
     totp: boolean;
     passkey?: boolean;
+    /** Signs in by e-mailed link (an e-mail account, or another given sign-in addresses): two-factor settings are its. */
+    emailSignIn?: boolean;
     /** Chosen language and theme; null follows the browser / the system. */
     locale: string | null;
     theme: "light" | "dark" | null;
   };
   personalSpaceId: string;
   outlineUrl: string;
+  /** Addresses one also signs in with by e-mailed link. */
+  signInEmails?: string[];
   /** Administrator of the instance (ADMIN_EMAILS): the administration page is offered. */
   admin?: boolean;
   /** What this instance allows. */
@@ -708,6 +712,8 @@ export interface AdminUser {
   createdAt: string;
   disabled: { at: string; reason: "admin" | "unused_invitation" | "outline_suspended"; by: string | null } | null;
   admin: boolean;
+  /** Addresses it also signs in with by e-mailed link (an Outline account given e-mail sign-in, merged accounts). */
+  signInEmails: string[];
 }
 
 /** A backup made on the server (scripts/backup.sh, the updater, scripts/restore.sh), as recorded there. */

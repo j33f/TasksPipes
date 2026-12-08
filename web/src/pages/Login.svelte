@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { api, errorMessage } from "../lib/api";
   import { app } from "../lib/app.svelte";
-  import { router, setParams } from "../lib/router.svelte";
+  import { navigate, router, setParams } from "../lib/router.svelte";
   import Icon from "../components/Icon.svelte";
   import { LOCALES, prefs, t, type Locale } from "../lib/i18n.svelte";
 
@@ -108,8 +108,9 @@
     busy = true;
     error = "";
     try {
-      await api.post("/auth/apikey", { token, outlineUrl: server });
-      await app.init();
+      const r = await api.post<{ secondFactor?: string[] }>("/auth/apikey", { token, outlineUrl: server });
+      if (r.secondFactor) navigate("/login/magic?totp=1");
+      else await app.init();
     } catch (err) {
       error = errorMessage(err);
     } finally {

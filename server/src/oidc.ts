@@ -211,7 +211,7 @@ export async function oidcRoutes(app: FastifyInstance) {
       if (account.disabled) return fail(tr(lang, "Sign-in failed"));
       const step = await signInAccount(reply, account.id);
       req.log.info({ userId: account.id }, "User logged in with OpenID Connect");
-      return reply.redirect(step === "totp" ? "/magic?totp=1" : "/");
+      return reply.redirect(step === "totp" ? "/login/magic?totp=1" : "/");
     } catch (err) {
       // The cause goes to the logs, never a token.
       req.log.error({ err: err instanceof OidcError ? err.message : err }, "OpenID Connect sign-in failed");

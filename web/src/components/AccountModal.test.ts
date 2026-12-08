@@ -106,3 +106,13 @@ describe("two-factor authentication", () => {
     expect(screen.getByRole("button", { name: "Add a passkey" })).toBeTruthy();
   });
 });
+
+describe("two-factor authentication of an Outline account", () => {
+  it("says it is set up in Outline", () => {
+    app.me = me(false);
+    render(AccountModal, { onclose: () => {} });
+    expect(screen.getByText(/two-factor authentication is set up in Outline/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open Outline" }).getAttribute("href")).toBe("https://outline.test");
+    expect(screen.queryByText("Passkeys")).toBeNull();
+  });
+});

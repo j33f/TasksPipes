@@ -9,6 +9,7 @@ import { bad, notFound } from "./errors.js";
 import { closeUserConnections } from "./realtime.js";
 import { settingsRoutes } from "./settings.js";
 import { backupRoutes } from "./backups.js";
+import { signInEmailAdminRoutes } from "./accounts.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -46,11 +47,13 @@ export async function adminRoutes(app: FastifyInstance) {
 
   await app.register(settingsRoutes);
   await app.register(backupRoutes);
+  await app.register(signInEmailAdminRoutes);
 
   app.get("/admin/users", async () => {
     const { rows } = await query(
       `SELECT u.id, u.name, u.email, u.auth_kind, u.outline_url, u.last_login_at, u.created_at, u.disabled_at, u.disabled_reason,
-              d.name AS disabled_by_name
+              d.name AS disabled_by_name,
+              ARRAY(SELECT e.email FROM sign_in_emails e WHERE e.user_id = u.id ORDER BY e.created_at) AS sign_in_emails
        FROM users u LEFT JOIN users d ON d.id = u.disabled_by
        WHERE u.auth_kind IN ('outline', 'email', 'oidc') ORDER BY lower(u.name), u.created_at`
     );
@@ -64,6 +67,8 @@ export async function adminRoutes(app: FastifyInstance) {
       createdAt: u.created_at,
       disabled: u.disabled_at ? { at: u.disabled_at, reason: u.disabled_reason, by: u.disabled_by_name ?? null } : null,
       admin: isInstanceAdmin(u),
+      // Addresses it also signs in with by e-mailed link (an Outline account given e-mail sign-in, merged accounts).
+      signInEmails: u.sign_in_emails,
     }));
   });
 
