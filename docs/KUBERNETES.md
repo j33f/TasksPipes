@@ -73,8 +73,8 @@ of push notifications. Keep a copy outside the cluster: a backup of the database
 
 ### What the manifests set
 
-- **Probes**: `/livez` for liveness and startup (the process answers; a database outage restarts nothing),
-  `/healthz` for readiness (it reaches the database). The startup probe leaves up to five minutes to bring the
+- **Probes**: `/live` for liveness and startup (the process answers; a database outage restarts nothing),
+  `/health` for readiness (it reaches the database). The startup probe leaves up to five minutes to bring the
   schema up to date.
 - **Rolling updates** add a pod before removing one, and a `preStop` pause lets the load balancer drop a pod before
   it stops: open pages reconnect to another instance and reload their data.
