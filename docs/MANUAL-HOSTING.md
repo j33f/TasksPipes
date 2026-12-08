@@ -109,10 +109,10 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload
 sudo systemctl enable --now taskspipes
 journalctl -u taskspipes -f        # "TasksPipes ready" once started
-curl -s http://127.0.0.1:3000/healthz
+curl -s http://127.0.0.1:3000/health
 ```
 
-`/livez` answers as long as the process runs; `/healthz` also reaches the database.
+`/live` answers as long as the process runs; `/health` also reaches the database.
 
 ## Reverse proxy
 

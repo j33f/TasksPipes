@@ -1,5 +1,5 @@
 /**
- * HTTP side of the updater (see updater.mjs). Only reachable on the compose network; every call but /healthz needs
+ * HTTP side of the updater (see updater.mjs). Only reachable on the compose network; every call but /health needs
  * the shared token (UPDATER_TOKEN, the same in the app's .env).
  *   GET  /status   what the last update did (state, versions, log)
  *   POST /update   {"version":"1.2.3"}: starts moving to that version (202), 409 while one is running
@@ -33,7 +33,7 @@ const send = (res, status, body) => {
 };
 
 createServer((req, res) => {
-  if (req.url === "/healthz") return send(res, 200, { ok: true });
+  if (req.url === "/health" || req.url === "/healthz") return send(res, 200, { ok: true });
   if (!tokenMatches(req.headers.authorization, token)) return send(res, 401, { error: "Unauthorized" });
   if (req.method === "GET" && req.url === "/status") return send(res, 200, updater.status);
   if (req.method === "POST" && req.url === "/update") {

@@ -104,14 +104,20 @@ export async function buildApp({ logger = true, web = true }: AppOptions = {}) {
   await app.register(gitWebhooks);
 
   // Liveness: the process answers. Reaches nothing else, so that a database outage does not get every instance
-  // restarted (Kubernetes liveness probes); readiness is /healthz.
-  app.get("/livez", async () => ({ ok: true }));
+  // restarted (Kubernetes liveness probes); readiness is /health. /livez and /healthz, their names until 0.47.2,
+  // still answer for the probes and monitors set up then.
+  const live = async () => ({ ok: true });
+  app.get("/live", live);
+  app.get("/livez", live);
 
   // Container health checks call it every 30 s; it reaches the database, so it is limited too.
-  app.get("/healthz", rateLimited({ name: "healthz", max: 120, timeWindow: 60_000 }), async () => {
+  const healthLimit = rateLimited({ name: "health", max: 120, timeWindow: 60_000 });
+  const health = async () => {
     await pool.query("SELECT 1");
     return { ok: true };
-  });
+  };
+  app.get("/health", healthLimit, health);
+  app.get("/healthz", healthLimit, health);
 
   if (web) {
     const webDir = config.webDir || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");
