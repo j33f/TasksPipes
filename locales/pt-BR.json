@@ -1470,8 +1470,6 @@
     "Address of the other account": "Endereço da outra conta",
     "Send the link": "Enviar o link",
     "If an account uses {email}, a link was sent there: open it to review and confirm the merge.": "Se uma conta usa {email}, um link foi enviado para lá: abra-o para revisar e confirmar a mesclagem.",
-    "Company account": "Conta da empresa",
-    "E-mail account": "Conta de e-mail",
     "Merge two accounts": "Mesclar duas contas",
     "The accounts are merged: {name} now signs in both ways.": "As contas foram mescladas: {name} agora entra das duas formas.",
     "Back to TasksPipes": "Voltar ao TasksPipes",

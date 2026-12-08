@@ -19,7 +19,7 @@
       .catch((err) => (error = errorMessage(err)));
   }
 
-  const kind = (a: Account) => (a.kind === "outline" ? t("Outline account") : a.kind === "oidc" ? t("Company account") : t("E-mail account"));
+  const kind = (a: Account) => (a.kind === "outline" ? t("Outline account") : a.kind === "oidc" ? t("company account (single sign-on)") : t("e-mail account"));
 
   async function merge() {
     busy = true;

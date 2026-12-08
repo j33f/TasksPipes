@@ -1470,8 +1470,6 @@
     "Address of the other account": "Adresse de l'autre compte",
     "Send the link": "Envoyer le lien",
     "If an account uses {email}, a link was sent there: open it to review and confirm the merge.": "Si un compte utilise {email}, un lien y a été envoyé : ouvrez-le pour vérifier et confirmer le rapprochement.",
-    "Company account": "Compte d'entreprise",
-    "E-mail account": "Compte e-mail",
     "Merge two accounts": "Rapprocher deux comptes",
     "The accounts are merged: {name} now signs in both ways.": "Les comptes sont rapprochés : {name} se connecte maintenant des deux façons.",
     "Back to TasksPipes": "Retour à TasksPipes",
