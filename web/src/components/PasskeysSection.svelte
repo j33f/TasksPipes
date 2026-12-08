@@ -65,7 +65,7 @@
       <strong>{p.name}</strong>
       <span class="small muted">
         {t("added on {date}", { date: formatDate(p.createdAt) })}
-        · {p.lastUsedAt ? t("used {when}", { when: relativeTime(p.lastUsedAt) }) : t("never used")}
+        · {p.lastUsedAt ? t("last used {when}", { when: relativeTime(p.lastUsedAt) }) : t("not used yet")}
       </span>
     </span>
     <button class="btn ghost small" onclick={() => remove(p)}>{t("Remove")}</button>
@@ -82,7 +82,7 @@
 {#if error}<p class="error-text small">{error}</p>{/if}
 
 <style>
-  .passkey { padding: 6px 0; border-top: 1px solid var(--divider); }
+  .passkey { padding: 6px 0; border-top: 1px solid var(--divider); align-items: center; }
   .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   form { margin-top: 8px; }
   form .input { flex: 1; min-width: 0; }

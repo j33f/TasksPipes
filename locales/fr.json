@@ -1455,7 +1455,9 @@
     "The passkey was not used (cancelled or not allowed). Try again.": "La clé d'accès n'a pas été utilisée (annulé ou refusé). Réessayez.",
     "Confirm with your passkey (fingerprint, face, PIN or security key).": "Confirmez avec votre clé d'accès (empreinte, visage, code PIN ou clé de sécurité).",
     "Use a passkey": "Utiliser une clé d'accès",
-    "This browser cannot use passkeys.": "Ce navigateur ne sait pas utiliser les clés d'accès."
+    "This browser cannot use passkeys.": "Ce navigateur ne sait pas utiliser les clés d'accès.",
+    "last used {when}": "utilisée {when}",
+    "not used yet": "pas encore utilisée"
   },
   "server": {
     "{label} is required": "{label} requis",
