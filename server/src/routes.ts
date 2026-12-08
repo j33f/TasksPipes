@@ -25,7 +25,8 @@ import { inboxRoutes } from "./inbox.js";
 import { viaKind, viaToken } from "./via.js";
 import { cleanTemplates, receive } from "./incoming.js";
 import { calendarUrl } from "./calendar.js";
-import { adminRoutes, requestIsAdmin } from "./admin.js";
+import { adminRoutes } from "./admin.js";
+import { requestIsAdmin } from "./admin-check.js";
 import { accountRoutes } from "./account.js";
 import { passkeyRoutes } from "./passkeys.js";
 import { mergeRoutes, signInEmails } from "./accounts.js";
@@ -2739,7 +2740,7 @@ export async function gitWebhooks(app: FastifyInstance) {
     );
     if (!integ) return reply.code(404).send({ error: "Not found" });
     if (provider === "incoming") {
-      const r = await receive(integ as Parameters<typeof receive>[0], req.body as Buffer, req.headers);
+      const r = await receive(integ as Parameters<typeof receive>[0], req.body as Buffer, req.headers, createTask);
       await query(`UPDATE pipe_integrations SET last_event_at = now() WHERE id = $1`, [integ.id]);
       return reply.code(r.status).send(r.body);
     }

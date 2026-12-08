@@ -1,7 +1,7 @@
 /**
  * Incoming webhooks: another application (a form, a CRM, Zapier, n8n, a script…) creates tasks in a pipe by POSTing to
  * /hooks/incoming/<token> (routes.ts gitWebhooks). The pipe's member who set it up is the author: the task is made as
- * them, through createTask, with every check of the API. Authenticated by the secret, in a header (X-TasksPipes-Token,
+ * them, through createTask (given by routes.ts, which owns it), with every check of the API. Authenticated by the secret, in a header (X-TasksPipes-Token,
  * or Authorization: Bearer), or by a signature of the body (X-TasksPipes-Signature: sha256=<HMAC of the body>).
  * The body is JSON (or a form): title, description, dueDate, priority, externalId — or other names, picked out by the
  * webhook's templates ("Lead: {{contact.name}}"). An externalId seen before makes no second task.
@@ -11,7 +11,6 @@ import { one, query } from "./db.js";
 import { decrypt } from "./crypto-box.js";
 import { config } from "./config.js";
 import { HttpError, bad } from "./errors.js";
-import { createTask } from "./routes.js";
 import { enforceLimit } from "./rate-limit.js";
 import { LANG_SQL, langOf, tr, type Locale } from "./i18n.js";
 import { plainMentions } from "./mentions.js";
@@ -28,6 +27,9 @@ const FIELDS = ["title", "description", "dueDate", "externalId"] as const;
 const MAX_TEMPLATE = 2000;
 /** A task's worth of text: far more is not a task (and is not parsed). */
 const MAX_BODY = 256 * 1024;
+
+/** routes.ts createTask: passed in rather than imported, as routes.ts imports this module. */
+export type CreateTask = (uid: string, byName: string, b: Record<string, any>) => Promise<string>;
 
 /** The templates as one may set them: known fields only, text, not too long. */
 export function cleanTemplates(input: unknown): IncomingTemplates {
@@ -97,7 +99,8 @@ export function authorized(secret: string, body: Buffer, headers: Record<string,
 export async function receive(
   integ: { id: string; pipe_id: string; secret: string; settings: { templates?: IncomingTemplates } | null; created_by: string | null },
   raw: Buffer,
-  headers: Record<string, string | string[] | undefined>
+  headers: Record<string, string | string[] | undefined>,
+  createTask: CreateTask
 ): Promise<{ status: number; body: object }> {
   if (raw.length > MAX_BODY) return { status: 413, body: { error: "The body is too large (256 kB at most)" } };
   if (!authorized(decrypt(integ.secret)!, raw, headers)) return { status: 401, body: { error: "Invalid secret or signature" } };
@@ -123,7 +126,7 @@ export async function receive(
   const lock = t.externalId ? await pool.connect() : null;
   try {
     if (lock) await lock.query(`SELECT pg_advisory_lock(hashtextextended($1, 0))`, [`incoming:${integ.id}:${t.externalId}`]);
-    return await createOnce(integ, t, author as { id: string; name: string; locale: string | null });
+    return await createOnce(integ, t, author as { id: string; name: string; locale: string | null }, createTask);
   } finally {
     if (lock) {
       await lock.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [`incoming:${integ.id}:${t.externalId}`]).catch(() => {});
@@ -136,7 +139,8 @@ export async function receive(
 async function createOnce(
   integ: { id: string; pipe_id: string },
   t: ReturnType<typeof taskFrom>,
-  author: { id: string; name: string; locale: string | null }
+  author: { id: string; name: string; locale: string | null },
+  createTask: CreateTask
 ): Promise<{ status: number; body: object }> {
   if (t.externalId) {
     const seen = await one(

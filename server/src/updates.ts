@@ -6,7 +6,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { config } from "./config.js";
 import { one, query } from "./db.js";
-import { isInstanceAdmin, requestIsAdmin } from "./admin.js";
+import { isInstanceAdmin, requestIsAdmin } from "./admin-check.js";
 import { HttpError, bad, forbidden } from "./errors.js";
 import { LANG_SQL, langOf, tr, type Locale } from "./i18n.js";
 import { escape, mailLayout, sendHtmlMail, type MailTheme } from "./mail.js";

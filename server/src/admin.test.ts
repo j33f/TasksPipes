@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { config } from "./config.js";
-import { isInstanceAdmin } from "./admin.js";
+import { isInstanceAdmin } from "./admin-check.js";
 import { overrideSetting } from "./settings-store.js";
 
 const saved = { adminEmails: config.adminEmails };

@@ -54,6 +54,8 @@ export function addDays(day: string, n: number): string {
 }
 
 export const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+/** ISO weekday: 1 Monday … 7 Sunday. */
+export const isoWeekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 
 export interface Period {
   start: Date;
