@@ -19,3 +19,6 @@ export function decrypt(blob: string | null | undefined): string | null {
   decipher.setAuthTag(buf.subarray(12, 28));
   return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString("utf8");
 }
+
+/** SHA-256 in hex: tokens are kept by their hash, never as such. */
+export const hash = (v: string) => crypto.createHash("sha256").update(v).digest("hex");

@@ -12,7 +12,7 @@ import { one, query, tx, type Queryable, type Row } from "./db.js";
 import { bad, forbidden, notFound } from "./errors.js";
 import { pipeTypeById } from "./pipeTypes.js";
 import { notifySpace } from "./realtime.js";
-import { addDays, isDay, localDay, zonedInstant } from "./time.js";
+import { addDays, isDay, isoWeekday, localDay, zonedInstant } from "./time.js";
 import { config } from "./config.js";
 import { WINDOW, velocity, type Velocity } from "./velocity.js";
 import { pipeBurndown, pipeTasks, sprintBurndown, sprintTasks, type TaskNow } from "./burndown.js";
@@ -97,8 +97,6 @@ export function cleanSprintSettings(v: unknown, current: SprintSettings): Sprint
 // ---------------------------------------------------------------------------
 // Days, as YYYY-MM-DD
 
-/** ISO weekday: 1 Monday … 7 Sunday. */
-export const isoWeekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 /** A date column (read as text, db.ts) as YYYY-MM-DD. */
 const dayString = (v: unknown) => String(v).slice(0, 10);
 

@@ -11,11 +11,10 @@ import { LIMITS, rateLimited } from "./rate-limit.js";
 import { closeUserConnections } from "./realtime.js";
 import { V1, tokenUser } from "./api.js";
 import { verifyTotp } from "./totp.js";
-import { passkeySignInRoutes } from "./passkeys.js";
-import { decrypt, encrypt } from "./crypto-box.js";
+import { decrypt, encrypt, hash } from "./crypto-box.js";
 import { emailDomainAllowed } from "./settings.js";
 
-export { decrypt, encrypt };
+export { decrypt, encrypt, hash };
 import { localeOf, tr, type Locale } from "./i18n.js";
 
 const SESSION_COOKIE = "tp_session";
@@ -52,8 +51,6 @@ declare module "fastify" {
     outlineUrl: string;
   }
 }
-
-export const hash = (v: string) => crypto.createHash("sha256").update(v).digest("hex");
 
 export const cookieOptions = (maxAgeSeconds: number): CookieSerializeOptions => ({
   httpOnly: true,
@@ -662,8 +659,6 @@ async function auth(app: FastifyInstance) {
     req.log.info({ userId: user!.id }, "User logged in with a second factor (TOTP)");
     return { ok: true };
   });
-
-  await passkeySignInRoutes(app);
 
   app.get("/auth/outline", rateLimited(LIMITS.oauth), async (req, reply) => {
     if (!config.oauthEnabled) return loginError(reply, tr(localeOf(req), "OAuth is not set up"));
