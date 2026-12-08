@@ -89,3 +89,20 @@ describe("invitations", () => {
     expect(screen.getByRole("button", { name: "Send a new link" })).toBeTruthy();
   });
 });
+
+describe("two-factor authentication", () => {
+  it("offers a code from an app and passkeys, listing those added", async () => {
+    app.me = { ...me(false), user: { ...me(false).user, kind: "email" } };
+    vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const answer = url.endsWith("/me/passkeys") ? [{ id: "p1", name: "Work laptop", createdAt: "2026-12-01T10:00:00Z", lastUsedAt: null }]
+        : url.endsWith("/api/me") ? { ...me(false), user: { ...me(false).user, kind: "email" } } : [];
+      return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    render(AccountModal, { onclose: () => {} });
+    expect(screen.getByText("Code from an app")).toBeTruthy();
+    expect(screen.getByText("Passkeys")).toBeTruthy();
+    expect(await screen.findByText("Work laptop")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add a passkey" })).toBeTruthy();
+  });
+});

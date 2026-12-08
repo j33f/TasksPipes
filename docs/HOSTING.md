@@ -222,7 +222,9 @@ rebinding) is refused too. Redirects are not followed. Use
 ## E-mail accounts and invitations
 
 People without an Outline account sign in with one-time links sent by e-mail and can turn on two-factor
-authentication. They get an account by **signing up** on the sign-in page (e-mail address and display name; the link
+authentication: a code from an app (TOTP), passkeys, or both. Passkeys need an `https://` `APP_URL` (or `localhost`)
+and are bound to its host name: moving the instance to another domain makes them stop working, and people add them
+again (their code from an app keeps working). They get an account by **signing up** on the sign-in page (e-mail address and display name; the link
 confirms the address, valid 24 hours) or by being **invited**. Inviting someone already on TasksPipes sends them a
 request to connect, which they accept or refuse.
 
@@ -270,11 +272,11 @@ of the app, they share it. If Redis cannot be reached, requests go through and a
 
 | Routes | Limit | Counted per |
 | --- | --- | --- |
-| Sign-in with an API key, a sign-in link or a two-factor code; asking for a sign-in link | 20 per 15 minutes each | address |
+| Sign-in with an API key, a sign-in link, a two-factor code or a passkey; asking for a sign-in link | 20 per 15 minutes each | address |
 | Outline OAuth sign-in | 30 per 15 minutes | address |
 | Sign-up | 10 per hour | address |
 | Unsubscribe links | 20 per minute | address |
-| Two-factor settings (set up, turn on or off) | 10 per 15 minutes | person |
+| Two-factor settings (TOTP set up, on or off; passkey added or removed) | 10 per 15 minutes | person |
 | Invitations, new invitation links | 30 and 10 per hour | person |
 | Invitations of Outline colleagues | 20 per hour | person |
 | GitHub / GitLab webhooks | 600 per minute | pipe token |
@@ -472,7 +474,7 @@ It shows what the backup holds and asks you to type `restore`. Then it:
 It keeps this server's `.env`, unless there is none, or you give `--with-config` — it then puts back the backup's
 (`.env`, `backup.env`, Caddy files; the replaced ones are kept as `*.before-restore`). When the backup was made with
 another `APP_SECRET`, it says so and offers to take the backup's: with another secret, people must sign in to Outline
-again and set up two-factor authentication anew.
+again and set up their code from an app anew (passkeys keep working).
 
 A backup made by a newer version of TasksPipes makes the instance move to that version first (the published image);
 built from the sources, update first (`taskspipes-update --version X`). An older backup is upgraded when the app
