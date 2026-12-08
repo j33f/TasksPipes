@@ -170,7 +170,7 @@ with nothing to turn on:
 - Instances starting together take turns to bring the database schema up to date.
 
 Give every instance the same `APP_SECRET`, and the same `REDIS_URL` so that rate limits are counted once for all. Health checks:
-`/livez` answers as long as the process runs (liveness), `/healthz` also reaches the database (readiness).
+`/live` answers as long as the process runs (liveness), `/health` also reaches the database (readiness).
 [One-click updates](#one-click-updates) only apply to the Docker Compose setup. See [KUBERNETES.md](KUBERNETES.md) for
 manifests.
 
@@ -286,7 +286,7 @@ of the app, they share it. If Redis cannot be reached, requests go through and a
 | Data export | 5 per hour | person |
 | Account deletion (asking, confirming by code) | 10 per 15 minutes | person |
 | Account deletion links | 20 per 15 minutes | address |
-| `/healthz` | 120 per minute | address |
+| `/health` | 120 per minute | address |
 
 The client address comes from the reverse proxy (`X-Forwarded-For`): keep the app reachable only through it
 (`APP_BIND`, see above).
