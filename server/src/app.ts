@@ -17,6 +17,7 @@ import { trackVia } from "./via.js";
 import { realtime } from "./realtime.js";
 import { calendarRoutes } from "./calendar.js";
 import { deletionLinkRoutes } from "./account.js";
+import { mergeLinkRoutes } from "./accounts.js";
 import { notificationRoutes } from "./notifications.js";
 import { rateLimited, rateLimits } from "./rate-limit.js";
 import { HttpError } from "./errors.js";
@@ -94,6 +95,7 @@ export async function buildApp({ logger = true, web = true }: AppOptions = {}) {
   await app.register(calendarRoutes);
   await app.register(notificationRoutes);
   await app.register(deletionLinkRoutes);
+  await app.register(mergeLinkRoutes);
   // The public API (/api/v1, documented, with access tokens) is made of the same routes as the app.
   await publicApi(app, apiRoutes);
   // AI agents acting for people (off unless enabled): their tools go through /api/v1.

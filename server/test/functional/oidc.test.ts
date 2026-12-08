@@ -105,7 +105,7 @@ describe("company sign-in (OpenID Connect)", () => {
   it("asks for the second factor of an account that has one", async () => {
     await pool.query(`UPDATE users SET totp_secret = $1 WHERE oidc_sub = 'acme-1'`, [encrypt("JBSWY3DPEHPK3PXP")]);
     const r = await viaProvider({ sub: "acme-1", email: "dana@acme.test", email_verified: true });
-    expect(r.location).toBe("/magic?totp=1");
+    expect(r.location).toBe("/login/magic?totp=1");
     expect(r.agent).toBeNull();
     expect(r.cookies.some((c) => c.name === "tp_2fa")).toBe(true);
   });

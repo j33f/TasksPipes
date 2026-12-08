@@ -37,6 +37,8 @@ export interface SessionUser {
   /** Second factors set up (accounts invited by e-mail or from the company's sign-in): TOTP, passkeys. */
   totp: boolean;
   passkey?: boolean;
+  /** Signs in by e-mailed link: an e-mail account, or another with a sign-in address. Two-factor settings are its. */
+  emailSignIn?: boolean;
   /** Chosen language and theme; null follows the browser / the system. */
   locale: string | null;
   theme: "light" | "dark" | null;
@@ -184,11 +186,13 @@ export async function ensurePersonalSpace(db: Queryable, userId: string, lang: L
   }
 }
 
-/** Opens a session; e-mail accounts have no Outline token. */
+type OutlineTokens = { accessToken: string; refreshToken?: string | null; expiresIn?: number | null };
+
+/** Opens a session; a session opened by e-mail has no Outline token. */
 async function createSession(
   reply: FastifyReply,
   userId: string,
-  tokens: { accessToken: string; refreshToken?: string | null; expiresIn?: number | null } | null,
+  tokens: OutlineTokens | null,
   instance: string | null = null
 ) {
   const sessionToken = crypto.randomBytes(32).toString("hex");
@@ -271,6 +275,8 @@ export async function syncWorkspaceUsers(call: OutlineCall, instance: string, te
   const { rows: gone } = await query(
     `UPDATE users SET disabled_at = now(), disabled_reason = 'outline_suspended'
      WHERE auth_kind = 'outline' AND outline_url = $1 AND disabled_at IS NULL AND (outline_id = ANY($2) OR ${missing})
+       -- Also signing in by e-mail (an administrator chose it): no longer in Outline, still here.
+       AND NOT EXISTS (SELECT 1 FROM sign_in_emails s WHERE s.user_id = users.id)
      RETURNING id`,
     [instance, suspended, listed, team, config.outlineUrl]
   );
@@ -284,6 +290,14 @@ async function closeAccount(userId: string) {
   await query(`DELETE FROM login_tokens WHERE user_id = $1 AND used_at IS NULL`, [userId]);
   closeUserConnections(userId);
 }
+
+/**
+ * SQL: the account `u` signs in with a link sent to the address `param` (lower case): an e-mail account's own
+ * address, or one of the sign-in addresses of any account (an Outline account an administrator let sign in by
+ * e-mail, an account merged into it).
+ */
+export const signsInWithEmail = (param: string, u = "users") =>
+  `((${u}.auth_kind = 'email' AND lower(${u}.email) = ${param}) OR ${u}.id IN (SELECT user_id FROM sign_in_emails WHERE email = ${param}))`;
 
 export type SecondFactor = "passkey" | "totp";
 
@@ -300,14 +314,18 @@ export async function secondFactors(userId: string): Promise<SecondFactor[]> {
  * Starts the second factor step of an account that has one: a pending step for ten minutes, its key in a cookie.
  * Returns the factors it may use, or null when it has none.
  */
-async function startSecondFactor(reply: FastifyReply, userId: string): Promise<SecondFactor[] | null> {
+async function startSecondFactor(
+  reply: FastifyReply,
+  userId: string,
+  outline: { tokens: OutlineTokens; instance: string } | null = null
+): Promise<SecondFactor[] | null> {
   const methods = await secondFactors(userId);
   if (!methods.length) return null;
   const pending = crypto.randomBytes(32).toString("base64url");
-  await query(`INSERT INTO login_tokens (id, user_id, purpose, expires_at) VALUES ($1, $2, 'totp', now() + interval '10 minutes')`, [
-    hash(pending),
-    userId,
-  ]);
+  await query(
+    `INSERT INTO login_tokens (id, user_id, purpose, expires_at, outline_session) VALUES ($1, $2, 'totp', now() + interval '10 minutes', $3)`,
+    [hash(pending), userId, outline ? encrypt(JSON.stringify(outline)) : null]
+  );
   reply.setCookie(TOTP_COOKIE, pending, cookieOptions(600));
   return methods;
 }
@@ -338,12 +356,13 @@ export async function setSecondFactorChallenge(req: FastifyRequest, challenge: s
   await query(`UPDATE login_tokens SET challenge = $2 WHERE id = $1`, [hash(req.cookies[TOTP_COOKIE]!), challenge]);
 }
 
-/** The second factor was given: the step is used up, and the session starts. */
+/** The second factor was given: the step is used up, and the session starts (with Outline's, after Outline). */
 export async function finishSecondFactor(req: FastifyRequest, reply: FastifyReply, userId: string) {
-  await query(`UPDATE login_tokens SET used_at = now() WHERE id = $1`, [hash(req.cookies[TOTP_COOKIE]!)]);
+  const row = await one(`UPDATE login_tokens SET used_at = now() WHERE id = $1 RETURNING outline_session`, [hash(req.cookies[TOTP_COOKIE]!)]);
   await query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [userId]);
   reply.clearCookie(TOTP_COOKIE, { path: "/" });
-  await createSession(reply, userId, null);
+  const outline = row?.outline_session ? (JSON.parse(decrypt(row.outline_session)!) as { tokens: OutlineTokens; instance: string }) : null;
+  await createSession(reply, userId, outline?.tokens ?? null, outline?.instance ?? null);
 }
 
 /**
@@ -376,12 +395,16 @@ async function establishSession(
   if (disabled === "admin") throw new OutlineError(403, "This account is disabled on this instance.");
   // Suspended in Outline, then active again there: signing in with Outline proves it.
   if (disabled === "outline_suspended") await query(`UPDATE users SET disabled_at = NULL, disabled_reason = NULL WHERE id = $1`, [userId]);
-  await createSession(reply, userId, tokens, instance);
-  req.log.info({ userId, instance }, "User logged in");
+  // An account with a second factor (one that may also sign in by e-mail) gives it after Outline too.
+  const secondFactor = await startSecondFactor(reply, userId, { tokens, instance });
+  if (!secondFactor) {
+    await createSession(reply, userId, tokens, instance);
+    req.log.info({ userId, instance }, "User logged in");
+  }
 
   const call: OutlineCall = (method, body) => outlineApi(tokens.accessToken, method, body, instance);
   syncWorkspaceUsers(call, instance, team).catch((err) => req.log.warn({ err }, "Outline user sync failed"));
-  return data.user;
+  return { user: data.user, secondFactor };
 }
 
 async function refreshSessionToken(session: Row): Promise<string | null> {
@@ -404,7 +427,10 @@ const NO_OUTLINE = "Outline is not available to accounts invited by e-mail.";
 
 function outlineCallerFor(session: Row): OutlineCall {
   return async (method, body) => {
-    if (!session.access_token) throw new OutlineError(403, NO_OUTLINE);
+    if (!session.access_token) {
+      // An Outline account that signed in by e-mail: Outline answers once signed in with it.
+      throw new OutlineError(403, session.auth_kind === "outline" ? "Sign in with Outline to use its documents: this session was opened by e-mail." : NO_OUTLINE);
+    }
     const instance = session.outline_url ?? config.outlineUrl;
     let token = decrypt(session.access_token)!;
     const expiresSoon = session.token_expires_at && new Date(session.token_expires_at).getTime() < Date.now() + 60_000;
@@ -454,7 +480,8 @@ async function auth(app: FastifyInstance) {
     if (!token) return;
     const session = await one(
       `SELECT s.*, u.name, u.email, u.avatar_url, u.auth_kind, u.totp_secret IS NOT NULL AS totp, u.locale, u.theme,
-              EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id) AS passkey
+              EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id) AS passkey,
+              (u.auth_kind = 'email' OR EXISTS (SELECT 1 FROM sign_in_emails e WHERE e.user_id = u.id)) AS email_sign_in
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.id = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`,
       [hash(token)]
@@ -462,7 +489,7 @@ async function auth(app: FastifyInstance) {
     if (!session) return;
     req.user = {
       id: session.user_id, name: session.name, email: session.email, avatarUrl: session.avatar_url,
-      kind: session.auth_kind, totp: session.totp, passkey: session.passkey, locale: session.locale, theme: session.theme,
+      kind: session.auth_kind, totp: session.totp, passkey: session.passkey, emailSignIn: session.email_sign_in, locale: session.locale, theme: session.theme,
     };
     req.outline = outlineCallerFor(session);
     req.outlineUrl = session.outline_url ?? config.outlineUrl;
@@ -493,18 +520,20 @@ async function auth(app: FastifyInstance) {
 
     // The answer is the same whatever happens, so the form does not tell who has an account.
     const existing = await one(
-      `SELECT id, name, auth_kind, locale, disabled_at, disabled_reason FROM users WHERE lower(email) = $1 ORDER BY auth_kind = 'email' DESC LIMIT 1`,
+      `SELECT id, name, auth_kind, locale, disabled_at, disabled_reason, ${signsInWithEmail("$1")} AS by_email FROM users
+       WHERE lower(email) = $1 OR id IN (SELECT user_id FROM sign_in_emails WHERE email = $1)
+       ORDER BY ${signsInWithEmail("$1")} DESC, auth_kind = 'email' DESC LIMIT 1`,
       [email]
     );
     const send = (l: Locale, subject: string, lines: string[], link: string, label: string) =>
       sendLinkMail(l, email, subject, lines, { label, url: link }).catch((err) => req.log.error({ err }, "Sign-up e-mail failed"));
-    if (existing?.auth_kind === "oidc") {
+    if (existing?.auth_kind === "oidc" && !existing.by_email) {
       const l: Locale = existing.locale ?? lang;
       await send(l, tr(l, "Welcome to TasksPipes"), [
         tr(l, "Hello {name},", { name: existing.name }),
         tr(l, "You already have an account on TasksPipes: sign in with {provider}.", { provider: config.oidc.name }),
       ], `${config.appUrl}/login`, tr(l, "Sign in"));
-    } else if (existing?.auth_kind === "outline") {
+    } else if (existing?.auth_kind === "outline" && !existing.by_email) {
       const l: Locale = existing.locale ?? lang;
       await send(l, tr(l, "Welcome to TasksPipes"), [
         tr(l, "Hello {name},", { name: existing.name }),
@@ -558,7 +587,7 @@ async function auth(app: FastifyInstance) {
     }
     const email = String(req.body?.email || "").trim().toLowerCase();
     if (!isEmail(email)) return reply.code(400).send({ error: tr(lang, "Invalid e-mail address") });
-    const user = await one(`SELECT id, name, locale FROM users WHERE auth_kind = 'email' AND lower(email) = $1 AND disabled_at IS NULL`, [email]);
+    const user = await one(`SELECT id, name, locale FROM users WHERE ${signsInWithEmail("$1")} AND disabled_at IS NULL`, [email]);
     // Same answer whether the address is known or not; at most 5 links per hour.
     if (user) {
       const recent = await one(
@@ -590,7 +619,11 @@ async function auth(app: FastifyInstance) {
       [hash(token)]
     );
     if (!row) return reply.code(400).send({ error: tr(localeOf(req), "This link is no longer valid (already used or expired). Ask for a new one.") });
-    const user = await one(`SELECT id, disabled_at, disabled_reason FROM users WHERE id = $1 AND auth_kind = 'email'`, [row.user_id]);
+    const user = await one(
+      `SELECT id, disabled_at, disabled_reason FROM users
+       WHERE id = $1 AND (auth_kind = 'email' OR id IN (SELECT user_id FROM sign_in_emails))`,
+      [row.user_id]
+    );
     if (!user) return reply.code(400).send({ error: tr(localeOf(req), "Account not found") });
     if (user.disabled_at) {
       // A link sent by signing up again gets back an account whose invitation was never used; other links of a
@@ -651,12 +684,12 @@ async function auth(app: FastifyInstance) {
         return fail(tr(localeOf(req), "Sign-in expired or interrupted, please try again."));
       }
       const t = await outlineGrant(req.query.code);
-      await establishSession(req, reply, {
+      const { secondFactor } = await establishSession(req, reply, {
         accessToken: t.access_token,
         refreshToken: t.refresh_token,
         expiresIn: t.expires_in,
       });
-      return reply.redirect("/");
+      return reply.redirect(secondFactor ? "/login/magic?totp=1" : "/");
     } catch (err) {
       req.log.error({ err }, "OAuth callback failed");
       return fail(err instanceof OutlineError ? tr(localeOf(req), err.message, err.params) : tr(localeOf(req), "Sign-in failed"));
@@ -670,8 +703,8 @@ async function auth(app: FastifyInstance) {
     try {
       // The Outline server chosen on the login page (the configured one by default).
       const instance = await normalizeOutlineUrl(req.body?.outlineUrl);
-      const user = await establishSession(req, reply, { accessToken: token }, instance);
-      return { user };
+      const { user, secondFactor } = await establishSession(req, reply, { accessToken: token }, instance);
+      return secondFactor ? { secondFactor } : { user };
     } catch (err) {
       const status = err instanceof OutlineError && err.status < 500 ? (err.status === 400 ? 400 : 401) : 502;
       req.log.warn({ err }, "API key login failed");

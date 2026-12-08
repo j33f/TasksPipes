@@ -85,7 +85,8 @@ as the clone's owner, so that it can still be pulled by hand.
 
 3. Open `APP_URL`. On first sign-in, the members of the Outline workspace are imported (`users.list`) so that tasks
    can be sent to them before they ever sign in. Every 10 minutes, the list is read again with the access of someone
-   signed in: changes made in Outline are taken up, and accounts suspended or removed there are disabled.
+   signed in: changes made in Outline are taken up, and accounts suspended or removed there are disabled (unless an
+   administrator let them sign in by e-mail too: they keep that access).
 
 Put the application behind an HTTPS reverse proxy (Caddy, Traefik, nginx…): with an `https://` `APP_URL`, cookies
 are `Secure`. The proxy must pass WebSocket upgrades through for live updates (`/api/events`); Caddy and Traefik do

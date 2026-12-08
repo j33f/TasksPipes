@@ -33,7 +33,7 @@ const relyingParty = () => {
 const transportsOf = (row: Row) => (row.transports ?? []) as AuthenticatorTransport[];
 
 const requireAccount = (req: FastifyRequest) => {
-  if (req.user!.kind === "outline") throw bad("Two-factor authentication is for accounts invited by e-mail; an Outline account sets it up in Outline.");
+  if (req.user!.kind === "outline" && !req.user!.emailSignIn) throw bad("Two-factor authentication is for accounts invited by e-mail; an Outline account sets it up in Outline.");
 };
 
 /** The passkeys of the signed-in person (mounted with the API, under /api). */

@@ -43,6 +43,22 @@
     return !q || u.name.toLowerCase().includes(q) || (u.email ?? "").toLowerCase().includes(q);
   }));
 
+  // An Outline account that may also sign in by e-mailed link: it keeps its access when gone from Outline.
+  async function emailSignIn(u: AdminUser, remove?: string) {
+    if (!remove && !confirm(t("Let {name} also sign in with a link sent to {email}? They keep their access if they leave Outline.", { name: u.name, email: u.email ?? "" }))) return;
+    busy = u.id;
+    try {
+      if (remove) await api.del(`/admin/users/${u.id}/sign-in-emails/${encodeURIComponent(remove)}`);
+      else await api.post(`/admin/users/${u.id}/sign-in-emails`);
+      app.toast(remove ? t("E-mail sign-in removed") : t("E-mail sign-in allowed"));
+      await load();
+    } catch (err) {
+      app.toast(errorMessage(err), "error");
+    } finally {
+      busy = null;
+    }
+  }
+
   async function toggle(u: AdminUser) {
     if (!u.disabled && !confirm(t("Disable the account of {name}? Their sessions are closed at once; their tasks and history stay.", { name: u.name }))) return;
     busy = u.id;
@@ -101,7 +117,20 @@
               <div class="name">{u.name}{#if u.admin} <span class="badge">{t("Administrator")}</span>{/if}</div>
               <div class="small muted">{u.email ?? "—"}</div>
             </td>
-            <td class="small">{u.kind === "outline" ? t("Outline ({server})", { server: u.outlineUrl ?? "" }) : u.kind === "oidc" ? t("Company sign-in") : t("E-mail")}</td>
+            <td class="small">
+              {u.kind === "outline" ? t("Outline ({server})", { server: u.outlineUrl ?? "" }) : u.kind === "oidc" ? t("Company sign-in") : t("E-mail")}
+              {#each u.signInEmails as e (e)}
+                <div class="sign-in-email">
+                  {t("and by e-mail: {email}", { email: e })}
+                  {#if u.kind === "outline"}
+                    <button class="link-btn" disabled={busy === u.id} onclick={() => emailSignIn(u, e)} title={t("Remove")} aria-label={t("Remove e-mail sign-in {email}", { email: e })}>×</button>
+                  {/if}
+                </div>
+              {/each}
+              {#if u.kind === "outline" && !u.signInEmails.length && u.email}
+                <div><button class="link-btn" disabled={busy === u.id} onclick={() => emailSignIn(u)}>{t("Allow e-mail sign-in")}</button></div>
+              {/if}
+            </td>
             <td class="small">{u.lastLoginAt ? relativeTime(u.lastLoginAt) : t("never")}</td>
             <td class="small">
               {#if u.disabled}
@@ -138,5 +167,7 @@
   th { text-align: left; font-weight: 500; color: var(--text-secondary); padding: 8px; border-bottom: 1px solid var(--divider); }
   td { padding: 8px; border-bottom: 1px solid var(--divider); vertical-align: top; }
   tr.disabled .name { color: var(--text-tertiary); }
+  .sign-in-email { color: var(--text-secondary); }
+  .link-btn { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
   .actions { text-align: right; white-space: nowrap; }
 </style>
