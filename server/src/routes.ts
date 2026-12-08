@@ -27,6 +27,7 @@ import { cleanTemplates, receive } from "./incoming.js";
 import { calendarUrl } from "./calendar.js";
 import { adminRoutes, requestIsAdmin } from "./admin.js";
 import { accountRoutes } from "./account.js";
+import { passkeyRoutes } from "./passkeys.js";
 import { tokenRoutes } from "./api.js";
 import { queueWebhooks, webhookRoutes } from "./webhooks.js";
 import { myReportRoutes } from "./my-report.js";
@@ -765,6 +766,7 @@ export async function apiRoutes(app: FastifyInstance) {
   await app.register(inboxRoutes);
   await app.register(updateRoutes);
   await app.register(accountRoutes, { present: presentTask, events: getEvents });
+  await app.register(passkeyRoutes);
   await app.register(sprintRoutes, {
     loadPipeFor,
     recordSprintChange: async (db, taskId, actorId, details) => {
@@ -871,7 +873,7 @@ export async function apiRoutes(app: FastifyInstance) {
       .send(a.content);
   });
 
-  // ----- My account (e-mail accounts: name and TOTP) -------------------------
+  // ----- My account (e-mail accounts: name and TOTP; passkeys in passkeys.ts) -
 
   // Display preferences (language, theme: null follows the browser), and the name of e-mail accounts.
   app.patch("/me", async (req: Req) => {

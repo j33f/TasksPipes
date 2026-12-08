@@ -590,8 +590,13 @@ and a display name: a link sent by e-mail confirms the address and signs them in
 [invitation](#invitations-and-connections).
 
 E-mail accounts sign in with one-time links (20 minutes when asked from the sign-in page), can turn on two-factor
-authentication (TOTP, e.g. Google Authenticator), change their name and upload a **profile picture**, cropped and
+authentication, change their name and upload a **profile picture**, cropped and
 shrunk in the browser. They have no access to Outline documents.
+
+Two-factor authentication is asked only of an account that turned it on, after the e-mailed link or the company's
+sign-in. It takes a code from an app (TOTP, e.g. Google Authenticator), **passkeys** (Touch ID, Windows Hello, a phone,
+a security key; up to 20, each named, with the date it was last used), or both: with both, the person chooses at each
+sign-in. Removing the last passkey and turning TOTP off brings back sign-in with the link alone.
 
 ## Invitations and connections
 

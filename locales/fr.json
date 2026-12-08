@@ -624,7 +624,6 @@
     "Searching…": "Recherche…",
     "second": "deuxième",
     "Secret": "Secret",
-    "Secure your account: turn on two-factor authentication (Google Authenticator) besides the e-mail link.": "Sécurisez votre compte : activez la double authentification (Google Authenticator) en plus du lien par e-mail.",
     "See all": "Tout voir",
     "See {code} on France Compétences": "Voir la fiche {code} sur France Compétences",
     "Send": "Envoyer",
@@ -1438,7 +1437,27 @@
     "Language of the instance": "Langue de l'instance",
     "For e-mails, reports and AI summaries, when a person chose no language and their browser's is not known": "Pour les e-mails, les rapports et les résumés de l'IA, quand une personne n'a choisi aucune langue et que celle de son navigateur n'est pas connue",
     "Instance": "Instance",
-    "What applies to everyone on this instance.": "Ce qui vaut pour tout le monde sur cette instance."
+    "What applies to everyone on this instance.": "Ce qui vaut pour tout le monde sur cette instance.",
+    "No passkey was made (cancelled, or already on this device).": "Aucune clé d'accès créée (annulé, ou déjà présente sur cet appareil).",
+    "Passkey added": "Clé d'accès ajoutée",
+    "Remove the passkey “{name}”? It will no longer sign you in.": "Retirer la clé d'accès « {name} » ? Elle ne permettra plus de vous connecter.",
+    "Passkey removed": "Clé d'accès retirée",
+    "A passkey of this computer, your phone or a security key: at each sign-in, after the link received by e-mail, your fingerprint, face or PIN is enough.": "Une clé d'accès de cet ordinateur, de votre téléphone ou une clé de sécurité : à chaque connexion, après le lien reçu par e-mail, votre empreinte, votre visage ou votre code PIN suffit.",
+    "added on {date}": "ajoutée le {date}",
+    "Name, such as “Work laptop”": "Nom, par exemple « Portable du bureau »",
+    "Passkey name": "Nom de la clé d'accès",
+    "Add a passkey": "Ajouter une clé d'accès",
+    "This browser cannot make passkeys.": "Ce navigateur ne sait pas créer de clé d'accès.",
+    "Asked at each sign-in only if you turn on one of them: a code from an app, or a passkey. With both, you choose each time.": "Demandé à chaque connexion seulement si vous activez l'un des deux : un code d'application, ou une clé d'accès. Avec les deux, vous choisissez à chaque fois.",
+    "Code from an app": "Code d'une application",
+    "Passkeys": "Clés d'accès",
+    "Secure your account: besides the e-mail link, ask for a code from an app or a passkey.": "Sécurisez votre compte : en plus du lien par e-mail, demandez un code d'application ou une clé d'accès.",
+    "The passkey was not used (cancelled or not allowed). Try again.": "La clé d'accès n'a pas été utilisée (annulé ou refusé). Réessayez.",
+    "Confirm with your passkey (fingerprint, face, PIN or security key).": "Confirmez avec votre clé d'accès (empreinte, visage, code PIN ou clé de sécurité).",
+    "Use a passkey": "Utiliser une clé d'accès",
+    "This browser cannot use passkeys.": "Ce navigateur ne sait pas utiliser les clés d'accès.",
+    "last used {when}": "utilisée {when}",
+    "not used yet": "pas encore utilisée"
   },
   "server": {
     "{label} is required": "{label} requis",
@@ -1957,7 +1976,14 @@
     "Outline refused the API key given for your daily report: {error}": "Outline a refusé la clé d'API donnée pour votre rapport quotidien : {error}",
     "Connect your Outline account again in Settings › My daily report to start again.": "Connectez à nouveau votre compte Outline dans Paramètres › Mon rapport quotidien pour reprendre.",
     "You receive this e-mail because you asked for your daily report in Outline (Settings › My daily report).": "Vous recevez cet e-mail parce que vous avez demandé votre rapport quotidien dans Outline (Paramètres › Mon rapport quotidien).",
-    "Write a little more first": "Écrivez-en un peu plus d'abord"
+    "Write a little more first": "Écrivez-en un peu plus d'abord",
+    "At most {max} passkeys per account": "{max} clés d'accès au plus par compte",
+    "Give the passkey a name": "Donnez un nom à la clé d'accès",
+    "Adding the passkey took too long: start again": "L'ajout de la clé d'accès a pris trop de temps : recommencez",
+    "The passkey could not be added": "La clé d'accès n'a pas pu être ajoutée",
+    "This passkey is already added": "Cette clé d'accès est déjà ajoutée",
+    "This account has no passkey": "Ce compte n'a pas de clé d'accès",
+    "This passkey was not recognised": "Cette clé d'accès n'a pas été reconnue"
   },
   "catalog": {}
 }
