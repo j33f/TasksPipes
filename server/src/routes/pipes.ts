@@ -13,7 +13,7 @@ export async function pipeRoutes(app: FastifyInstance) {
 
   // In the language of the page; select options keep their stored values (see localizeTaskType).
   // Types I turned off are flagged `disabled`; so is a task type offered only by pipe types I turned off.
-  app.get("/catalog", async (req) => {
+  app.get("/catalog", async function getCatalog(req) {
     const lang = localeOf(req);
     const off = new Set<string>((await one(`SELECT disabled_pipe_types FROM users WHERE id = $1`, [me(req)]))?.disabled_pipe_types ?? []);
     const pipeTypes = allPipeTypes();
@@ -28,7 +28,7 @@ export async function pipeRoutes(app: FastifyInstance) {
   });
 
   // Turns pipe types off or on for me (the general type, behind personal pipes, always stays on).
-  app.put("/me/disabled-pipe-types", async (req: Req) => {
+  app.put("/me/disabled-pipe-types", async function putMeDisabledPipeTypes(req: Req) {
     const ids = req.body?.pipeTypes;
     if (!Array.isArray(ids) || ids.some((x) => typeof x !== "string")) throw bad("Invalid pipe type");
     const known = new Set(allPipeTypes().map((p) => p.id));

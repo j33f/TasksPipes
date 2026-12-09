@@ -578,7 +578,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
   }
 
   // By hand: the daily activity of a day, with one's own Outline account.
-  app.post("/pipes/:id/reports/daily/outline", async (req: Req) => {
+  app.post("/pipes/:id/reports/daily/outline", async function postPipesReportsDailyOutline(req: Req) {
     enabled();
     const { p } = await deps.loadPipeFor(req.params.id, me(req));
     const reportDay = deps.reportDay(req.body?.date, deps.latestReportDay());
@@ -587,7 +587,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
   });
 
   // By hand: the weekly time report of a week ending on a Friday (pipes with time reports).
-  app.post("/pipes/:id/reports/weekly/outline", async (req: Req) => {
+  app.post("/pipes/:id/reports/weekly/outline", async function postPipesReportsWeeklyOutline(req: Req) {
     enabled();
     const { p } = await deps.loadPipeFor(req.params.id, me(req));
     if (!pipeTypeById(p.kind)?.timeReport) throw bad("This pipe has no weekly time report");
@@ -597,7 +597,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
   });
 
   // By hand: the report of a closed sprint.
-  app.post("/sprints/:id/report/outline", async (req: Req) => {
+  app.post("/sprints/:id/report/outline", async function postSprintsReportOutline(req: Req) {
     enabled();
     const s = SPRINT_ID.test(req.params.id) ? await one(`SELECT * FROM sprints WHERE id = $1`, [req.params.id]) : null;
     if (!s) throw notFound("Sprint not found");
@@ -613,7 +613,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
     return p;
   }
 
-  app.get("/pipes/:id/outline-export", async (req: Req) => {
+  app.get("/pipes/:id/outline-export", async function getPipesOutlineExport(req: Req) {
     const p = await managedPipe(req);
     const row = await settingsOf(p.id);
     return row ? present(row, me(req)) : null;
@@ -668,7 +668,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
   }
 
   // With an API key typed, or without one to change the documents or what is published.
-  app.put("/pipes/:id/outline-export", async (req: Req) => {
+  app.put("/pipes/:id/outline-export", async function putPipesOutlineExport(req: Req) {
     enabled();
     const p = await managedPipe(req);
     const b = req.body || {};
@@ -680,7 +680,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
 
   // With one's Outline account, connected with OAuth: returns Outline's authorization page; the choices of the form
   // travel with the flow, and are saved when Outline sends the person back (below).
-  app.post("/pipes/:id/outline-export/connect", async (req: Req, reply) => {
+  app.post("/pipes/:id/outline-export/connect", async function postPipesOutlineExportConnect(req: Req, reply) {
     enabled();
     if (!config.oauthEnabled) throw bad("OAuth is not set up");
     // OAuth works with the configured server only, where the documents were chosen.
@@ -719,7 +719,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
     }
   });
 
-  app.delete("/pipes/:id/outline-export", async (req: Req) => {
+  app.delete("/pipes/:id/outline-export", async function deletePipesOutlineExport(req: Req) {
     const p = await managedPipe(req);
     await query(`DELETE FROM pipe_outline_exports WHERE pipe_id = $1`, [p.id]);
     return { ok: true };

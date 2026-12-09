@@ -18,7 +18,7 @@ export async function invitationRoutes(app: FastifyInstance) {
   // ----- Invitations by e-mail ------------------------------------------------
 
   // My invitations both ways, with their state. Someone asked to connect is only named once they accept.
-  app.get("/invitations", async (req) => {
+  app.get("/invitations", async function getInvitations(req) {
     const { rows } = await query(
       `SELECT u.id, u.name, u.email, u.avatar_url, u.last_login_at, u.disabled_reason, i.created_at, i.status, i.inviter_id = $1 AS mine
        FROM invitations i JOIN users u ON u.id = CASE WHEN i.inviter_id = $1 THEN i.invitee_id ELSE i.inviter_id END
@@ -59,7 +59,7 @@ export async function invitationRoutes(app: FastifyInstance) {
   }
 
   // Invitations send e-mails: a few per person and hour.
-  app.post("/invitations", rateLimited({ name: "invitations", max: 30, timeWindow: 3_600_000, keyGenerator: perPerson }), async (req: Req) => {
+  app.post("/invitations", rateLimited({ name: "invitations", max: 30, timeWindow: 3_600_000, keyGenerator: perPerson }), async function postInvitations(req: Req) {
     if (!config.allowEmailInvitations) throw forbidden("Invitations by e-mail are turned off on this instance");
     const uid = me(req);
     const email = text(req.body?.email, "E-mail", { required: true, max: 254 }).toLowerCase();
@@ -170,7 +170,7 @@ export async function invitationRoutes(app: FastifyInstance) {
   app.post("/invitations/:id/accept", (req: Req) => answerRequest(req, true));
   app.post("/invitations/:id/refuse", (req: Req) => answerRequest(req, false));
 
-  app.post("/invitations/:id/resend", rateLimited({ name: "invitation-links", max: 10, timeWindow: 3_600_000, keyGenerator: perPerson }), async (req: Req) => {
+  app.post("/invitations/:id/resend", rateLimited({ name: "invitation-links", max: 10, timeWindow: 3_600_000, keyGenerator: perPerson }), async function postInvitationsResend(req: Req) {
     const invitee = await one(
       `SELECT u.id, u.name, u.email, u.locale FROM invitations i JOIN users u ON u.id = i.invitee_id
        WHERE i.inviter_id = $1 AND i.invitee_id = $2 AND i.status = 'accepted' AND u.auth_kind = 'email'`,
@@ -180,7 +180,7 @@ export async function invitationRoutes(app: FastifyInstance) {
     return sendInvitation(req, invitee);
   });
 
-  app.get("/users", async (req) => {
+  app.get("/users", async function getUsers(req) {
     const { rows } = await query(
       `SELECT u.id, u.name, u.avatar_url, u.last_login_at, u.auth_kind, s.id AS space_id
        FROM users u LEFT JOIN spaces s ON s.user_id = u.id
@@ -198,7 +198,7 @@ export async function invitationRoutes(app: FastifyInstance) {
   });
 
   // An Outline colleague who never signed in: an e-mail inviting them (or, without e-mail, the link to give them).
-  app.post("/users/:id/invite", rateLimited(LIMITS.outlineInvite), async (req: Req) => {
+  app.post("/users/:id/invite", rateLimited(LIMITS.outlineInvite), async function postUsersInvite(req: Req) {
     const id = uuid(req.params.id, "Person");
     const u = await one(
       `SELECT name, email, ${LANG_SQL("users")} AS locale, outline_url, auth_kind, last_login_at FROM users WHERE id = $1 AND user_visible($2, id)`,

@@ -26,7 +26,7 @@ export async function accountSettingsRoutes(app: FastifyInstance) {
     }
   };
 
-  app.post("/me/avatar", { bodyLimit: 2 * 1024 * 1024 }, async (req: Req) => {
+  app.post("/me/avatar", { bodyLimit: 2 * 1024 * 1024 }, async function postMeAvatar(req: Req) {
     if (req.user!.kind === "outline") throw bad("The picture of an Outline account is changed in Outline");
     const content = req.body as unknown as Buffer;
     const mime = String(req.headers["x-file-type"] || "");
@@ -42,14 +42,14 @@ export async function accountSettingsRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.delete("/me/avatar", async (req: Req) => {
+  app.delete("/me/avatar", async function deleteMeAvatar(req: Req) {
     if (req.user!.kind === "outline") throw bad("The picture of an Outline account is changed in Outline");
     await query(`DELETE FROM user_avatars WHERE user_id = $1`, [me(req)]);
     await query(`UPDATE users SET avatar_url = NULL, updated_at = now() WHERE id = $1`, [me(req)]);
     return { ok: true };
   });
 
-  app.get("/avatars/:id", async (req: Req, reply) => {
+  app.get("/avatars/:id", async function getAvatars(req: Req, reply) {
     const a = await one(`SELECT mime, content FROM user_avatars WHERE user_id = $1`, [uuid(req.params.id, "User")]);
     if (!a) throw notFound();
     return reply
@@ -63,7 +63,7 @@ export async function accountSettingsRoutes(app: FastifyInstance) {
   // ----- My account (e-mail accounts: name and TOTP; passkeys in passkeys.ts) -
 
   // Display preferences (language, theme: null follows the browser), and the name of e-mail accounts.
-  app.patch("/me", async (req: Req) => {
+  app.patch("/me", async function patchMe(req: Req) {
     const b = req.body || {};
     const u = req.user!;
     let name = u.name;
@@ -89,7 +89,7 @@ export async function accountSettingsRoutes(app: FastifyInstance) {
   };
 
   // Step 1: a new secret, kept aside until a first code confirms the app is set up.
-  app.post("/me/totp/setup", rateLimited(LIMITS.totpSettings), async (req: Req) => {
+  app.post("/me/totp/setup", rateLimited(LIMITS.totpSettings), async function postMeTotpSetup(req: Req) {
     requireEmailAccount(req);
     if (req.user!.totp) throw bad("Two-factor authentication is already on");
     const secret = newSecret();
@@ -98,7 +98,7 @@ export async function accountSettingsRoutes(app: FastifyInstance) {
     return { secret, url, qr: await QRCode.toDataURL(url, { margin: 1, width: 220 }) };
   });
 
-  app.post("/me/totp/enable", rateLimited(LIMITS.totpSettings), async (req: Req) => {
+  app.post("/me/totp/enable", rateLimited(LIMITS.totpSettings), async function postMeTotpEnable(req: Req) {
     requireEmailAccount(req);
     const u = await one(`SELECT totp_pending FROM users WHERE id = $1`, [me(req)]);
     const secret = decrypt(u?.totp_pending);
@@ -109,7 +109,7 @@ export async function accountSettingsRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post("/me/totp/disable", rateLimited(LIMITS.totpSettings), async (req: Req) => {
+  app.post("/me/totp/disable", rateLimited(LIMITS.totpSettings), async function postMeTotpDisable(req: Req) {
     requireEmailAccount(req);
     const u = await one(`SELECT totp_secret, totp_last_step FROM users WHERE id = $1`, [me(req)]);
     const secret = decrypt(u?.totp_secret);

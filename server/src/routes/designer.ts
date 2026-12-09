@@ -18,7 +18,7 @@ export async function designerRoutes(app: FastifyInstance) {
 
   // ----- Designer: pipe and task types made by users -----------------------
 
-  app.get("/catalog/usage", rateLimited(LIMITS.catalogUsage), async () => {
+  app.get("/catalog/usage", rateLimited(LIMITS.catalogUsage), async function getCatalogUsage() {
     const [pipes, tasks] = await Promise.all([
       query(`SELECT kind, count(*)::int AS n FROM pipes GROUP BY kind`),
       query(`SELECT task_type, count(*)::int AS n FROM tasks GROUP BY task_type`),
@@ -45,7 +45,7 @@ export async function designerRoutes(app: FastifyInstance) {
   }
 
   // Models as YAML files: export the given types (and the custom task types their pipe types offer)…
-  app.get("/catalog/export", async (req: Req, reply) => {
+  app.get("/catalog/export", async function getCatalogExport(req: Req, reply) {
     const ids = (v: unknown) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
     const yaml = exportModels(ids(req.query.pipeTypes), ids(req.query.taskTypes), me(req), localeOf(req));
     return reply
@@ -55,7 +55,7 @@ export async function designerRoutes(app: FastifyInstance) {
   });
 
   // …and import a file as new private models, all or nothing.
-  app.post("/catalog/import", async (req: Req) => {
+  app.post("/catalog/import", async function postCatalogImport(req: Req) {
     const text = typeof req.body?.yaml === "string" ? req.body.yaml : "";
     if (!text.trim()) throw bad("Choose a model file");
     if (text.length > 512 * 1024) throw bad("This file is too large for a model file");
@@ -64,7 +64,7 @@ export async function designerRoutes(app: FastifyInstance) {
     return { created };
   });
 
-  app.post("/catalog/:kind", async (req: Req) => {
+  app.post("/catalog/:kind", async function postCatalog(req: Req) {
     const kind = catalogKind(req.params.kind);
     const definition = kind === "pipe" ? validatePipeType(req.body, me(req)) : validateTaskType(req.body);
     const row = await one(
@@ -75,7 +75,7 @@ export async function designerRoutes(app: FastifyInstance) {
     return { id: row!.id };
   });
 
-  app.put("/catalog/:kind/:id", async (req: Req) => {
+  app.put("/catalog/:kind/:id", async function putCatalog(req: Req) {
     const kind = catalogKind(req.params.kind);
     const row = await loadCustomType(kind, String(req.params.id), me(req));
     if (kind === "pipe") {
@@ -102,7 +102,7 @@ export async function designerRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.delete("/catalog/:kind/:id", async (req: Req) => {
+  app.delete("/catalog/:kind/:id", async function deleteCatalog(req: Req) {
     const kind = catalogKind(req.params.kind);
     const row = await loadCustomType(kind, String(req.params.id), me(req));
     if (kind === "pipe") {
@@ -120,7 +120,7 @@ export async function designerRoutes(app: FastifyInstance) {
   });
 
   // Sidebar: my personal pipes, and the pipes I pinned that I can still see.
-  app.get("/sidebar", async (req) => {
+  app.get("/sidebar", async function getSidebar(req) {
     const uid = me(req);
     const [mine, pinned, teams] = await Promise.all([
       query(
@@ -155,18 +155,18 @@ export async function designerRoutes(app: FastifyInstance) {
     };
   });
 
-  app.put("/pipes/:id/pin", async (req: Req) => {
+  app.put("/pipes/:id/pin", async function putPipesPin(req: Req) {
     const { p } = await loadPipeFor(req.params.id, me(req));
     await query(`INSERT INTO pipe_pins (user_id, pipe_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [me(req), p.id]);
     return { ok: true };
   });
 
-  app.delete("/pipes/:id/pin", async (req: Req) => {
+  app.delete("/pipes/:id/pin", async function deletePipesPin(req: Req) {
     await query(`DELETE FROM pipe_pins WHERE user_id = $1 AND pipe_id = $2`, [me(req), uuid(req.params.id, "Pipe")]);
     return { ok: true };
   });
 
-  app.post("/spaces/:id/pipes", async (req: Req) => {
+  app.post("/spaces/:id/pipes", async function postSpacesPipes(req: Req) {
     const uid = me(req);
     const spaceId = uuid(req.params.id, "Space");
     if (!(await memberRole(spaceId, uid))) throw forbidden();
@@ -207,7 +207,7 @@ export async function designerRoutes(app: FastifyInstance) {
     return { id };
   });
 
-  app.get("/pipes/:id", async (req: Req) => {
+  app.get("/pipes/:id", async function getPipes(req: Req) {
     const { p, role } = await loadPipeFor(req.params.id, me(req));
     const [space, tasks, links] = await Promise.all([
       getSpace(p.space_id, me(req)),
@@ -238,7 +238,7 @@ export async function designerRoutes(app: FastifyInstance) {
   });
 
   // Which tasks of the pipe wait for which (the timeline draws them); both ends in the pipe.
-  app.get("/pipes/:id/dependencies", async (req: Req) => {
+  app.get("/pipes/:id/dependencies", async function getPipesDependencies(req: Req) {
     const { p } = await loadPipeFor(req.params.id, me(req));
     const { rows } = await query(
       `SELECT d.task_id, d.blocker_id FROM task_dependencies d

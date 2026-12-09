@@ -15,7 +15,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
   // ----- Dependencies between tasks (dependencies.ts) -----------------------------
 
   // Those who may edit a task choose what it waits for, among the tasks they can open.
-  app.post("/tasks/:id/dependencies", rateLimited(LIMITS.dependencies), async (req: Req) => {
+  app.post("/tasks/:id/dependencies", rateLimited(LIMITS.dependencies), async function postTasksDependencies(req: Req) {
     const uid = me(req);
     const { t } = await loadTaskFor(req.params.id, uid, "editContent");
     const { t: blocker } = await loadTaskFor(uuid(req.body?.blockerId, "Blocking task"), uid);
@@ -28,7 +28,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
   });
 
   // A blocker one cannot open can still be unlinked by those who may edit the task.
-  app.delete("/tasks/:id/dependencies/:blockerId", rateLimited(LIMITS.dependencies), async (req: Req) => {
+  app.delete("/tasks/:id/dependencies/:blockerId", rateLimited(LIMITS.dependencies), async function deleteTasksDependencies(req: Req) {
     const uid = me(req);
     const { t } = await loadTaskFor(req.params.id, uid, "editContent");
     const blockerId = uuid(req.params.blockerId, "Blocking task");
@@ -42,7 +42,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
   });
 
   // Related tasks, neither waiting for the other: those who may edit a task relate it to a task they can open.
-  app.post("/tasks/:id/relations", rateLimited(LIMITS.dependencies), async (req: Req) => {
+  app.post("/tasks/:id/relations", rateLimited(LIMITS.dependencies), async function postTasksRelations(req: Req) {
     const uid = me(req);
     const { t } = await loadTaskFor(req.params.id, uid, "editContent");
     const { t: other } = await loadTaskFor(uuid(req.body?.taskId, "Related task"), uid);
@@ -55,7 +55,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
   });
 
   // A related task one cannot open can still be unrelated by those who may edit the task.
-  app.delete("/tasks/:id/relations/:taskId", rateLimited(LIMITS.dependencies), async (req: Req) => {
+  app.delete("/tasks/:id/relations/:taskId", rateLimited(LIMITS.dependencies), async function deleteTasksRelations(req: Req) {
     const uid = me(req);
     const { t } = await loadTaskFor(req.params.id, uid, "editContent");
     const otherId = uuid(req.params.taskId, "Related task");
@@ -72,13 +72,13 @@ export async function taskPartRoutes(app: FastifyInstance) {
   /** Whether someone may delete everyone's entries on a task: an admin of its team. */
   const timeAdmin = async (t: Row, uid: string) => (await memberRole(t.space_id, uid)) === "admin" && t.space_kind === "team";
 
-  app.get("/tasks/:id/time", async (req: Req) => {
+  app.get("/tasks/:id/time", async function getTasksTime(req: Req) {
     const { t } = await loadTaskFor(req.params.id, me(req));
     return timeEntries(t.id, me(req), await timeAdmin(t, me(req)));
   });
 
   // Those who edit the task log their own time on it.
-  app.post("/tasks/:id/time", rateLimited(LIMITS.timeEntries), async (req: Req) => {
+  app.post("/tasks/:id/time", rateLimited(LIMITS.timeEntries), async function postTasksTime(req: Req) {
     const uid = me(req);
     const { t } = await loadTaskFor(req.params.id, uid, "editContent");
     const b = req.body || {};
@@ -101,7 +101,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
   }
 
   // Only its author changes an entry.
-  app.patch("/time/:id", rateLimited(LIMITS.timeEntries), async (req: Req) => {
+  app.patch("/time/:id", rateLimited(LIMITS.timeEntries), async function patchTime(req: Req) {
     const uid = me(req);
     const { e, t } = await entryFor(req.params.id, uid);
     if (e.user_id !== uid) throw forbidden();
@@ -115,7 +115,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
   });
 
   // Its author deletes an entry, or an admin of the task's team (noted in the task's history).
-  app.delete("/time/:id", rateLimited(LIMITS.timeEntries), async (req: Req) => {
+  app.delete("/time/:id", rateLimited(LIMITS.timeEntries), async function deleteTime(req: Req) {
     const uid = me(req);
     const { e, t } = await entryFor(req.params.id, uid);
     if (e.user_id !== uid && !(await timeAdmin(t, uid))) throw forbidden();
@@ -133,7 +133,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
 
   // ----- Sub-tasks (checklist) ---------------------------------------------
 
-  app.post("/tasks/:id/items", async (req: Req) => {
+  app.post("/tasks/:id/items", async function postTasksItems(req: Req) {
     const { t } = await loadTaskFor(req.params.id, me(req), "editContent");
     await assertEditable(t.id, me(req));
     const label = text(req.body?.text, "Sub-task", { required: true, max: 500 });
@@ -153,7 +153,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
     return { id: row.id };
   });
 
-  app.patch("/items/:id", async (req: Req) => {
+  app.patch("/items/:id", async function patchItems(req: Req) {
     const uid = me(req);
     const item = await one(`SELECT * FROM task_items WHERE id = $1`, [uuid(req.params.id, "Sub-task")]);
     if (!item) throw notFound("Sub-task not found");
@@ -184,7 +184,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.delete("/items/:id", async (req: Req) => {
+  app.delete("/items/:id", async function deleteItems(req: Req) {
     const item = await one(`SELECT id, task_id FROM task_items WHERE id = $1`, [uuid(req.params.id, "Sub-task")]);
     if (!item) throw notFound("Sub-task not found");
     const { t } = await loadTaskFor(item.task_id, me(req), "editContent");
@@ -196,7 +196,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
 
   // ----- Files of "files" fields -------------------------------------------
 
-  app.post("/tasks/:id/files", { bodyLimit: MAX_FILE_SIZE }, async (req: Req) => {
+  app.post("/tasks/:id/files", { bodyLimit: MAX_FILE_SIZE }, async function postTasksFiles(req: Req) {
     const uid = me(req);
     const { t } = await loadTaskFor(req.params.id, uid, "editContent");
     await assertEditable(t.id, uid);
@@ -220,7 +220,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
     return { id };
   });
 
-  app.get("/files/:id", async (req: Req, reply) => {
+  app.get("/files/:id", async function getFiles(req: Req, reply) {
     const f = await one(`SELECT * FROM task_files WHERE id = $1`, [uuid(req.params.id, "File")]);
     if (!f) throw notFound("File not found");
     await loadTaskFor(f.task_id, me(req));
@@ -236,7 +236,7 @@ export async function taskPartRoutes(app: FastifyInstance) {
       .send(f.content);
   });
 
-  app.delete("/files/:id", async (req: Req) => {
+  app.delete("/files/:id", async function deleteFiles(req: Req) {
     const uid = me(req);
     const f = await one(`SELECT id, task_id, name, field FROM task_files WHERE id = $1`, [uuid(req.params.id, "File")]);
     if (!f) throw notFound("File not found");

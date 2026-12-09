@@ -627,6 +627,36 @@ export const presentDoc = (d: OutlineDocument, instance: string) => ({
 // ---------------------------------------------------------------------------
 // Creating a task (POST /tasks, incoming webhooks)
 
+/** The sub-tasks a new task is created with: text or { text, done }, empty ones dropped. */
+function cleanItems(v: unknown) {
+  if (v !== undefined && !Array.isArray(v)) throw bad("Invalid sub-tasks");
+  return ((v ?? []) as unknown[])
+    .map((x) => (typeof x === "object" && x ? x : { text: x }) as { text?: unknown; done?: unknown })
+    .map((x) => ({ text: text(x.text, "Sub-task", { max: 500 }), done: x.done === true }))
+    .filter((x) => x.text)
+    .slice(0, MAX_ITEMS);
+}
+
+/** Where a new task goes: straight into a pipe (its column), or sent to a space's incoming bucket. */
+async function createTarget(uid: string, b: Record<string, any>, type: ReturnType<typeof taskType>) {
+  const st = status(b.status);
+  if (b.pipeId) {
+    // Creating straight into a pipe: own pipe, or someone else's open pipe.
+    const { p } = await loadPipeFor(b.pipeId, uid);
+    if (p.archived_at) throw bad("This pipe is archived");
+    const c = resolveStage(p.kind, b.stage, b.status === undefined ? null : st);
+    assertTaskTypeUsable(type, uid, p.kind);
+    return { spaceId: p.space_id as string, pipeId: p.id as string | null, senderId: null as string | null, status: c.status, stage: c.id as string | null };
+  }
+  assertTaskTypeUsable(type, uid, null);
+  // Otherwise the task is sent to a space's incoming bucket.
+  const spaceId = uuid(b.spaceId, "Space");
+  if (!(await spaceVisible(spaceId, uid))) throw notFound("Space not found");
+  await assertReachable(spaceId);
+  if (!(await incomingTaskTypes(spaceId, uid)).has(type.id)) throw bad("This task type fits none of the recipient's pipes");
+  return { spaceId, pipeId: null, senderId: uid, status: st, stage: null };
+}
+
 /**
  * Creates a task, as `uid`, from what POST /tasks takes (also used by incoming webhooks: routes.ts gitWebhooks):
  * straight into a pipe (pipeId), or sent to a space's incoming (spaceId). Every check of the API applies. Its id.
@@ -644,37 +674,8 @@ export async function createTask(uid: string, byName: string, b: Record<string, 
   const priority = cleanPriority(b.priority);
   const points = cleanPoints(b.points);
   const estimate = cleanEstimate(b.estimateMinutes);
-  if (b.items !== undefined && !Array.isArray(b.items)) throw bad("Invalid sub-tasks");
-  const items = ((b.items ?? []) as unknown[])
-    .map((x) => (typeof x === "object" && x ? x : { text: x }) as { text?: unknown; done?: unknown })
-    .map((x) => ({ text: text(x.text, "Sub-task", { max: 500 }), done: x.done === true }))
-    .filter((x) => x.text)
-    .slice(0, MAX_ITEMS);
-  let st = status(b.status);
-  let stage: string | null = null;
-
-  let spaceId: string;
-  let pipeId: string | null = null;
-  let senderId: string | null = null;
-  if (b.pipeId) {
-    // Creating straight into a pipe: own pipe, or someone else's open pipe.
-    const { p } = await loadPipeFor(b.pipeId, uid);
-    if (p.archived_at) throw bad("This pipe is archived");
-    spaceId = p.space_id;
-    pipeId = p.id;
-    const c = resolveStage(p.kind, b.stage, b.status === undefined ? null : st);
-    st = c.status;
-    stage = c.id;
-    assertTaskTypeUsable(type, uid, p.kind);
-  } else {
-    assertTaskTypeUsable(type, uid, null);
-    // Otherwise the task is sent to a space's incoming bucket.
-    spaceId = uuid(b.spaceId, "Space");
-    if (!(await spaceVisible(spaceId, uid))) throw notFound("Space not found");
-    await assertReachable(spaceId);
-    if (!(await incomingTaskTypes(spaceId, uid)).has(type.id)) throw bad("This task type fits none of the recipient's pipes");
-    senderId = uid;
-  }
+  const items = cleanItems(b.items);
+  const { spaceId, pipeId, senderId, status: st, stage } = await createTarget(uid, b, type);
   const assigneeId = await checkAssignee(spaceId, await ensureUser(optUuid(b.assigneeId, "Owner")));
   // Handed at once to its owner's AI agent: the person of a personal space, or the chosen owner of a team's task.
   const assigneeAgent = b.assigneeAgent === undefined ? false
