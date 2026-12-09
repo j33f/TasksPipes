@@ -54,7 +54,8 @@ const SUMMARIES: Partial<Record<TaskEvent["type"], (e: TaskEvent) => string>> = 
 };
 
 export function eventSummary(e: TaskEvent): string {
-  return SUMMARIES[e.type]?.(e) ?? e.type;
+  // The type comes from the server: only the table's own entries, never an inherited one.
+  return Object.hasOwn(SUMMARIES, e.type) ? SUMMARIES[e.type]!(e) : e.type;
 }
 
 type Side = TaskEvent["to"];

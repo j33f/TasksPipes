@@ -152,8 +152,8 @@ class Live {
   #handle(e: LiveEvent) {
     if (this.#handleQuiet(e)) return;
     app.refresh();
-    const notice = NOTICES[e.type];
-    if (notice) return notice(e);
+    // The type comes from the server: only the table's own entries, never an inherited one.
+    if (Object.hasOwn(NOTICES, e.type)) return NOTICES[e.type]!(e);
     if (e.type === "incoming.changed" || !e.task) return;
     this.arrivals++;
     app.toast(arrivalMessage(e, e.task), "info", view(e.task.id));
