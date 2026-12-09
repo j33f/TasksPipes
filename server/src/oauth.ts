@@ -219,8 +219,8 @@ export async function cleanupOAuth() {
 /** The grant a token request names, or the error it gets ([error, description?]). */
 type GrantExchange = (b: Record<string, string | undefined>, clientId: string) => Promise<string | [string, string?]>;
 
-const GRANTS: Record<string, GrantExchange> = {
-  authorization_code: async (b, clientId) => {
+const GRANTS = new Map<string, GrantExchange>([
+  ["authorization_code", async (b, clientId) => {
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(b.code_verifier ?? "")) return ["invalid_request", "code_verifier"];
     const code = hash(String(b.code ?? ""));
     const row = await one(`UPDATE oauth_codes SET used_at = now() WHERE code_hash = $1 AND used_at IS NULL RETURNING *`, [code]);
@@ -233,8 +233,8 @@ const GRANTS: Record<string, GrantExchange> = {
     if (new Date(row.expires_at) < new Date() || row.client_id !== clientId || row.redirect_uri !== b.redirect_uri) return ["invalid_grant"];
     if (!pkceMatches(String(b.code_verifier), row.code_challenge)) return ["invalid_grant", "code_verifier"];
     return row.grant_id;
-  },
-  refresh_token: async (b, clientId) => {
+  }],
+  ["refresh_token", async (b, clientId) => {
     const token = String(b.refresh_token ?? "");
     if (!REFRESH_TOKEN.test(token)) return ["invalid_grant"];
     const row = await one(
@@ -253,8 +253,8 @@ const GRANTS: Record<string, GrantExchange> = {
     );
     if (used && !used.racing) await revokeGrant(used.grant_id);
     return ["invalid_grant"];
-  },
-};
+  }],
+]);
 
 export async function oauthRoutes(app: FastifyInstance) {
   /** Everything here answers 404 while AI agents are off. */
@@ -439,7 +439,7 @@ export async function oauthRoutes(app: FastifyInstance) {
         const client = await findClient(b.client_id);
         if (!client) return fail(401, "invalid_client");
         if (b.resource && !sameResource(b.resource)) return fail(400, "invalid_target");
-        const exchange = Object.hasOwn(GRANTS, String(b.grant_type)) ? GRANTS[String(b.grant_type)] : null;
+        const exchange = GRANTS.get(String(b.grant_type));
         if (!exchange) return fail(400, "unsupported_grant_type");
         const grantId = await exchange(b, client.id);
         if (typeof grantId !== "string") return fail(400, ...grantId);
