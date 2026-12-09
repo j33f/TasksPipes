@@ -2,7 +2,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Server } from "node:http";
-import Fastify, { type FastifyError, type FastifyHttpOptions } from "fastify";
+import Fastify, { type FastifyError, type FastifyHttpOptions, type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
 import { config } from "./config.js";
@@ -23,7 +23,7 @@ import { notificationRoutes } from "./notifications.js";
 import { rateLimited, rateLimits } from "./rate-limit.js";
 import { HttpError } from "./errors.js";
 import { OutlineError } from "./outline.js";
-import { localeOf, tr } from "./i18n.js";
+import { localeOf, tr, type Locale } from "./i18n.js";
 
 export interface AppOptions {
   /** Request logging (off in tests). */
@@ -33,48 +33,9 @@ export interface AppOptions {
 }
 
 export async function buildApp({ logger = true, web = true }: AppOptions = {}) {
-  const options: FastifyHttpOptions<Server> = {
-    trustProxy: true,
-    bodyLimit: 1024 * 1024,
-    logger: logger && {
-      level: config.logLevel,
-      redact: ["req.headers.cookie", "req.headers.authorization", "res.headers['set-cookie']"],
-      serializers: {
-        // Calendar feed URLs carry their secret token: keep it out of the logs.
-        req: (req) => ({
-          method: req.method,
-          url: req.url.replace(/^\/cal\/[^/?]+/, "/cal/***"),
-          remoteAddress: req.ip,
-        }),
-      },
-      ...(config.prettyLogs ? { transport: { target: "pino-pretty", options: { translateTime: "SYS:HH:MM:ss" } } } : {}),
-    },
-  };
-  const app = Fastify(options);
+  const app = Fastify(appOptions(logger));
 
-  app.setErrorHandler((err: FastifyError, req, reply) => {
-    // Messages are English source text, translated into the language of the page.
-    const lang = localeOf(req);
-    // Sign-in pages the browser was sent to (a provider, its return): back on the sign-in page, never a raw error.
-    if (req.method === "GET" && req.url.startsWith("/auth/")) {
-      if (!(err instanceof HttpError)) req.log.error({ err }, "Sign-in error");
-      return loginError(reply, err instanceof HttpError ? tr(lang, err.message, err.params) : tr(lang, "Sign-in failed"));
-    }
-    if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: tr(lang, err.message, err.params) });
-    if (err instanceof OutlineError) {
-      req.log.warn({ err }, "Outline API error");
-      return reply
-        .code(err.status === 401 || err.status === 403 ? err.status : 502)
-        .send({ error: tr(lang, "Outline: {message}", { message: tr(lang, err.message, err.params) }) });
-    }
-    if ((err as { code?: string }).code === "22P02") return reply.code(400).send({ error: tr(lang, "Invalid parameter") });
-    if (err.statusCode === 413) return reply.code(413).send({ error: tr(lang, "File too large") });
-    if (err.validation || (err.statusCode && err.statusCode < 500)) {
-      return reply.code(err.statusCode || 400).send({ error: err.message });
-    }
-    req.log.error({ err }, "Unhandled error");
-    return reply.code(500).send({ error: tr(lang, "Internal error") });
-  });
+  app.setErrorHandler(handleError);
 
   // Every API answer carries the server's version: an open page built for another version reloads itself.
   app.addHook("onSend", async (req, reply) => {
@@ -124,19 +85,69 @@ export async function buildApp({ logger = true, web = true }: AppOptions = {}) {
   app.get("/health", healthLimit, health);
   app.get("/healthz", healthLimit, health);
 
-  if (web) {
-    const webDir = config.webDir || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");
-    await app.register(fastifyStatic, { root: webDir, index: false });
-
-    // SPA fallback: the root and every unknown GET outside /api serve the front-end.
-    app.get("/", (_req, reply) => reply.header("Cache-Control", "no-cache").sendFile("index.html"));
-    app.setNotFoundHandler((req, reply) => {
-      if (req.method === "GET" && !req.url.startsWith("/api/")) {
-        return reply.header("Cache-Control", "no-cache").sendFile("index.html");
-      }
-      return reply.code(404).send({ error: "Not found" });
-    });
-  }
+  if (web) await serveWeb(app);
 
   return app;
+}
+
+/** Fastify's options: behind a proxy, 1 MB bodies, logs without secrets (cookies, tokens, calendar feed addresses). */
+function appOptions(logger: boolean): FastifyHttpOptions<Server> {
+  return {
+    trustProxy: true,
+    bodyLimit: 1024 * 1024,
+    logger: logger && {
+      level: config.logLevel,
+      redact: ["req.headers.cookie", "req.headers.authorization", "res.headers['set-cookie']"],
+      serializers: {
+        // Calendar feed URLs carry their secret token: keep it out of the logs.
+        req: (req) => ({
+          method: req.method,
+          url: req.url.replace(/^\/cal\/[^/?]+/, "/cal/***"),
+          remoteAddress: req.ip,
+        }),
+      },
+      ...(config.prettyLogs ? { transport: { target: "pino-pretty", options: { translateTime: "SYS:HH:MM:ss" } } } : {}),
+    },
+  };
+}
+
+/** Errors as the API answers them: translated messages, sign-in pages back on the sign-in page, details logged. */
+function handleError(err: FastifyError, req: FastifyRequest, reply: FastifyReply) {
+  // Messages are English source text, translated into the language of the page.
+  const lang = localeOf(req);
+  // Sign-in pages the browser was sent to (a provider, its return): back on the sign-in page, never a raw error.
+  if (req.method === "GET" && req.url.startsWith("/auth/")) {
+    if (!(err instanceof HttpError)) req.log.error({ err }, "Sign-in error");
+    return loginError(reply, err instanceof HttpError ? tr(lang, err.message, err.params) : tr(lang, "Sign-in failed"));
+  }
+  const known = knownError(err, req, lang);
+  if (known) return reply.code(known[0]).send({ error: known[1] });
+  req.log.error({ err }, "Unhandled error");
+  return reply.code(500).send({ error: tr(lang, "Internal error") });
+}
+
+/** The status and message of an error the API expects (refused requests, Outline's answers…); null for a fault here. */
+function knownError(err: FastifyError, req: FastifyRequest, lang: Locale): [number, string] | null {
+  if (err instanceof HttpError) return [err.statusCode, tr(lang, err.message, err.params)];
+  if (err instanceof OutlineError) {
+    req.log.warn({ err }, "Outline API error");
+    return [err.status === 401 || err.status === 403 ? err.status : 502, tr(lang, "Outline: {message}", { message: tr(lang, err.message, err.params) })];
+  }
+  if ((err as { code?: string }).code === "22P02") return [400, tr(lang, "Invalid parameter")];
+  if (err.statusCode === 413) return [413, tr(lang, "File too large")];
+  if (err.validation || (err.statusCode && err.statusCode < 500)) return [err.statusCode || 400, err.message];
+  return null;
+}
+
+/** The web app's files; the root and every unknown GET outside /api serve the front-end (single-page app). */
+async function serveWeb(app: FastifyInstance) {
+  const webDir = config.webDir || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");
+  await app.register(fastifyStatic, { root: webDir, index: false });
+  app.get("/", (_req, reply) => reply.header("Cache-Control", "no-cache").sendFile("index.html"));
+  app.setNotFoundHandler((req, reply) => {
+    if (req.method === "GET" && !req.url.startsWith("/api/")) {
+      return reply.header("Cache-Control", "no-cache").sendFile("index.html");
+    }
+    return reply.code(404).send({ error: "Not found" });
+  });
 }

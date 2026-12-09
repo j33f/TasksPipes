@@ -1,5 +1,5 @@
 /** Recurring tasks, in words: "Every 2 weeks on Monday, Thursday", "On the first Monday of every month"… */
-import { prefs, t } from "./i18n.svelte";
+import { prefs, t, tn } from "./i18n.svelte";
 import type { Recurrence } from "./types";
 
 type Rule = Recurrence["rule"];
@@ -19,19 +19,18 @@ export function describeRule(rule: Rule, start: string): string {
   const n = rule.interval;
   switch (rule.freq) {
     case "daily":
-      return n === 1 ? t("Every day") : t("Every {n} days", { n });
-    case "weekly": {
-      const days = (rule.weekdays ?? []).map((d) => weekdayName(d)).join(", ");
-      return n === 1 ? t("Every week on {days}", { days }) : t("Every {n} weeks on {days}", { n, days });
-    }
-    case "monthly": {
-      const m = rule.monthly ?? { kind: "day", day: Number(start.slice(8, 10)) };
-      if (m.kind === "day") return n === 1 ? t("Every month on day {day}", { day: m.day }) : t("Every {n} months on day {day}", { n, day: m.day });
-      if (m.kind === "lastBusinessDay") return n === 1 ? t("On the last business day of every month") : t("On the last business day, every {n} months", { n });
-      const what = { nth: nthName(m.nth), weekday: weekdayName(m.weekday) };
-      return n === 1 ? t("On the {nth} {weekday} of every month", what) : t("On the {nth} {weekday}, every {n} months", { ...what, n });
-    }
+      return tn(n, "Every day", "Every {n} days");
+    case "weekly":
+      return tn(n, "Every week on {days}", "Every {n} weeks on {days}", { days: (rule.weekdays ?? []).map((d) => weekdayName(d)).join(", ") });
+    case "monthly":
+      return describeMonthly(rule.monthly ?? { kind: "day", day: Number(start.slice(8, 10)) }, n);
     case "yearly":
-      return n === 1 ? t("Every year on {date}", { date: dayMonth(start) }) : t("Every {n} years on {date}", { n, date: dayMonth(start) });
+      return tn(n, "Every year on {date}", "Every {n} years on {date}", { date: dayMonth(start) });
   }
+}
+
+function describeMonthly(m: NonNullable<Rule["monthly"]>, n: number): string {
+  if (m.kind === "day") return tn(n, "Every month on day {day}", "Every {n} months on day {day}", { day: m.day });
+  if (m.kind === "lastBusinessDay") return tn(n, "On the last business day of every month", "On the last business day, every {n} months");
+  return tn(n, "On the {nth} {weekday} of every month", "On the {nth} {weekday}, every {n} months", { nth: nthName(m.nth), weekday: weekdayName(m.weekday) });
 }

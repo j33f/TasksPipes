@@ -112,18 +112,21 @@ export interface Subscription {
 export function cleanSubscription(v: unknown): Subscription {
   const o = (v && typeof v === "object" ? v : {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
   const endpoint = typeof o.endpoint === "string" ? o.endpoint : "";
-  let url: URL | null = null;
-  try {
-    url = new URL(endpoint);
-  } catch { /* checked below */ }
-  // https only (plain http too where webhooks may reach internal addresses: tests, a local push service).
-  const secure = url?.protocol === "https:" || (config.webhookAllowPrivate && url?.protocol === "http:");
-  if (!url || !secure || endpoint.length > 1024) throw bad("Invalid push subscription");
-  const p256dh = typeof o.keys?.p256dh === "string" ? fromB64u(o.keys.p256dh) : Buffer.alloc(0);
-  const auth = typeof o.keys?.auth === "string" ? fromB64u(o.keys.auth) : Buffer.alloc(0);
+  if (!pushEndpointOk(endpoint)) throw bad("Invalid push subscription");
+  const p256dh = keyBytes(o.keys?.p256dh);
+  const auth = keyBytes(o.keys?.auth);
   if (p256dh.length !== 65 || p256dh[0] !== 4 || auth.length !== 16) throw bad("Invalid push subscription");
   return { endpoint, keys: { p256dh, auth } };
 }
+
+/** https only (plain http too where webhooks may reach internal addresses: tests, a local push service). */
+function pushEndpointOk(endpoint: string): boolean {
+  const url = URL.parse(endpoint);
+  const secure = url?.protocol === "https:" || (config.webhookAllowPrivate && url?.protocol === "http:");
+  return Boolean(url && secure && endpoint.length <= 1024);
+}
+
+const keyBytes = (v: unknown) => (typeof v === "string" ? fromB64u(v) : Buffer.alloc(0));
 
 /** At most this many devices per person: the oldest go. */
 const MAX_DEVICES = 20;
@@ -186,7 +189,7 @@ export async function pushRoutes(app: FastifyInstance) {
   app.get("/push/key", async () => ({ publicKey: vapidKeys().publicKey }));
 
   // A device turns push on: kept for this person (a device used by someone else before is theirs no more).
-  app.post("/me/push", rateLimited(LIMITS.pushSubscriptions), async (req: Req) => {
+  app.post("/me/push", rateLimited(LIMITS.pushSubscriptions), async function postMePush(req: Req) {
     const sub = cleanSubscription(req.body);
     const data = encrypt(JSON.stringify({ endpoint: sub.endpoint, p256dh: b64u(sub.keys.p256dh), auth: b64u(sub.keys.auth) }));
     await query(
@@ -203,7 +206,7 @@ export async function pushRoutes(app: FastifyInstance) {
   });
 
   // A device turns push off (only one's own).
-  app.delete("/me/push", rateLimited(LIMITS.pushSubscriptions), async (req: Req) => {
+  app.delete("/me/push", rateLimited(LIMITS.pushSubscriptions), async function deleteMePush(req: Req) {
     const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
     await query(`DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint_hash = $2`, [req.user!.id, hash(endpoint)]);
     return { ok: true };

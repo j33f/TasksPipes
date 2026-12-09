@@ -171,7 +171,7 @@ const requireEmailAccount = (req: FastifyRequest) => {
 
 /** Routes of the signed-in person (mounted with the API, under /api). */
 export async function accountRoutes(app: FastifyInstance, opts: { present: (t: Record<string, unknown>) => unknown; events: (id: string, lang: Locale) => Promise<unknown> }) {
-  app.get("/me/export", rateLimited(LIMITS.dataExport), async (req, reply) => {
+  app.get("/me/export", rateLimited(LIMITS.dataExport), async function getMeExport(req, reply) {
     const lang = localeOf(req);
     const { data, files } = await exportData(req.user!.id, opts.present, (id) => opts.events(id, lang));
     req.log.info({ userId: req.user!.id, files: files.length }, "Data exported");
@@ -182,7 +182,7 @@ export async function accountRoutes(app: FastifyInstance, opts: { present: (t: R
   });
 
   // First step: how the deletion will be confirmed (two-factor code, or a link sent by e-mail).
-  app.post("/me/delete/request", rateLimited(LIMITS.accountDeletion), async (req) => {
+  app.post("/me/delete/request", rateLimited(LIMITS.accountDeletion), async function postMeDeleteRequest(req) {
     requireEmailAccount(req);
     const u = await one(`SELECT name, email, locale, totp_secret FROM users WHERE id = $1`, [req.user!.id]);
     if (u!.totp_secret) return { method: "totp" };
@@ -202,7 +202,7 @@ export async function accountRoutes(app: FastifyInstance, opts: { present: (t: R
   });
 
   // With two-factor authentication: the code confirms it.
-  app.post<{ Body: { code?: string } }>("/me/delete", rateLimited(LIMITS.accountDeletion), async (req, reply) => {
+  app.post<{ Body: { code?: string } }>("/me/delete", rateLimited(LIMITS.accountDeletion), async function postMeDelete(req, reply) {
     requireEmailAccount(req);
     const u = await one(`SELECT totp_secret, totp_last_step FROM users WHERE id = $1`, [req.user!.id]);
     const secret = decrypt(u?.totp_secret);
@@ -219,7 +219,7 @@ export async function accountRoutes(app: FastifyInstance, opts: { present: (t: R
 
 /** The link of the e-mail: valid once, for its account only, whether or not that browser is signed in. */
 export async function deletionLinkRoutes(app: FastifyInstance) {
-  app.post<{ Body: { token?: string } }>("/api/auth/delete-account", rateLimited(LIMITS.magic), async (req, reply) => {
+  app.post<{ Body: { token?: string } }>("/api/auth/delete-account", rateLimited(LIMITS.magic), async function postApiAuthDeleteAccount(req, reply) {
     const token = String(req.body?.token || "");
     const row = token && (await one(
       `UPDATE login_tokens l SET used_at = now() FROM users u

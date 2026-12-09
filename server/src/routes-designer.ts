@@ -1,17 +1,17 @@
 /** Designer: pipe and task types made by users. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { loadCustomTypes, one, query, syncStages, tx } from "../db.js";
-import { bad, forbidden, notFound } from "../errors.js";
-import { allPipeTypes, pipeTypeById, taskTypeById } from "../pipeTypes.js";
-import { validatePipeType, validateTaskType } from "../designer.js";
-import { exportModels, importModels } from "../models-io.js";
-import { localeOf, localize } from "../i18n.js";
-import { viaToken } from "../via.js";
-import { LIMITS, rateLimited } from "../rate-limit.js";
-import { pipeSprints, pipeVelocity, worksInSprints } from "../sprints.js";
-import { pokerEnabled } from "../poker.js";
-import { SPACE_NAME, TASK_SELECT, getTaskRow, memberRole } from "../access.js";
-import { type Req, uuid, text, status, color, icon, pipeKind, getSpace, presentTask, presentPipe, PIPE_COUNTS, loadPipeFor, snapshot, recordEvent, assertKindAllowed, presentLink } from "./shared.js";
+import { loadCustomTypes, one, query, syncStages, tx } from "./db.js";
+import { bad, forbidden, notFound } from "./errors.js";
+import { allPipeTypes, pipeTypeById, taskTypeById } from "./pipeTypes.js";
+import { validatePipeType, validateTaskType } from "./designer.js";
+import { exportModels, importModels } from "./models-io.js";
+import { localeOf, localize } from "./i18n.js";
+import { viaToken } from "./via.js";
+import { LIMITS, rateLimited } from "./rate-limit.js";
+import { pipeSprints, pipeVelocity, worksInSprints } from "./sprints.js";
+import { pokerEnabled } from "./poker.js";
+import { SPACE_NAME, TASK_SELECT, getTaskRow, memberRole } from "./access.js";
+import { type Req, uuid, text, status, color, icon, pipeKind, getSpace, presentTask, presentPipe, PIPE_COUNTS, loadPipeFor, snapshot, recordEvent, assertKindAllowed, presentLink } from "./routes-shared.js";
 
 export async function designerRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

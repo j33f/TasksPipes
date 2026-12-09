@@ -1,13 +1,13 @@
 /** Outline documents, and documents linked to a pipe. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { config } from "../config.js";
-import { one, query, tx } from "../db.js";
-import { type OutlineDocument } from "../outline.js";
-import { linkSource } from "../links.js";
-import { bad, forbidden, notFound } from "../errors.js";
-import { localeOf, tr } from "../i18n.js";
-import { getTaskRow } from "../access.js";
-import { type Req, uuid, text, loadTaskFor, loadPipeFor, snapshot, recordEvent, MAX_PIPE_LINKS, presentLink, presentDoc } from "./shared.js";
+import { config } from "./config.js";
+import { one, query, tx } from "./db.js";
+import { type OutlineDocument } from "./outline.js";
+import { linkSource } from "./links.js";
+import { bad, forbidden, notFound } from "./errors.js";
+import { localeOf, tr } from "./i18n.js";
+import { getTaskRow } from "./access.js";
+import { type Req, uuid, text, loadTaskFor, loadPipeFor, snapshot, recordEvent, MAX_PIPE_LINKS, presentLink, presentDoc } from "./routes-shared.js";
 
 export async function documentRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

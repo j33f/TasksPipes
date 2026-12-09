@@ -32,27 +32,32 @@ export function linkSource(address: string, outlineUrl?: string | null): LinkSou
   } catch {
     return "link";
   }
-  const host = u.hostname.toLowerCase();
-  const path = u.pathname;
   if (outlineUrl && address.startsWith(`${outlineUrl}/`)) return "outline";
-  if (host === "docs.google.com") {
-    if (path.startsWith("/document")) return "google_docs";
-    if (path.startsWith("/spreadsheets")) return "google_sheets";
-    if (path.startsWith("/presentation")) return "google_slides";
-    return "google_drive";
-  }
-  if (host === "drive.google.com") return "google_drive";
-  if (is(host, "onedrive.live.com") || is(host, "onedrive.com") || host === "1drv.ms" || is(host, "sharepoint.com")) return "onedrive";
-  if (is(host, "dropbox.com")) return "dropbox";
-  if (is(host, "notion.so") || is(host, "notion.site")) return "notion";
-  if (is(host, "atlassian.net")) return "confluence";
-  if (is(host, "figma.com")) return "figma";
-  if (is(host, "miro.com")) return "miro";
-  if (is(host, "canva.com")) return "canva";
-  if (is(host, "github.com")) return "github";
-  if (is(host, "gitlab.com") || host.startsWith("gitlab.")) return "gitlab";
-  return "link";
+  const host = u.hostname.toLowerCase();
+  if (host === "docs.google.com") return GOOGLE_DOCS.find(([prefix]) => u.pathname.startsWith(prefix))?.[1] ?? "google_drive";
+  return HOSTS.find(([, match]) => match(host))?.[0] ?? "link";
 }
+
+/** Google's editors, by the start of the path on docs.google.com (else Drive). */
+const GOOGLE_DOCS: [string, LinkSource][] = [
+  ["/document", "google_docs"],
+  ["/spreadsheets", "google_sheets"],
+  ["/presentation", "google_slides"],
+];
+
+/** The other sources, by host, in order. */
+const HOSTS: [LinkSource, (host: string) => boolean][] = [
+  ["google_drive", (h) => h === "drive.google.com"],
+  ["onedrive", (h) => is(h, "onedrive.live.com") || is(h, "onedrive.com") || h === "1drv.ms" || is(h, "sharepoint.com")],
+  ["dropbox", (h) => is(h, "dropbox.com")],
+  ["notion", (h) => is(h, "notion.so") || is(h, "notion.site")],
+  ["confluence", (h) => is(h, "atlassian.net")],
+  ["figma", (h) => is(h, "figma.com")],
+  ["miro", (h) => is(h, "miro.com")],
+  ["canva", (h) => is(h, "canva.com")],
+  ["github", (h) => is(h, "github.com")],
+  ["gitlab", (h) => is(h, "gitlab.com") || h.startsWith("gitlab.")],
+];
 
 type Offered = Exclude<LinkSource, "link">;
 const OFFICE: Offered[] = ["outline", "google_docs", "google_sheets", "onedrive", "google_drive", "dropbox", "notion"];

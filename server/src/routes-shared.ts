@@ -1,26 +1,26 @@
-/** What the API's routes share (routes.ts and routes/*.ts): checks of input, loading, presenting and recording tasks. */
+/** What the API's routes share (routes.ts and routes-*.ts): checks of input, loading, presenting and recording tasks. */
 import type { FastifyRequest } from "fastify";
-import { config } from "../config.js";
-import { afterCommit, one, query, tx, type Queryable, type Row } from "../db.js";
-import { absoluteOutlineUrl, type OutlineDocument } from "../outline.js";
-import { bad, forbidden, notFound } from "../errors.js";
-import { DEFAULT_PIPE_TYPE, pipeTypeById, resolveStage, stageLabel, taskTypeById, usableBy, type TaskType } from "../pipeTypes.js";
-import { localDay } from "../time.js";
-import { cleanFields } from "../fields.js";
-import { localize, type Locale } from "../i18n.js";
-import { notifySpace } from "../realtime.js";
-import { viaKind, viaToken } from "../via.js";
-import { queueWebhooks } from "../webhooks.js";
-import { mentionRecipients, mentionedIds } from "../mentions.js";
-import { occurrencesBetween, type RecordCreated, type Rule } from "../recurrence.js";
-import { queueNotifications } from "../notifications.js";
-import { cleanLabelIds, cleanPriority, setTaskLabels } from "../labels.js";
-import { cleanPoints } from "../points.js";
-import { cleanSprintId, sprintChange, sprintSettings, worksInSprints } from "../sprints.js";
-import { pokerEnabled } from "../poker.js";
-import { cleanEstimate } from "../worklog.js";
-import { isResolved, openBlockers, releaseWaiting } from "../dependencies.js";
-import { SPACE_NAME, getTaskRow, memberRole, spaceVisible, taskPermissions, taskVisibleSql, teamOnlyKinds, type TaskPermissions } from "../access.js";
+import { config } from "./config.js";
+import { afterCommit, one, query, tx, type Queryable, type Row } from "./db.js";
+import { absoluteOutlineUrl, type OutlineDocument } from "./outline.js";
+import { bad, forbidden, notFound } from "./errors.js";
+import { DEFAULT_PIPE_TYPE, pipeTypeById, resolveStage, stageLabel, taskTypeById, usableBy, type TaskType } from "./pipeTypes.js";
+import { localDay } from "./time.js";
+import { cleanFields } from "./fields.js";
+import { localize, type Locale } from "./i18n.js";
+import { notifySpace } from "./realtime.js";
+import { viaKind, viaToken } from "./via.js";
+import { queueWebhooks } from "./webhooks.js";
+import { mentionRecipients, mentionedIds } from "./mentions.js";
+import { occurrencesBetween, type RecordCreated, type Rule } from "./recurrence.js";
+import { queueNotifications } from "./notifications.js";
+import { cleanLabelIds, cleanPriority, setTaskLabels } from "./labels.js";
+import { cleanPoints } from "./points.js";
+import { cleanSprintId, sprintChange, sprintSettings, worksInSprints } from "./sprints.js";
+import { pokerEnabled } from "./poker.js";
+import { cleanEstimate } from "./worklog.js";
+import { isResolved, openBlockers, releaseWaiting } from "./dependencies.js";
+import { SPACE_NAME, getTaskRow, memberRole, spaceVisible, taskPermissions, taskVisibleSql, teamOnlyKinds, type TaskPermissions } from "./access.js";
 
 export const STATUSES = ["backlog", "ready", "started", "ongoing", "blocked", "abandoned", "done"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -160,6 +160,36 @@ export function getSpace(id: string, userId: string) {
 export const personalSpaceId = async (userId: string, db?: Queryable): Promise<string> =>
   (await one(`SELECT id FROM spaces WHERE user_id = $1`, [userId], db))?.id;
 
+const presentPipeOf = (t: Row) => (t.pipe_id ? { id: t.pipe_id, name: t.pipe_name, visibility: t.pipe_visibility, kind: t.pipe_kind } : null);
+
+/**
+ * In a personal space the task belongs to that person; elsewhere to its (optional) assignee.
+ * agent: handed to that person's AI agent ("Toto (MCP)").
+ */
+function presentAssignee(t: Row) {
+  const agent = Boolean(t.assignee_agent);
+  if (t.space_user_id) return { id: t.space_user_id, name: t.space_name, avatarUrl: t.space_user_avatar, agent };
+  if (t.assignee_id) return { id: t.assignee_id, name: t.assignee_name, avatarUrl: t.assignee_avatar, agent };
+  return null;
+}
+
+/** Progress and planning: links, checklist, blockers, priority, points, sprint, labels, time. */
+function presentPlanning(t: Row) {
+  return {
+    // State of the latest pull/merge request naming the task.
+    gitState: t.git_state ?? null,
+    checklist: t.checklist ?? { total: 0, done: 0, next: null },
+    // Tasks it waits for, still to finish.
+    blockers: Number(t.open_blockers ?? 0),
+    priority: t.priority ?? null,
+    points: t.points ?? null,
+    sprintId: t.sprint_id ?? null,
+    labels: t.labels ?? [],
+    estimateMinutes: t.estimate_minutes ?? null,
+    loggedMinutes: Number(t.logged_minutes ?? 0),
+  };
+}
+
 export function presentTask(t: Row) {
   return {
     id: t.id,
@@ -174,32 +204,16 @@ export function presentTask(t: Row) {
     dueDate: t.due_date,
     startDate: t.start_date ?? null,
     space: { id: t.space_id, name: t.space_name, kind: t.space_kind },
-    pipe: t.pipe_id ? { id: t.pipe_id, name: t.pipe_name, visibility: t.pipe_visibility, kind: t.pipe_kind } : null,
+    pipe: presentPipeOf(t),
     inIncoming: !t.pipe_id,
     author: { id: t.author_id, name: t.author_name, avatarUrl: t.author_avatar },
     // Created through an access token or an AI agent (MCP): its name and kind.
     createdVia: t.created_via_token_id ? { name: t.created_via_name, kind: t.created_via_kind } : null,
-    // In a personal space the task belongs to that person; elsewhere to its (optional) assignee.
-    // agent: handed to that person's AI agent ("Toto (MCP)").
-    assignee: t.space_user_id
-      ? { id: t.space_user_id, name: t.space_name, avatarUrl: t.space_user_avatar, agent: Boolean(t.assignee_agent) }
-      : t.assignee_id
-        ? { id: t.assignee_id, name: t.assignee_name, avatarUrl: t.assignee_avatar, agent: Boolean(t.assignee_agent) }
-        : null,
+    assignee: presentAssignee(t),
     sender: t.sender_id ? { id: t.sender_id, name: t.sender_name, avatarUrl: t.sender_avatar } : null,
     outlineDoc: t.outline_doc_id ? { id: t.outline_doc_id, title: t.outline_doc_title, url: t.outline_doc_url } : null,
     commentCount: t.comment_count,
-    // State of the latest pull/merge request naming the task.
-    gitState: t.git_state ?? null,
-    checklist: t.checklist ?? { total: 0, done: 0, next: null },
-    // Tasks it waits for, still to finish.
-    blockers: Number(t.open_blockers ?? 0),
-    priority: t.priority ?? null,
-    points: t.points ?? null,
-    sprintId: t.sprint_id ?? null,
-    labels: t.labels ?? [],
-    estimateMinutes: t.estimate_minutes ?? null,
-    loggedMinutes: Number(t.logged_minutes ?? 0),
+    ...presentPlanning(t),
     createdAt: t.created_at,
     updatedAt: t.updated_at,
   };
@@ -360,36 +374,40 @@ export async function recordEvent(
        from_assignee_id, to_assignee_id, from_due_date, to_due_date, from_doc, to_doc,
        from_stage, to_stage, details, via_token_id, from_assignee_agent, to_assignee_agent)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
-    [
-      taskId, actorId, type, comment || null,
-      before?.space_id ?? null, after.space_id,
-      before?.pipe_id ?? null, after.pipe_id,
-      before?.status ?? null, after.status,
-      before?.assignee_id ?? null, after.assignee_id,
-      before?.due_date ?? null, after.due_date,
-      before?.doc ? JSON.stringify(before.doc) : null,
-      after.doc ? JSON.stringify(after.doc) : null,
-      before?.stage ?? null, after.stage,
-      details ? JSON.stringify(details) : null,
-      viaToken(),
-      before ? Boolean(before.assignee_agent) : null, Boolean(after.assignee_agent),
-    ]
+    [taskId, actorId, type, comment || null, ...eventSides(before, after), details ? JSON.stringify(details) : null, viaToken(), before ? Boolean(before.assignee_agent) : null, Boolean(after.assignee_agent)]
   );
-  // E-mail notifications it causes, in the same transaction.
-  if (notify) await queueNotifications(db, Number(rows[0].id), await mentionRecipients(db, Number(rows[0].id)));
-  // Finished: the tasks that waited only for it are released.
-  if (notify && before && !isResolved(before.status) && isResolved(after.status)) await releaseWaiting(db, Number(rows[0].id));
+  const id = Number(rows[0].id);
   // Outgoing webhooks of the pipes concerned (imports too: integrations want every task).
-  await queueWebhooks(db, Number(rows[0].id));
-  // The other members' open pages reload, once it is committed (imports tell them once, at the end).
-  if (notify) {
-    const via = viaKind() ?? undefined;
-    afterCommit(db, () => {
-      const event = { type: "task.updated" as const, taskId, actorId, via };
-      notifySpace(after.space_id, event, skipActor(actorId, via));
-      if (before && before.space_id !== after.space_id) notifySpace(before.space_id, event, skipActor(actorId, via));
-    });
+  if (!notify) {
+    await queueWebhooks(db, id);
+    return;
   }
+  // E-mail notifications it causes, in the same transaction.
+  await queueNotifications(db, id, await mentionRecipients(db, id));
+  // Finished: the tasks that waited only for it are released.
+  if (before && !isResolved(before.status) && isResolved(after.status)) await releaseWaiting(db, id);
+  await queueWebhooks(db, id);
+  // The other members' open pages reload, once it is committed (imports tell them once, at the end).
+  const via = viaKind() ?? undefined;
+  afterCommit(db, () => {
+    const event = { type: "task.updated" as const, taskId, actorId, via };
+    notifySpace(after.space_id, event, skipActor(actorId, via));
+    if (before && before.space_id !== after.space_id) notifySpace(before.space_id, event, skipActor(actorId, via));
+  });
+}
+
+/** $5 to $18 of an event: space, pipe, status, assignee, due date, document and column, before and after. */
+function eventSides(before: Snapshot | null, after: Snapshot) {
+  const doc = (s: Snapshot | null) => (s?.doc ? JSON.stringify(s.doc) : null);
+  return [
+    before?.space_id ?? null, after.space_id,
+    before?.pipe_id ?? null, after.pipe_id,
+    before?.status ?? null, after.status,
+    before?.assignee_id ?? null, after.assignee_id,
+    before?.due_date ?? null, after.due_date,
+    doc(before), doc(after),
+    before?.stage ?? null, after.stage,
+  ];
 }
 
 /**
@@ -657,6 +675,29 @@ async function createTarget(uid: string, b: Record<string, any>, type: ReturnTyp
   return { spaceId, pipeId: null, senderId: uid, status: st, stage: null };
 }
 
+/** Owner (or the owner's AI agent), sprint and labels of a new task, checked against where it goes. */
+async function createOwnerAndPlanning(uid: string, b: Record<string, any>, spaceId: string, pipeId: string | null) {
+  const assigneeId = await checkAssignee(spaceId, await ensureUser(optUuid(b.assigneeId, "Owner")));
+  // Handed at once to its owner's AI agent: the person of a personal space, or the chosen owner of a team's task.
+  const assigneeAgent = b.assigneeAgent === undefined ? false
+    : await cleanAssigneeAgent(b.assigneeAgent, (await one(`SELECT user_id FROM spaces WHERE id = $1`, [spaceId]))?.user_id ?? assigneeId, uid);
+  // Straight into a sprint of the pipe (the board shows one).
+  const sprint = b.sprintId ? await cleanSprintId(b.sprintId, pipeId, pipeId ? (await one(`SELECT kind FROM pipes WHERE id = $1`, [pipeId]))!.kind : null) : null;
+  // Labels of the space, put by those who edit its tasks: in a pipe one adds to, or in an incoming of one's own.
+  const labelIds = b.labelIds === undefined ? [] : await cleanLabelIds(b.labelIds, spaceId);
+  if (labelIds.length && !pipeId && !(await memberRole(spaceId, uid))) throw forbidden();
+  return { assigneeId, assigneeAgent, sprint, labelIds };
+}
+
+const docColumns = (doc: DocRef | null) => [doc?.id ?? null, doc?.title ?? null, doc?.url ?? null];
+
+/** What the creation event tells beyond the task: who its description mentions, the sprint it starts in. */
+function creationDetails(description: string, sprint: Parameters<typeof sprintChange>[1] | null) {
+  const mentioned = mentionedIds(description);
+  const created = { ...(mentioned.length ? { mentioned } : {}), ...(sprint ? sprintChange(null, sprint) : {}) };
+  return Object.keys(created).length ? created : null;
+}
+
 /**
  * Creates a task, as `uid`, from what POST /tasks takes (also used by incoming webhooks: routes.ts gitWebhooks):
  * straight into a pipe (pipeId), or sent to a space's incoming (spaceId). Every check of the API applies. Its id.
@@ -676,15 +717,7 @@ export async function createTask(uid: string, byName: string, b: Record<string, 
   const estimate = cleanEstimate(b.estimateMinutes);
   const items = cleanItems(b.items);
   const { spaceId, pipeId, senderId, status: st, stage } = await createTarget(uid, b, type);
-  const assigneeId = await checkAssignee(spaceId, await ensureUser(optUuid(b.assigneeId, "Owner")));
-  // Handed at once to its owner's AI agent: the person of a personal space, or the chosen owner of a team's task.
-  const assigneeAgent = b.assigneeAgent === undefined ? false
-    : await cleanAssigneeAgent(b.assigneeAgent, (await one(`SELECT user_id FROM spaces WHERE id = $1`, [spaceId]))?.user_id ?? assigneeId, uid);
-  // Straight into a sprint of the pipe (the board shows one).
-  const sprint = b.sprintId ? await cleanSprintId(b.sprintId, pipeId, pipeId ? (await one(`SELECT kind FROM pipes WHERE id = $1`, [pipeId]))!.kind : null) : null;
-  // Labels of the space, put by those who edit its tasks: in a pipe one adds to, or in an incoming of one's own.
-  const labelIds = b.labelIds === undefined ? [] : await cleanLabelIds(b.labelIds, spaceId);
-  if (labelIds.length && !pipeId && !(await memberRole(spaceId, uid))) throw forbidden();
+  const { assigneeId, assigneeAgent, sprint, labelIds } = await createOwnerAndPlanning(uid, b, spaceId, pipeId);
 
   const id = await tx(async (client) => {
     const position = await nextPosition(client, spaceId, pipeId, stage);
@@ -694,7 +727,7 @@ export async function createTask(uid: string, byName: string, b: Record<string, 
                           estimate_minutes, points, sprint_id, start_date, assignee_agent, created_via_token_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,jsonb_strip_nulls($16::jsonb),$17,$18,$19,$20,$21,$22,$23) RETURNING id`,
       [title, description, spaceId, pipeId, st, stage, position, assigneeId, dueDate,
-       doc?.id ?? null, doc?.title ?? null, doc?.url ?? null, uid, senderId, type.id, JSON.stringify(values), priority, estimate, points,
+       ...docColumns(doc), uid, senderId, type.id, JSON.stringify(values), priority, estimate, points,
        sprint?.id ?? null, startDate, assigneeAgent, viaToken()],
       client
     ).then((r) => getTaskRow(r!.id, client));
@@ -706,9 +739,7 @@ export async function createTask(uid: string, byName: string, b: Record<string, 
         [row!.id, item.text, item.done, i + 1, uid]
       );
     }
-    const mentioned = mentionedIds(description);
-    const created = { ...(mentioned.length ? { mentioned } : {}), ...(sprint ? sprintChange(null, sprint) : {}) };
-    await recordEvent(client, row!.id, uid, pipeId ? "created" : "sent", null, snapshot(row!), comment, Object.keys(created).length ? created : null);
+    await recordEvent(client, row!.id, uid, pipeId ? "created" : "sent", null, snapshot(row!), comment, creationDetails(description, sprint));
     return row!.id as string;
   });
   if (!pipeId) {

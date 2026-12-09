@@ -87,7 +87,7 @@ const duplicate = (err: unknown) => {
 
 export async function labelRoutes(app: FastifyInstance) {
   // The labels of a space, for whoever can see it.
-  app.get("/spaces/:id/labels", async (req: Req) => {
+  app.get("/spaces/:id/labels", async function getSpacesLabels(req: Req) {
     const id = req.params.id;
     if (!UUID.test(id) || !(await spaceVisible(id, req.user!.id))) throw notFound("Space not found");
     const { rows } = await query(`SELECT * FROM space_labels WHERE space_id = $1 ORDER BY position, lower(name)`, [id]);
@@ -95,7 +95,7 @@ export async function labelRoutes(app: FastifyInstance) {
   });
 
   // Labels of the spaces one is a member of, by name (filters of "My tasks" and of the search).
-  app.get("/me/labels", async (req) => {
+  app.get("/me/labels", async function getMeLabels(req) {
     const { rows } = await query(
       `SELECT DISTINCT ON (lower(l.name)) l.name, l.color FROM space_labels l
        JOIN space_members m ON m.space_id = l.space_id AND m.user_id = $1 ORDER BY lower(l.name), l.created_at`,
@@ -104,7 +104,7 @@ export async function labelRoutes(app: FastifyInstance) {
     return rows.map((r) => ({ name: r.name, color: r.color }));
   });
 
-  app.post("/spaces/:id/labels", async (req: Req) => {
+  app.post("/spaces/:id/labels", async function postSpacesLabels(req: Req) {
     const id = req.params.id;
     if (!UUID.test(id) || !(await spaceVisible(id, req.user!.id))) throw notFound("Space not found");
     if (!(await memberRole(id, req.user!.id))) throw forbidden();
@@ -120,7 +120,7 @@ export async function labelRoutes(app: FastifyInstance) {
     return presentLabel(l!);
   });
 
-  app.patch("/labels/:id", async (req: Req) => {
+  app.patch("/labels/:id", async function patchLabels(req: Req) {
     const l = await manageable(req);
     const b = req.body ?? {};
     const name = "name" in b ? cleanName(b.name) : l.name;
@@ -132,7 +132,7 @@ export async function labelRoutes(app: FastifyInstance) {
   });
 
   // Deleting a label takes it off its tasks.
-  app.delete("/labels/:id", async (req: Req) => {
+  app.delete("/labels/:id", async function deleteLabels(req: Req) {
     const l = await manageable(req);
     await query(`DELETE FROM space_labels WHERE id = $1`, [l.id]);
     return { ok: true };

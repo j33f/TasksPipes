@@ -68,31 +68,37 @@ export function cleanSprintSettings(v: unknown, current: SprintSettings): Sprint
   if (!v || typeof v !== "object" || Array.isArray(v)) throw bad("Invalid sprint settings");
   const b = v as Record<string, unknown>;
   const next = { ...current };
-  if ("weeks" in b) {
-    if (!isInt(b.weeks, 1, MAX_WEEKS)) throw bad("A sprint lasts 1 to {n} weeks", { n: MAX_WEEKS });
-    next.weeks = b.weeks;
+  for (const [key, clean] of Object.entries(SPRINT_SETTING_CLEANERS)) {
+    if (key in b) Object.assign(next, { [key]: clean(b[key]) });
   }
-  if ("startDay" in b) {
-    if (!isInt(b.startDay, 1, 7)) throw bad("Invalid sprint settings");
-    next.startDay = b.startDay;
-  }
-  if ("workDays" in b) {
-    const list = b.workDays;
-    if (!Array.isArray(list) || !list.length || !list.every((x) => isInt(x, 1, 7))) throw bad("Choose at least one working day");
-    next.workDays = days(list as number[]);
-  }
-  if ("velocityMode" in b) {
-    if (b.velocityMode !== "manual" && b.velocityMode !== "learned") throw bad("Invalid sprint settings");
-    next.velocityMode = b.velocityMode;
-  }
-  if ("initialVelocity" in b) {
-    if (b.initialVelocity === null || b.initialVelocity === "") next.initialVelocity = null;
-    else if (!isInt(b.initialVelocity, 0, MAX_VELOCITY)) throw bad("Invalid velocity");
-    else next.initialVelocity = b.initialVelocity;
-  }
-  if ("sendReport" in b) next.sendReport = b.sendReport === true;
   return next;
 }
+
+/** Each sprint setting, checked (in this order): its value, or the reason it is refused. */
+const SPRINT_SETTING_CLEANERS: { [K in keyof SprintSettings]?: (v: unknown) => SprintSettings[K] } = {
+  weeks: (v) => {
+    if (!isInt(v, 1, MAX_WEEKS)) throw bad("A sprint lasts 1 to {n} weeks", { n: MAX_WEEKS });
+    return v;
+  },
+  startDay: (v) => {
+    if (!isInt(v, 1, 7)) throw bad("Invalid sprint settings");
+    return v;
+  },
+  workDays: (v) => {
+    if (!Array.isArray(v) || !v.length || !v.every((x) => isInt(x, 1, 7))) throw bad("Choose at least one working day");
+    return days(v as number[]);
+  },
+  velocityMode: (v) => {
+    if (v !== "manual" && v !== "learned") throw bad("Invalid sprint settings");
+    return v;
+  },
+  initialVelocity: (v) => {
+    if (v === null || v === "") return null;
+    if (!isInt(v, 0, MAX_VELOCITY)) throw bad("Invalid velocity");
+    return v;
+  },
+  sendReport: (v) => v === true,
+};
 
 // ---------------------------------------------------------------------------
 // Days, as YYYY-MM-DD
@@ -244,6 +250,33 @@ function text(v: unknown, label: string, max: number): string {
   return s;
 }
 
+/** The pipe's next planned sprint, made (by `create`) when there is none. */
+async function nextSprint(client: Queryable, p: Row, create: () => Promise<Row>): Promise<Row> {
+  return (await one(`SELECT * FROM sprints WHERE pipe_id = $1 AND status = 'planned' ORDER BY number LIMIT 1`, [p.id], client)) ?? create();
+}
+
+/** The report a sprint keeps as it closes: points committed and done, tasks carried over or dropped, burndown, who did what. */
+function closingReport(s: Row, tasks: Row[], burndown: Awaited<ReturnType<typeof burndownOf>>, target: Row | null) {
+  const unfinished = tasks.filter((t) => t.status !== "done" && t.status !== "abandoned");
+  const done = tasks.filter((t) => t.status === "done");
+  const sum = (list: Row[]) => list.reduce((n, t) => n + (t.points ?? 0), 0);
+  return {
+    committed: s.committed_points ?? 0,
+    completed: sum(done),
+    done: done.length,
+    carried: unfinished.length,
+    carriedPoints: sum(unfinished),
+    abandoned: tasks.filter((t) => t.status === "abandoned").length,
+    carriedTo: ref(target),
+    // Points of all its tasks when it started and when it ended: tasks added on the way show in the difference.
+    scopeStart: burndown.points[0]?.scope ?? 0,
+    scopeEnd: burndown.points.findLast((x) => x.scope !== null)?.scope ?? 0,
+    burndown: burndown.points,
+    byOwner: doneBy(burndown.tasks, (t) => t.assignee ?? ""),
+    byType: doneBy(burndown.tasks, (t) => t.taskType),
+  };
+}
+
 export async function sprintRoutes(app: FastifyInstance, deps: SprintDeps) {
   const me = (req: FastifyRequest) => req.user!.id;
 
@@ -377,32 +410,13 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintDeps) {
       // As it ends, before its unfinished tasks leave it.
       const burndown = await burndownOf(s, p, client);
       const unfinished = tasks.filter((t) => t.status !== "done" && t.status !== "abandoned");
-      const done = tasks.filter((t) => t.status === "done");
-      const sum = (list: Row[]) => list.reduce((n, t) => n + (t.points ?? 0), 0);
-      let target: Row | null = null;
-      if (toNext && unfinished.length) {
-        target = await one(`SELECT * FROM sprints WHERE pipe_id = $1 AND status = 'planned' ORDER BY number LIMIT 1`, [p.id], client);
-        target ??= await createSprint(client, p, uid);
-      }
+      // Its unfinished tasks go to the next planned sprint (made if there is none), or back to the backlog.
+      const target = toNext && unfinished.length ? await nextSprint(client, p, () => createSprint(client, p, uid)) : null;
       for (const t of unfinished) {
         await client.query(`UPDATE tasks SET sprint_id = $2, updated_at = now() WHERE id = $1`, [t.id, target?.id ?? null]);
         await deps.recordSprintChange(client, t.id, uid, sprintChange(s, target));
       }
-      const report = {
-        committed: s.committed_points ?? 0,
-        completed: sum(done),
-        done: done.length,
-        carried: unfinished.length,
-        carriedPoints: sum(unfinished),
-        abandoned: tasks.filter((t) => t.status === "abandoned").length,
-        carriedTo: ref(target),
-        // Points of all its tasks when it started and when it ended: tasks added on the way show in the difference.
-        scopeStart: burndown.points[0]?.scope ?? 0,
-        scopeEnd: burndown.points.findLast((x) => x.scope !== null)?.scope ?? 0,
-        burndown: burndown.points,
-        byOwner: doneBy(burndown.tasks, (t) => t.assignee ?? ""),
-        byType: doneBy(burndown.tasks, (t) => t.taskType),
-      };
+      const report = closingReport(s, tasks, burndown, target);
       await client.query(
         `UPDATE sprints SET status = 'closed', completed_points = $2, report = $3, closed_at = now(), closed_by = $4 WHERE id = $1`,
         [s.id, report.completed, JSON.stringify(report), uid]

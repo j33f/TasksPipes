@@ -18,14 +18,17 @@ export function taskSpan(task: Pick<Task, "startDate" | "dueDate" | "sprintId">,
   const s = task.startDate ?? null;
   const d = task.dueDate ?? null;
   if (s && d) return { start: s, end: d < s ? s : d, inferred: false };
-  if (sprint) {
-    const start = s ?? (d && d < sprint.startsOn ? d : sprint.startsOn);
-    const end = d ?? (s && s > sprint.endsOn ? s : sprint.endsOn);
-    return { start, end: end < start ? start : end, inferred: true };
-  }
+  if (sprint) return sprintSpan(s, d, sprint);
   // Only one date: a single day.
-  if (s || d) return { start: (s ?? d)!, end: (s ?? d)!, inferred: false };
-  return null;
+  const day = s ?? d;
+  return day ? { start: day, end: day, inferred: false } : null;
+}
+
+/** A task with at most one date, in a sprint: the sprint's days, stretched to that date. */
+function sprintSpan(s: string | null, d: string | null, sprint: Pick<Sprint, "startsOn" | "endsOn">): Span {
+  const start = s ?? (d && d < sprint.startsOn ? d : sprint.startsOn);
+  const end = d ?? (s && s > sprint.endsOn ? s : sprint.endsOn);
+  return { start, end: end < start ? start : end, inferred: true };
 }
 
 /** Days between two days (b − a). */

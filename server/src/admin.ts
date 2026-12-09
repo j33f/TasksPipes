@@ -32,7 +32,7 @@ export async function adminRoutes(app: FastifyInstance) {
   await app.register(backupRoutes);
   await app.register(signInEmailAdminRoutes);
 
-  app.get("/admin/users", async () => {
+  app.get("/admin/users", async function getAdminUsers() {
     const { rows } = await query(
       `SELECT u.id, u.name, u.email, u.auth_kind, u.outline_url, u.last_login_at, u.created_at, u.disabled_at, u.disabled_reason,
               d.name AS disabled_by_name,
@@ -62,7 +62,7 @@ export async function adminRoutes(app: FastifyInstance) {
     return u;
   };
 
-  app.post<{ Params: { id: string } }>("/admin/users/:id/disable", async (req) => {
+  app.post<{ Params: { id: string } }>("/admin/users/:id/disable", async function postAdminUsersDisable(req) {
     const u = await target(req);
     if (u.id === req.user!.id) throw bad("You cannot disable your own account");
     if (isInstanceAdmin(u)) throw bad("An administrator cannot be disabled: remove them from ADMIN_EMAILS first");
@@ -71,7 +71,7 @@ export async function adminRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post<{ Params: { id: string } }>("/admin/users/:id/enable", async (req) => {
+  app.post<{ Params: { id: string } }>("/admin/users/:id/enable", async function postAdminUsersEnable(req) {
     const u = await target(req);
     await query(`UPDATE users SET disabled_at = NULL, disabled_reason = NULL, disabled_by = NULL WHERE id = $1`, [u.id]);
     req.log.info({ userId: u.id, by: req.user!.id }, "Account enabled by an administrator");

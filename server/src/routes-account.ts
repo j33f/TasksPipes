@@ -1,14 +1,14 @@
 /** The signed-in person's own account: avatar, name, TOTP, calendar subscription. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { one, query } from "../db.js";
-import { HttpError, bad, notFound } from "../errors.js";
-import { isLocale } from "../i18n.js";
+import { one, query } from "./db.js";
+import { HttpError, bad, notFound } from "./errors.js";
+import { isLocale } from "./i18n.js";
 import QRCode from "qrcode";
-import { decrypt, encrypt } from "../auth.js";
-import { newSecret, otpauthUrl, verifyTotp } from "../totp.js";
-import { calendarUrl } from "../calendar.js";
-import { LIMITS, rateLimited } from "../rate-limit.js";
-import { type Req, uuid, text } from "./shared.js";
+import { decrypt, encrypt } from "./auth.js";
+import { newSecret, otpauthUrl, verifyTotp } from "./totp.js";
+import { calendarUrl } from "./calendar.js";
+import { LIMITS, rateLimited } from "./rate-limit.js";
+import { type Req, uuid, text } from "./routes-shared.js";
 
 export async function accountSettingsRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

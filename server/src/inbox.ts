@@ -119,7 +119,7 @@ export async function inboxRoutes(app: FastifyInstance) {
   app.get("/inbox/count", async (req) => ({ unread: await unreadCount(me(req)) }));
 
   // Marks some notifications (ids) or all of them as read; the person's other pages follow.
-  app.post("/inbox/read", async (req) => {
+  app.post("/inbox/read", async function postInboxRead(req) {
     const uid = me(req);
     const ids = cleanIds((req.body as { ids?: unknown } | null)?.ids);
     await query(

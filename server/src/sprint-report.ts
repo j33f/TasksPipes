@@ -29,13 +29,8 @@ const day = (d: string, lang: Locale) =>
   new Intl.DateTimeFormat(intlTag(lang), { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
 
 /** The e-mail of a closed sprint, in `lang`. */
-export function sprintEmail(pipe: Row, sprint: Row, lang: Locale, theme: MailTheme = null) {
-  const st = mailStyle(theme);
-  const r = (sprint.report ?? {}) as Report;
-  const title = tr(lang, "{sprint} of {pipe} is closed", { sprint: sprint.name, pipe: pipe.name });
-  const pts = (n: number) => tr(lang, "{n} pts", { n });
-  const cell = (s: string, right: boolean, role: "text" | "muted") =>
-    `<td ${st.attr("border", `padding:6px 12px 6px 0;${right ? "text-align:right;" : ""}border-bottom:1px solid`)}><span ${st.attr(role)}>${s}</span></td>`;
+/** Committed, done and carried over, then the scope added and the velocity when there are some. */
+function summaryRows(r: Report, lang: Locale, pts: (n: number) => string): [string, string][] {
   const rows: [string, string][] = [
     [tr(lang, "Committed"), pts(r.committed ?? 0)],
     [tr(lang, "Done"), `${pts(r.completed ?? 0)} · ${tr(lang, "{n} tasks", { n: r.done ?? 0 })}`],
@@ -44,18 +39,27 @@ export function sprintEmail(pipe: Row, sprint: Row, lang: Locale, theme: MailThe
   if (r.scopeStart !== undefined && r.scopeEnd !== undefined && r.scopeEnd !== r.scopeStart) {
     rows.push([tr(lang, "Added during the sprint"), pts(r.scopeEnd - r.scopeStart)]);
   }
-  if (r.velocity?.value !== null && r.velocity?.value !== undefined) rows.push([tr(lang, "Velocity for the next sprints"), pts(r.velocity.value)]);
+  if (r.velocity?.value != null) rows.push([tr(lang, "Velocity for the next sprints"), pts(r.velocity.value)]);
+  return rows;
+}
+
+export function sprintEmail(pipe: Row, sprint: Row, lang: Locale, theme: MailTheme = null) {
+  const st = mailStyle(theme);
+  const r = (sprint.report ?? {}) as Report;
+  const title = tr(lang, "{sprint} of {pipe} is closed", { sprint: sprint.name, pipe: pipe.name });
+  const pts = (n: number) => tr(lang, "{n} pts", { n });
+  const cell = (s: string, right: boolean, role: "text" | "muted") =>
+    `<td ${st.attr("border", `padding:6px 12px 6px 0;${right ? "text-align:right;" : ""}border-bottom:1px solid`)}><span ${st.attr(role)}>${s}</span></td>`;
+  const rows = summaryRows(r, lang, pts);
   const table = `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin-top:12px">`
     + rows.map(([k, v]) => `<tr>${cell(escape(k), false, "muted")}${cell(v, true, "text")}</tr>`).join("") + `</table>`;
   const goal = sprint.goal ? st.heading(tr(lang, "Sprint goal")) + `<p style="margin:0">${escape(sprint.goal)}</p>` : "";
-  const people = r.byOwner?.length
-    ? st.heading(tr(lang, "Done per person"))
-      + st.list(r.byOwner.map((o) => `${escape(o.key || tr(lang, "Unassigned"))} ${st.muted(`· ${pts(o.donePoints)} · ${tr(lang, "{done} of {total} tasks", { done: o.done, total: o.tasks })}`)}`))
-    : "";
-  const types = r.byType?.length
-    ? st.heading(tr(lang, "Done per task type"))
-      + st.list(r.byType.map((o) => `${escape(localize(lang, taskTypeById(o.key)?.label ?? o.key))} ${st.muted(`· ${pts(o.donePoints)} · ${tr(lang, "{done} of {total} tasks", { done: o.done, total: o.tasks })}`)}`))
-    : "";
+  const by = (title: string, list: Report["byOwner"], name: (key: string) => string) =>
+    list?.length
+      ? st.heading(title) + st.list(list.map((o) => `${escape(name(o.key))} ${st.muted(`· ${pts(o.donePoints)} · ${tr(lang, "{done} of {total} tasks", { done: o.done, total: o.tasks })}`)}`))
+      : "";
+  const people = by(tr(lang, "Done per person"), r.byOwner, (k) => k || tr(lang, "Unassigned"));
+  const types = by(tr(lang, "Done per task type"), r.byType, (k) => localize(lang, taskTypeById(k)?.label ?? k));
   return {
     subject: title,
     html: mailLayout(lang, {

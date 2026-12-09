@@ -67,17 +67,30 @@ export interface GitItem {
 const str = (v: any) => (typeof v === "string" ? v : "");
 const firstLine = (s: string) => s.split("\n")[0].slice(0, 300);
 
+const linkState = (merged: boolean, closed: boolean, draft: boolean): LinkState =>
+  merged ? "merged" : closed ? "closed" : draft ? "draft" : "open";
+
+/** Where a pull request's action moves its tasks: merged is done, a draft started, ready for review ongoing. */
+function githubMove(action: string, merged: boolean, draft: boolean): Status | null {
+  if (action === "closed") return merged ? "done" : null;
+  if (action === "opened" || action === "reopened") return draft ? "started" : "ongoing";
+  return ({ ready_for_review: "ongoing", converted_to_draft: "started" } as Record<string, Status>)[action] ?? null;
+}
+
+/** The same for a merge request; a draft marked ready (or the reverse) arrives as an update that changes the draft flag. */
+function gitlabMove(action: string, draft: boolean, draftChanged: boolean): Status | null {
+  if (action === "merge") return "done";
+  if (action === "open" || action === "reopen" || (action === "update" && draftChanged)) return draft ? "started" : "ongoing";
+  return null;
+}
+
 function githubPr(payload: any): GitItem[] {
   const pr = payload.pull_request;
   if (!pr) return [];
   const merged = Boolean(pr.merged);
-  const state: LinkState = merged ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "open";
+  const state = linkState(merged, pr.state === "closed", Boolean(pr.draft));
   const action = str(payload.action);
-  let move: Status | null = null;
-  if (action === "closed" && merged) move = "done";
-  else if (["opened", "reopened"].includes(action)) move = pr.draft ? "started" : "ongoing";
-  else if (action === "ready_for_review") move = "ongoing";
-  else if (action === "converted_to_draft") move = "started";
+  const move = githubMove(action, merged, Boolean(pr.draft));
   return [{
     keys: taskKeys(str(pr.head?.ref), str(pr.title), str(pr.body)),
     link: {
@@ -93,13 +106,9 @@ function gitlabMr(payload: any): GitItem[] {
   const mr = payload.object_attributes;
   if (!mr) return [];
   const draft = Boolean(mr.draft ?? mr.work_in_progress);
-  const state: LinkState = mr.state === "merged" ? "merged" : mr.state === "closed" ? "closed" : draft ? "draft" : "open";
+  const state = linkState(mr.state === "merged", mr.state === "closed", draft);
   const action = str(mr.action);
-  let move: Status | null = null;
-  if (action === "merge") move = "done";
-  else if (["open", "reopen"].includes(action)) move = draft ? "started" : "ongoing";
-  // A draft marked ready (or the reverse) arrives as an update that changes the draft flag.
-  else if (action === "update" && payload.changes?.draft) move = draft ? "started" : "ongoing";
+  const move = gitlabMove(action, draft, Boolean(payload.changes?.draft));
   return [{
     keys: taskKeys(str(mr.source_branch), str(mr.title), str(mr.description)),
     link: {

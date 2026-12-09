@@ -400,8 +400,29 @@ export async function publicApi(app: FastifyInstance, apiRoutes: (app: FastifyIn
 // ---------------------------------------------------------------------------
 // Managing one's tokens (with a session only: under /api, where tokens are not accepted)
 
+type TokenBody = { name?: string; scope?: string; days?: number | null; kind?: string; scopes?: unknown; spaceIds?: unknown };
+
+/** What a new token may do: an agent's MCP permissions and spaces, else a personal token's read or write. */
+async function tokenRights(userId: string, b: TokenBody | undefined, agent: boolean) {
+  if (agent) {
+    if (!config.mcpEnabled) throw forbidden("AI agents are not enabled on this instance");
+    return agentChoice(userId, b?.scopes, b?.spaceIds);
+  }
+  const scope = b?.scope === "write" ? "write" : b?.scope === "read" ? "read" : null;
+  if (!scope) throw bad("Choose what the token may do");
+  return { scope, scopes: null as McpScope[] | null, spaceIds: null as string[] | null };
+}
+
+/** How many days a new token lasts; null: it never expires (it stays revocable, and dies with its owner's account). */
+function tokenDays(v: unknown, maxDays: number): number | null {
+  if (v === null) return null;
+  const days = Number(v);
+  if (!Number.isInteger(days) || days < 1 || days > maxDays) throw bad("A token expires within {n} days", { n: maxDays });
+  return days;
+}
+
 export async function tokenRoutes(app: FastifyInstance) {
-  app.get("/me/tokens", async (req: FastifyRequest) => {
+  app.get("/me/tokens", async function getMeTokens(req: FastifyRequest) {
     const { rows } = await query(
       `SELECT id, name, prefix, scope, kind, scopes, space_ids, expires_at, last_used_at, created_at, oauth_client_id FROM api_tokens
        WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC`,
@@ -417,26 +438,12 @@ export async function tokenRoutes(app: FastifyInstance) {
   });
 
   // The token is in this answer only: what is kept is its hash.
-  type TokenBody = { name?: string; scope?: string; days?: number | null; kind?: string; scopes?: unknown; spaceIds?: unknown };
-  app.post<{ Body: TokenBody }>("/me/tokens", rateLimited(LIMITS.apiTokens), async (req) => {
+  app.post<{ Body: TokenBody }>("/me/tokens", rateLimited(LIMITS.apiTokens), async function postMeTokens(req) {
     const name = String(req.body?.name ?? "").trim().slice(0, 100);
     if (!name) throw bad("{label} is required", { label: "Name" });
     const agent = req.body?.kind === "agent";
-    let scope: "read" | "write" | null;
-    let scopes: McpScope[] | null = null;
-    let spaceIds: string[] | null = null;
-    if (agent) {
-      if (!config.mcpEnabled) throw forbidden("AI agents are not enabled on this instance");
-      ({ scopes, scope, spaceIds } = await agentChoice(req.user!.id, req.body?.scopes, req.body?.spaceIds));
-    } else {
-      scope = req.body?.scope === "write" ? "write" : req.body?.scope === "read" ? "read" : null;
-      if (!scope) throw bad("Choose what the token may do");
-    }
-    const maxDays = agent ? MAX_AGENT_TOKEN_DAYS : MAX_TOKEN_DAYS;
-    // days: null — the token never expires (it stays revocable, and dies with its owner's account).
-    const forever = req.body?.days === null;
-    const days = forever ? null : Number(req.body?.days);
-    if (!forever && (!Number.isInteger(days) || days! < 1 || days! > maxDays)) throw bad("A token expires within {n} days", { n: maxDays });
+    const { scope, scopes, spaceIds } = await tokenRights(req.user!.id, req.body, agent);
+    const days = tokenDays(req.body?.days, agent ? MAX_AGENT_TOKEN_DAYS : MAX_TOKEN_DAYS);
     const token = `tp_${crypto.randomBytes(32).toString("base64url")}`;
     const row = await one(
       `INSERT INTO api_tokens (user_id, name, token_hash, prefix, scope, kind, scopes, space_ids, expires_at)
@@ -452,7 +459,7 @@ export async function tokenRoutes(app: FastifyInstance) {
    * Change what an agent may do and where, without connecting it again: its token (or OAuth grant) stays, and its next
    * request has the new permissions (mcp.ts offers every tool and checks them at each call).
    */
-  app.patch<{ Params: { id: string }; Body: { scopes?: unknown; spaceIds?: unknown } }>("/me/tokens/:id", async (req) => {
+  app.patch<{ Params: { id: string }; Body: { scopes?: unknown; spaceIds?: unknown } }>("/me/tokens/:id", async function patchMeTokens(req) {
     if (!config.mcpEnabled) throw forbidden("AI agents are not enabled on this instance");
     if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound("Not found");
     const { scopes, scope, spaceIds } = await agentChoice(req.user!.id, req.body?.scopes, req.body?.spaceIds);
@@ -466,7 +473,7 @@ export async function tokenRoutes(app: FastifyInstance) {
     return { ok: true, scopes, spaceIds };
   });
 
-  app.delete<{ Params: { id: string } }>("/me/tokens/:id", async (req) => {
+  app.delete<{ Params: { id: string } }>("/me/tokens/:id", async function deleteMeTokens(req) {
     const r = await query(`UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`, [
       /^[0-9a-f-]{36}$/i.test(req.params.id) ? req.params.id : "00000000-0000-0000-0000-000000000000",
       req.user!.id,

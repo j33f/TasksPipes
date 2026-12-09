@@ -592,7 +592,7 @@ export async function myReportRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;
 
   // The day in progress by default: what one just did shows at once.
-  app.get<{ Querystring: { date?: string } }>("/me/daily-report", async (req) => {
+  app.get<{ Querystring: { date?: string } }>("/me/daily-report", async function getMeDailyReport(req) {
     const day = reportDay(req.query.date, currentReportDay());
     const report = await myDailyReport(me(req), day);
     // Column names in the person's language, as the app shows them.
@@ -604,7 +604,7 @@ export async function myReportRoutes(app: FastifyInstance) {
   });
 
   // The instance's AI sums the day up (a paid call: on demand only, within the assistant's limits).
-  app.post<{ Body: { date?: unknown } | undefined }>("/me/daily-report/summary", rateLimited(LIMITS.assistant), async (req) => {
+  app.post<{ Body: { date?: unknown } | undefined }>("/me/daily-report/summary", rateLimited(LIMITS.assistant), async function postMeDailyReportSummary(req) {
     const day = reportDay(typeof req.body?.date === "string" ? req.body.date : undefined, currentReportDay());
     return { day, summary: await summarizeMyReport(me(req), day, localeOf(req)) };
   });
@@ -614,7 +614,7 @@ export async function myReportRoutes(app: FastifyInstance) {
   app.put<{ Body: { email?: unknown; url?: unknown; format?: unknown; newSecret?: unknown } }>(
     "/me/daily-report/settings",
     rateLimited(LIMITS.webhooks),
-    async (req) => {
+    async function putMeDailyReportSettings(req) {
       const b = req.body || {};
       const u = await one(`SELECT my_report_email, my_report_url, my_report_format, my_report_secret FROM users WHERE id = $1`, [me(req)]);
       const email = "email" in b ? b.email === true : Boolean(u!.my_report_email);
@@ -632,7 +632,7 @@ export async function myReportRoutes(app: FastifyInstance) {
   );
 
   // Sends the report of the day in progress to the URL now, as shown in the app, to try the receiver (even empty).
-  app.post("/me/daily-report/test", rateLimited(LIMITS.webhooks), async (req) => {
+  app.post("/me/daily-report/test", rateLimited(LIMITS.webhooks), async function postMeDailyReportTest(req) {
     const u = await one(`SELECT ${RECIPIENT_COLUMNS} FROM users WHERE id = $1`, [me(req)]);
     if (!u?.my_report_url || !u.my_report_secret) throw bad("Give an address first");
     const day = currentReportDay();
