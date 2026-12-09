@@ -506,7 +506,7 @@ async function auth(app: FastifyInstance) {
   // ----- Sign-up with an e-mail address and a name -----------------------------
 
   // A few sign-ups per address per hour, so the form cannot be used to flood mailboxes.
-  app.post<{ Body: { email?: string; name?: string } }>("/api/auth/signup", rateLimited(LIMITS.signup), async (req, reply) => {
+  app.post<{ Body: { email?: string; name?: string } }>("/api/auth/signup", rateLimited(LIMITS.signup), async function postApiAuthSignup(req, reply) {
     const lang = localeOf(req);
     if (!config.allowEmailSignup || !mailEnabled()) return reply.code(403).send({ error: tr(lang, "Sign-up is turned off on this instance") });
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -577,7 +577,7 @@ async function auth(app: FastifyInstance) {
 
   // ----- Accounts invited by e-mail: sign-in link, then TOTP if enabled -----
 
-  app.post<{ Body: { email?: string } }>("/api/auth/email", rateLimited(LIMITS.signInLink), async (req, reply) => {
+  app.post<{ Body: { email?: string } }>("/api/auth/email", rateLimited(LIMITS.signInLink), async function postApiAuthEmail(req, reply) {
     const lang = localeOf(req);
     if (!mailEnabled()) {
       return reply.code(503).send({ error: tr(lang, "E-mail sending is not set up: ask the person who invited you for a link.") });
@@ -608,7 +608,7 @@ async function auth(app: FastifyInstance) {
   });
 
   // The link opens a page that posts the token: e-mail scanners that follow links do not consume it.
-  app.post<{ Body: { token?: string } }>("/api/auth/magic", rateLimited(LIMITS.magic), async (req, reply) => {
+  app.post<{ Body: { token?: string } }>("/api/auth/magic", rateLimited(LIMITS.magic), async function postApiAuthMagic(req, reply) {
     const token = String(req.body?.token || "");
     const row = await one(
       `UPDATE login_tokens SET used_at = now()
@@ -640,13 +640,13 @@ async function auth(app: FastifyInstance) {
   });
 
   // The factors the pending step may use (the page opened after a company sign-in asks for them).
-  app.get("/api/auth/second-factor", rateLimited(LIMITS.totp), async (req, reply) => {
+  app.get("/api/auth/second-factor", rateLimited(LIMITS.totp), async function getApiAuthSecondFactor(req, reply) {
     const row = await pendingSecondFactor(req, reply, { attempt: false });
     if (!row) return reply.code(400).send({ error: tr(localeOf(req), "Verification expired or too many attempts: sign in again with a new link.") });
     return { methods: await secondFactors(row.userId) };
   });
 
-  app.post<{ Body: { code?: string } }>("/api/auth/totp", rateLimited(LIMITS.totp), async (req, reply) => {
+  app.post<{ Body: { code?: string } }>("/api/auth/totp", rateLimited(LIMITS.totp), async function postApiAuthTotp(req, reply) {
     const row = await pendingSecondFactor(req, reply, { attempt: true });
     if (!row) return reply.code(400).send({ error: tr(localeOf(req), "Verification expired or too many attempts: sign in again with a new link.") });
     const user = await one(`SELECT id, totp_secret, totp_last_step FROM users WHERE id = $1 AND disabled_at IS NULL`, [row.userId]);
@@ -660,12 +660,12 @@ async function auth(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get("/auth/outline", rateLimited(LIMITS.oauth), async (req, reply) => {
+  app.get("/auth/outline", rateLimited(LIMITS.oauth), async function getAuthOutline(req, reply) {
     if (!config.oauthEnabled) return loginError(reply, tr(localeOf(req), "OAuth is not set up"));
     return reply.redirect(startOutlineGrant(req, reply));
   });
 
-  app.get<{ Querystring: Record<string, string | undefined> }>("/auth/outline/callback", rateLimited(LIMITS.oauth), async (req, reply) => {
+  app.get<{ Querystring: Record<string, string | undefined> }>("/auth/outline/callback", rateLimited(LIMITS.oauth), async function getAuthOutlineCallback(req, reply) {
     const fail = (msg: string) => loginError(reply, msg);
     try {
       const flow = takeFlow<{ kind?: string }>(req, reply, STATE_COOKIE, req.query.state);
@@ -691,7 +691,7 @@ async function auth(app: FastifyInstance) {
     }
   });
 
-  app.post<{ Body: { token?: string; outlineUrl?: string } }>("/api/auth/apikey", rateLimited(LIMITS.apiKey), async (req, reply) => {
+  app.post<{ Body: { token?: string; outlineUrl?: string } }>("/api/auth/apikey", rateLimited(LIMITS.apiKey), async function postApiAuthApikey(req, reply) {
     if (!config.allowApiKeyLogin) return reply.code(404).send({ error: tr(localeOf(req), "API key sign-in is disabled") });
     const token = String(req.body?.token || "").trim();
     if (!token) return reply.code(400).send({ error: tr(localeOf(req), "API key required") });
@@ -712,7 +712,7 @@ async function auth(app: FastifyInstance) {
     }
   });
 
-  app.post("/api/auth/logout", async (req, reply) => {
+  app.post("/api/auth/logout", async function postApiAuthLogout(req, reply) {
     const token = req.cookies[SESSION_COOKIE];
     if (token) await query(`DELETE FROM sessions WHERE id = $1`, [hash(token)]);
     reply.clearCookie(SESSION_COOKIE, { path: "/" });

@@ -1,6 +1,6 @@
 /** Export and import of a pipe's tasks. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { one, query, tx, type Row } from "../db.js";
+import { one, query, tx, type Queryable, type Row } from "../db.js";
 import { bad, forbidden, notFound } from "../errors.js";
 import { pipeTypeById, resolveStage } from "../pipeTypes.js";
 import { TASK_KEY_PREFIX } from "../git.js";
@@ -18,7 +18,7 @@ export async function pipeIoRoutes(app: FastifyInstance) {
   // ----- Export and import of a pipe's tasks --------------------------------
 
   // Anyone who sees the pipe may export it, as CSV (one column per field) or JSON.
-  app.get("/pipes/:id/export", rateLimited(LIMITS.pipeExport), async (req: Req, reply) => {
+  app.get("/pipes/:id/export", rateLimited(LIMITS.pipeExport), async function getPipesExport(req: Req, reply) {
     const uid = me(req);
     const lang = localeOf(req);
     const { p } = await loadPipeFor(req.params.id, uid);
@@ -93,7 +93,7 @@ export async function pipeIoRoutes(app: FastifyInstance) {
   const IMPORT_BODY = { bodyLimit: 12 * 1024 * 1024 };
 
   // What an import would do: the columns and their targets, the first tasks, every error.
-  app.post("/pipes/:id/import/preview", { ...IMPORT_BODY, ...rateLimited(LIMITS.pipeImportPreview) }, async (req: Req) => {
+  app.post("/pipes/:id/import/preview", { ...IMPORT_BODY, ...rateLimited(LIMITS.pipeImportPreview) }, async function postPipesImportPreview(req: Req) {
     const { p, plan, lang, people } = await importPlan(req);
     const names = new Map(people.map((u) => [u.id as string, u.name as string]));
     return {
@@ -111,7 +111,7 @@ export async function pipeIoRoutes(app: FastifyInstance) {
   });
 
   // The import itself: all lines or none, in one transaction, without e-mail notifications.
-  app.post("/pipes/:id/import", { ...IMPORT_BODY, ...rateLimited(LIMITS.pipeImport) }, async (req: Req, reply) => {
+  app.post("/pipes/:id/import", { ...IMPORT_BODY, ...rateLimited(LIMITS.pipeImport) }, async function postPipesImport(req: Req, reply) {
     const uid = me(req);
     const { p, plan, lang, source } = await importPlan(req);
     if (plan.errors.length) {
@@ -154,7 +154,7 @@ export async function pipeIoRoutes(app: FastifyInstance) {
   // admins, as it leaves that team). Tasks follow, each noted in its history; labels go to the team's labels of the
   // same name (made when missing); personal tasks go to the space's owner, and owners who are not members of the team
   // are unassigned.
-  app.post("/pipes/:id/move", async (req: Req) => {
+  app.post("/pipes/:id/move", async function postPipesMove(req: Req) {
     const uid = me(req);
     const { p, role } = await loadPipeFor(req.params.id, uid);
     if (!role) throw forbidden();
@@ -225,59 +225,28 @@ export async function pipeIoRoutes(app: FastifyInstance) {
     return { ok: true, tasks: moved };
   });
 
-  app.patch("/pipes/:id", async (req: Req) => {
+  app.patch("/pipes/:id", async function patchPipes(req: Req) {
     const { p, role } = await loadPipeFor(req.params.id, me(req));
     if (!role) throw forbidden();
     const b = req.body || {};
-    if (b.archived && !p.archived_at) {
-      if (p.is_default) throw bad("The default pipe of a personal space cannot be archived");
-      // Like a task, a pipe is closed once its work is over: no task left in progress.
-      const open = await one(`SELECT count(*) AS n FROM tasks WHERE pipe_id = $1 AND status NOT IN ('done','abandoned')`, [p.id]);
-      if (open!.n > 0) {
-        throw bad("This pipe still has {n} open task(s): finish, drop or move them before archiving it.", { n: open!.n });
-      }
-    }
+    if (b.archived && !p.archived_at) await assertArchivable(p);
     const kind = "kind" in b ? pipeKind(b.kind, me(req), p.kind) : p.kind;
     if (kind !== p.kind) await assertKindAllowed(kind, p.space_id);
+    const values = pipeValues(p, b, kind);
     await tx(async (client) => {
-    await client.query(
-      `UPDATE pipes SET name = $2, description = $3, visibility = $4, color = $5, kind = $6, icon = $8,
-         archived_at = CASE WHEN $7::boolean IS NULL THEN archived_at WHEN $7 THEN COALESCE(archived_at, now()) END,
-         daily_report = $9, weekly_report = $10, sprint_settings = $11, poker = $12, updated_at = now()
-       WHERE id = $1`,
-      [
-        p.id,
-        "name" in b ? text(b.name, "Name", { required: true, max: 120 }) : p.name,
-        "description" in b ? text(b.description, "Description") : p.description,
-        // A confidential type (sensitive personal data) is never open.
-        pipeTypeById(kind)?.confidential ? "private" : "visibility" in b ? (b.visibility === "open" ? "open" : "private") : p.visibility,
-        "color" in b ? color(b.color) : p.color,
-        kind,
-        "archived" in b ? Boolean(b.archived) : null,
-        "icon" in b ? icon(b.icon) : p.icon,
-        // Reports sent by e-mail: the weekly time report is for development pipes only.
-        "dailyReport" in b ? b.dailyReport === true : p.daily_report,
-        pipeTypeById(kind)?.timeReport ? ("weeklyReport" in b ? b.weeklyReport === true : p.weekly_report) : false,
-        // Kept when the type changes, for a return to a type in sprints.
-        "sprintSettings" in b && worksInSprints(kind)
-          ? JSON.stringify(cleanSprintSettings(b.sprintSettings, sprintSettings(p.sprint_settings)))
-          : p.sprint_settings === null ? null : JSON.stringify(p.sprint_settings),
-        "poker" in b ? (b.poker === null ? null : b.poker === true) : p.poker,
-      ]
-    );
-    // A new type brings new columns: each task goes to the matching one.
-    if (kind !== p.kind) {
-      const { rows } = await client.query(`SELECT id, stage, status FROM tasks WHERE pipe_id = $1`, [p.id]);
-      for (const t of rows) {
-        const c = resolveStage(kind, t.stage, t.status);
-        await client.query(`UPDATE tasks SET stage = $2, status = $3 WHERE id = $1`, [t.id, c.id, c.status]);
-      }
-    }
+      await client.query(
+        `UPDATE pipes SET name = $2, description = $3, visibility = $4, color = $5, kind = $6, icon = $8,
+           archived_at = CASE WHEN $7::boolean IS NULL THEN archived_at WHEN $7 THEN COALESCE(archived_at, now()) END,
+           daily_report = $9, weekly_report = $10, sprint_settings = $11, poker = $12, updated_at = now()
+         WHERE id = $1`,
+        [p.id, ...values]
+      );
+      if (kind !== p.kind) await restage(client, p.id, kind);
     });
     return { ok: true };
   });
 
-  app.delete("/pipes/:id", async (req: Req) => {
+  app.delete("/pipes/:id", async function deletePipes(req: Req) {
     const { p, role } = await loadPipeFor(req.params.id, me(req));
     if (!role) throw forbidden();
     if (p.is_default) throw bad("The default pipe of a personal space cannot be deleted");
@@ -286,4 +255,50 @@ export async function pipeIoRoutes(app: FastifyInstance) {
     await query(`DELETE FROM pipes WHERE id = $1`, [p.id]);
     return { ok: true };
   });
+}
+
+/** Like a task, a pipe is closed once its work is over: no task left in progress. */
+async function assertArchivable(p: Row) {
+  if (p.is_default) throw bad("The default pipe of a personal space cannot be archived");
+  const open = await one(`SELECT count(*) AS n FROM tasks WHERE pipe_id = $1 AND status NOT IN ('done','abandoned')`, [p.id]);
+  if (open!.n > 0) {
+    throw bad("This pipe still has {n} open task(s): finish, drop or move them before archiving it.", { n: open!.n });
+  }
+}
+
+/** The pipe's new settings ($2 to $12 of its update), as given, else the current ones. */
+function pipeValues(p: Row, b: Record<string, any>, kind: string) {
+  const type = pipeTypeById(kind);
+  return [
+    "name" in b ? text(b.name, "Name", { required: true, max: 120 }) : p.name,
+    "description" in b ? text(b.description, "Description") : p.description,
+    // A confidential type (sensitive personal data) is never open.
+    type?.confidential ? "private" : pipeVisibility(p, b),
+    "color" in b ? color(b.color) : p.color,
+    kind,
+    "archived" in b ? Boolean(b.archived) : null,
+    "icon" in b ? icon(b.icon) : p.icon,
+    // Reports sent by e-mail: the weekly time report is for development pipes only.
+    "dailyReport" in b ? b.dailyReport === true : p.daily_report,
+    type?.timeReport ? ("weeklyReport" in b ? b.weeklyReport === true : p.weekly_report) : false,
+    pipeSprintSettings(p, b, kind),
+    "poker" in b ? (b.poker === null ? null : b.poker === true) : p.poker,
+  ];
+}
+
+const pipeVisibility = (p: Row, b: Record<string, any>) => ("visibility" in b ? (b.visibility === "open" ? "open" : "private") : p.visibility);
+
+/** Kept when the type changes, for a return to a type in sprints. */
+function pipeSprintSettings(p: Row, b: Record<string, any>, kind: string) {
+  if ("sprintSettings" in b && worksInSprints(kind)) return JSON.stringify(cleanSprintSettings(b.sprintSettings, sprintSettings(p.sprint_settings)));
+  return p.sprint_settings === null ? null : JSON.stringify(p.sprint_settings);
+}
+
+/** A new type brings new columns: each task goes to the matching one. */
+async function restage(client: Queryable, pipeId: string, kind: string) {
+  const { rows } = await client.query(`SELECT id, stage, status FROM tasks WHERE pipe_id = $1`, [pipeId]);
+  for (const t of rows) {
+    const c = resolveStage(kind, t.stage, t.status);
+    await client.query(`UPDATE tasks SET stage = $2, status = $3 WHERE id = $1`, [t.id, c.id, c.status]);
+  }
 }

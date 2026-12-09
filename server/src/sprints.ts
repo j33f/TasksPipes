@@ -281,7 +281,7 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintDeps) {
   }
 
   // The sprints of a pipe, for whoever sees it (a task's page offers them).
-  app.get("/pipes/:id/sprints", async (req: Req) => {
+  app.get("/pipes/:id/sprints", async function getPipesSprints(req: Req) {
     const { p } = await deps.loadPipeFor(req.params.id, me(req));
     return worksInSprints(p.kind) ? pipeSprints(p.id) : [];
   });
@@ -297,21 +297,21 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintDeps) {
   }
 
   // Its burndown: as it stands, or as it was when it closed.
-  app.get("/sprints/:id/burndown", async (req: Req) => {
+  app.get("/sprints/:id/burndown", async function getSprintsBurndown(req: Req) {
     const { s, p } = await viewSprint(req.params.id, me(req));
     if (s.status === "closed" && s.report?.burndown) return s.report.burndown;
     return (await burndownOf(s, p)).points;
   });
 
   // The pipe's work sprint after sprint, its velocity and the end it points to.
-  app.get("/pipes/:id/sprint-progress", async (req: Req) => {
+  app.get("/pipes/:id/sprint-progress", async function getPipesSprintProgress(req: Req) {
     const { p } = await deps.loadPipeFor(req.params.id, me(req));
     if (!worksInSprints(p.kind)) throw bad("This pipe does not work in sprints");
     return pipeProgress(p);
   });
 
   // A new sprint, planned: after the last one by default.
-  app.post("/pipes/:id/sprints", async (req: Req) => {
+  app.post("/pipes/:id/sprints", async function postPipesSprints(req: Req) {
     const p = await plannablePipe(req.params.id, me(req));
     const s = await createSprint(undefined, p, me(req), req.body ?? {}).catch((err) => {
       // Two made at once: the second one would take the same number.
@@ -322,7 +322,7 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintDeps) {
   });
 
   // Its name, goal, dates (not once closed) and whether it counts for the velocity.
-  app.patch("/sprints/:id", async (req: Req) => {
+  app.patch("/sprints/:id", async function patchSprints(req: Req) {
     const { s, p } = await loadSprint(req.params.id, me(req));
     const b = req.body ?? {};
     if (s.status === "closed" && ("startsOn" in b || "endsOn" in b)) throw bad("The dates of a closed sprint cannot change");
@@ -339,7 +339,7 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintDeps) {
   });
 
   // Started: one sprint at a time; the points of its tasks (not dropped) are committed.
-  app.post("/sprints/:id/start", async (req: Req) => {
+  app.post("/sprints/:id/start", async function postSprintsStart(req: Req) {
     const { s, p } = await loadSprint(req.params.id, me(req));
     if (s.status !== "planned") throw bad("Only a planned sprint can start");
     const row = await tx(async (client) => {
@@ -362,7 +362,7 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintDeps) {
   });
 
   // Closed: its points done are kept, its unfinished tasks go to the next sprint (made if need be) or the backlog.
-  app.post("/sprints/:id/close", async (req: Req) => {
+  app.post("/sprints/:id/close", async function postSprintsClose(req: Req) {
     const uid = me(req);
     const { s, p } = await loadSprint(req.params.id, uid);
     if (s.status !== "active") throw bad("Only the sprint under way can be closed");
@@ -423,7 +423,7 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintDeps) {
   });
 
   // Only a planned sprint can be deleted: its tasks go back to the backlog.
-  app.delete("/sprints/:id", async (req: Req) => {
+  app.delete("/sprints/:id", async function deleteSprints(req: Req) {
     const uid = me(req);
     const { s, p } = await loadSprint(req.params.id, uid);
     if (s.status !== "planned") throw bad("Only a planned sprint can be deleted");

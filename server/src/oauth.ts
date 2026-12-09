@@ -258,7 +258,7 @@ export async function oauthRoutes(app: FastifyInstance) {
   app.post<{ Body: Registration }>(
     "/oauth/register",
     { preHandler: enabled, ...rateLimited({ name: "oauth-register", max: 30, timeWindow: 60 * MIN }) },
-    async (req, reply) => {
+    async function postOauthRegister(req, reply) {
       const b = req.body && typeof req.body === "object" ? req.body : {};
       const invalid = (description: string) => reply.code(400).send({ error: "invalid_client_metadata", error_description: description });
       const uris = b.redirect_uris;
@@ -289,7 +289,7 @@ export async function oauthRoutes(app: FastifyInstance) {
   app.get<{ Querystring: Authorize }>(
     "/oauth/authorize",
     { preHandler: enabled, ...rateLimited({ name: "oauth-authorize", max: 60, timeWindow: MIN }) },
-    async (req, reply) => {
+    async function getOauthAuthorize(req, reply) {
       const q = req.query ?? {};
       const client = await findClient(q.client_id, true);
       // Without a known client and one of its redirect URIs, nothing is sent back to the client: an error is shown.
@@ -325,7 +325,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     );
 
   // Consent, from the app (a signed-in session): what asks, where it will send the answer, what it asks for.
-  app.get<{ Params: { id: string } }>("/api/oauth/requests/:id", { preHandler: enabled }, async (req) => {
+  app.get<{ Params: { id: string } }>("/api/oauth/requests/:id", { preHandler: enabled }, async function getApiOauthRequests(req) {
     if (!req.user || req.apiToken) throw forbidden("Sign in to TasksPipes first");
     const r = await pending(req.params.id);
     if (!r) throw notFound("This request has expired: connect the application again");
@@ -343,7 +343,7 @@ export async function oauthRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string }; Body: { scopes?: unknown; spaceIds?: unknown } }>(
     "/api/oauth/requests/:id/approve",
     { preHandler: enabled },
-    async (req) => {
+    async function postOauthRequestApprove(req) {
       if (!req.user || req.apiToken) throw forbidden("Sign in to TasksPipes first");
       const choice = await agentChoice(req.user.id, req.body?.scopes, req.body?.spaceIds);
       const code = crypto.randomBytes(32).toString("base64url");
@@ -375,7 +375,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     }
   );
 
-  app.post<{ Params: { id: string } }>("/api/oauth/requests/:id/deny", { preHandler: enabled }, async (req) => {
+  app.post<{ Params: { id: string } }>("/api/oauth/requests/:id/deny", { preHandler: enabled }, async function postApiOauthRequestsDeny(req) {
     if (!req.user || req.apiToken) throw forbidden("Sign in to TasksPipes first");
     const r = await one(`DELETE FROM oauth_requests WHERE id = $1 RETURNING redirect_uri, state`, [hash(req.params.id)]);
     if (!r) throw notFound("This request has expired: connect the application again");
@@ -391,7 +391,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     forms.post<{ Body: Record<string, string | undefined> }>(
       "/oauth/token",
       { preHandler: enabled, ...rateLimited({ name: "oauth-token", max: 120, timeWindow: MIN }) },
-      async (req, reply) => {
+      async function postOauthToken(req, reply) {
         reply.header("cache-control", "no-store").header("pragma", "no-cache");
         const b = req.body && typeof req.body === "object" ? req.body : {};
         const fail = (status: number, error: string, description?: string) =>
@@ -450,7 +450,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     forms.post<{ Body: Record<string, string | undefined> }>(
       "/oauth/revoke",
       { preHandler: enabled, ...rateLimited({ name: "oauth-revoke", max: 60, timeWindow: MIN }) },
-      async (req, reply) => {
+      async function postOauthRevoke(req, reply) {
         const token = String(req.body?.token ?? "");
         const row = await one(`SELECT grant_id, kind FROM oauth_tokens WHERE token_hash = $1`, [hash(token)]);
         if (row?.kind === "refresh") await revokeGrant(row.grant_id);

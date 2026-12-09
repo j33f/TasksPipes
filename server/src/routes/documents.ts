@@ -14,7 +14,7 @@ export async function documentRoutes(app: FastifyInstance) {
 
   // ----- Outline documents --------------------------------------------------
 
-  app.get("/outline/documents", async (req: Req) => {
+  app.get("/outline/documents", async function getOutlineDocuments(req: Req) {
     const q = String(req.query.q || "").trim();
     if (!q) {
       const { data } = await req.outline<OutlineDocument[]>("documents.list", { limit: 15, sort: "updatedAt", direction: "DESC" });
@@ -30,7 +30,7 @@ export async function documentRoutes(app: FastifyInstance) {
     return data.map((r) => presentDoc(r.document, req.outlineUrl));
   });
 
-  app.get("/outline/collections", async (req) => {
+  app.get("/outline/collections", async function getOutlineCollections(req) {
     const { data } = await req.outline<{ id: string; name: string }[]>("collections.list", { limit: 100 });
     return data.map((c) => ({ id: c.id, name: c.name }));
   });
@@ -54,7 +54,7 @@ export async function documentRoutes(app: FastifyInstance) {
   }
 
   // A page anywhere (http or https), or an Outline document picked in the search (its id kept).
-  app.post("/pipes/:id/links", async (req: Req) => {
+  app.post("/pipes/:id/links", async function postPipesLinks(req: Req) {
     const p = await pipeForLinks(req);
     const b = req.body || {};
     const url = text(b.url, "Address", { required: true, max: 2000 });
@@ -69,7 +69,7 @@ export async function documentRoutes(app: FastifyInstance) {
     return addLink(p.id, me(req), { url: parsed.href, title, outlineDocId: b.outlineDocId ? text(b.outlineDocId, "Document", { max: 200 }) : null });
   });
 
-  app.delete("/pipes/:id/links/:linkId", async (req: Req) => {
+  app.delete("/pipes/:id/links/:linkId", async function deletePipesLinks(req: Req) {
     const p = await pipeForLinks(req);
     const gone = await one(`DELETE FROM pipe_links WHERE id = $1 AND pipe_id = $2 RETURNING id`, [uuid((req.params as { linkId: string }).linkId, "Link"), p.id]);
     if (!gone) throw notFound("Link not found");
@@ -77,7 +77,7 @@ export async function documentRoutes(app: FastifyInstance) {
   });
 
   // An Outline document created from the pipe: titled like it, its description and a link back.
-  app.post("/pipes/:id/outline-document", async (req: Req) => {
+  app.post("/pipes/:id/outline-document", async function postPipesOutlineDocument(req: Req) {
     const p = await pipeForLinks(req);
     const collectionId = text(req.body?.collectionId, "Collection", { required: true, max: 100 });
     const { data } = await req.outline<OutlineDocument>("documents.create", {
@@ -90,7 +90,7 @@ export async function documentRoutes(app: FastifyInstance) {
     return addLink(p.id, me(req), { url: doc.url ?? `${req.outlineUrl}/doc/${doc.id}`, title: doc.title, outlineDocId: doc.id });
   });
 
-  app.post("/tasks/:id/outline-document", async (req: Req) => {
+  app.post("/tasks/:id/outline-document", async function postTasksOutlineDocument(req: Req) {
     const uid = me(req);
     const { t } = await loadTaskFor(req.params.id, uid, "manage");
     const collectionId = text(req.body?.collectionId, "Collection", { required: true, max: 100 });

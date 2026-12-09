@@ -17,14 +17,14 @@ export async function pipeIntegrationRoutes(app: FastifyInstance) {
   // ----- Reports of a pipe ------------------------------------------------------
 
   // Activity of a day (from the day before at the report hour); the latest finished day by default.
-  app.get("/pipes/:id/reports/daily", async (req: Req) => {
+  app.get("/pipes/:id/reports/daily", async function getPipesReportsDaily(req: Req) {
     const { p } = await loadPipeFor(req.params.id, me(req));
     const day = reportDay(req.query.date, latestReportDay());
     return { day, hour: config.reportHour, timezone: config.timezone, ...(await pipeDailyReport(p.id, day)) };
   });
 
   // Time spent per task type over a week ending on a Friday at the report hour (development pipes).
-  app.get("/pipes/:id/reports/weekly", async (req: Req) => {
+  app.get("/pipes/:id/reports/weekly", async function getPipesReportsWeekly(req: Req) {
     const { p } = await loadPipeFor(req.params.id, me(req));
     const day = lastWeekday(reportDay(req.query.date, latestReportWeek()), 5);
     return { day, hour: config.reportHour, timezone: config.timezone, ...(await pipeWeeklyReport(p.id, day)) };
@@ -48,14 +48,14 @@ export async function pipeIntegrationRoutes(app: FastifyInstance) {
     return p;
   }
 
-  app.get("/pipes/:id/integrations", async (req: Req) => {
+  app.get("/pipes/:id/integrations", async function getPipesIntegrations(req: Req) {
     const p = await pipeForIntegrations(req);
     const { rows } = await query(`SELECT * FROM pipe_integrations WHERE pipe_id = $1 ORDER BY provider`, [p.id]);
     return rows.map(integrationOut);
   });
 
   // Connects a repository, or renews the secret of a connection.
-  app.post("/pipes/:id/integrations", async (req: Req) => {
+  app.post("/pipes/:id/integrations", async function postPipesIntegrations(req: Req) {
     const p = await pipeForIntegrations(req);
     const provider = req.body?.provider;
     if (!PROVIDERS.includes(provider) && provider !== "incoming") throw bad("Unknown provider");
@@ -71,7 +71,7 @@ export async function pipeIntegrationRoutes(app: FastifyInstance) {
 
   // The templates of an incoming webhook: how the other application's body becomes a task. Whoever changes them
   // becomes the author of the tasks it makes.
-  app.patch("/pipes/:id/integrations/incoming", async (req: Req) => {
+  app.patch("/pipes/:id/integrations/incoming", async function patchPipesIntegrationsIncoming(req: Req) {
     const p = await pipeForIntegrations(req);
     const row = await one(
       `UPDATE pipe_integrations SET settings = jsonb_build_object('templates', $3::jsonb), created_by = $2
@@ -82,7 +82,7 @@ export async function pipeIntegrationRoutes(app: FastifyInstance) {
     return integrationOut(row);
   });
 
-  app.delete("/pipes/:id/integrations/:provider", async (req: Req) => {
+  app.delete("/pipes/:id/integrations/:provider", async function deletePipesIntegrations(req: Req) {
     const p = await pipeForIntegrations(req);
     await query(`DELETE FROM pipe_integrations WHERE pipe_id = $1 AND provider = $2`, [p.id, req.params.provider]);
     return { ok: true };

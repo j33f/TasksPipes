@@ -16,7 +16,7 @@ export async function homeRoutes(app: FastifyInstance) {
 
   // ----- Home ---------------------------------------------------------------
 
-  app.get("/home", async (req) => {
+  app.get("/home", async function getHome(req) {
     const uid = me(req);
     const [assigned, sent, due] = await Promise.all([
       query(
@@ -43,7 +43,7 @@ export async function homeRoutes(app: FastifyInstance) {
   });
 
   // Tasks assigned to me, all pipes together, still to be done (incoming buckets excluded).
-  app.get("/me/tasks", async (req) => {
+  app.get("/me/tasks", async function getMeTasks(req) {
     const uid = me(req);
     const { rows } = await query(
       `${TASK_SELECT} WHERE COALESCE(t.assignee_id, s.user_id) = $1 AND t.status NOT IN ('done','abandoned')
@@ -57,7 +57,7 @@ export async function homeRoutes(app: FastifyInstance) {
 
   // Someone else's "My tasks": what they own (assigned to them, or unassigned in their personal space) and still have
   // to do, among the tasks one may see oneself; nobody one does not know (connected, or in a team with them).
-  app.get("/users/:id/tasks", async (req: Req) => {
+  app.get("/users/:id/tasks", async function getUsersTasks(req: Req) {
     const uid = me(req);
     const id = uuid(req.params.id, "Person");
     const known = await one(
@@ -78,7 +78,7 @@ export async function homeRoutes(app: FastifyInstance) {
 
   // Calendar: tasks due in a period (at most CALENDAR_DAYS), in the pipes one sees, archived ones left out; one's
   // own (scope=mine, the default) or all those one sees. canMove: one may change the due date (a member).
-  app.get("/calendar", rateLimited(LIMITS.search), async (req: Req) => {
+  app.get("/calendar", rateLimited(LIMITS.search), async function getCalendar(req: Req) {
     const uid = me(req);
     const q = req.query;
     const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
@@ -107,14 +107,14 @@ export async function homeRoutes(app: FastifyInstance) {
   });
 
   // People one may @mention on a task (who can open it, among those one sees).
-  app.get("/tasks/:id/mentionable", async (req: Req) => {
+  app.get("/tasks/:id/mentionable", async function getTasksMentionable(req: Req) {
     const { t } = await loadTaskFor(req.params.id, me(req));
     return mentionable(t.id, me(req), String(req.query.q ?? ""));
   });
 
   // Whom one may mention in a task being written, in that space (and pipe, or its incoming bucket): those who will
   // open it. Only where one can write it: a pipe of a space one belongs to, or the incoming bucket of a space one reaches.
-  app.get<{ Params: { id: string }; Querystring: { pipeId?: string; q?: string } }>("/spaces/:id/mentionable", async (req) => {
+  app.get<{ Params: { id: string }; Querystring: { pipeId?: string; q?: string } }>("/spaces/:id/mentionable", async function getSpacesMentionable(req) {
     const spaceId = req.params.id;
     if (!UUID.test(spaceId) || !(await spaceVisible(spaceId, me(req)))) throw new HttpError(404, "Not found");
     const pipeId = req.query.pipeId || null;
@@ -131,7 +131,7 @@ export async function homeRoutes(app: FastifyInstance) {
   app.post("/search/assistant", rateLimited(LIMITS.assistant), async (req: Req) =>
     assistSearch(me(req), localeOf(req), typeof req.body?.question === "string" ? req.body.question : ""));
 
-  app.get("/search", rateLimited(LIMITS.search), async (req: Req) => {
+  app.get("/search", rateLimited(LIMITS.search), async function getSearch(req: Req) {
     const q = req.query;
     return searchTasks(me(req), localeOf(req), String(q.q ?? "").slice(0, 200), {
       status: q.status === "open" ? "open" : q.status ? status(q.status) : null,

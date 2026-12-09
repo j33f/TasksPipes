@@ -10,7 +10,7 @@ export async function spaceRoutes(app: FastifyInstance) {
 
   // ----- Spaces -------------------------------------------------------------
 
-  app.get("/spaces", async (req) => {
+  app.get("/spaces", async function getSpaces(req) {
     const { rows } = await query(
       `SELECT s.id, s.kind, s.user_id, ${SPACE_NAME} AS name, s.description, s.color, s.icon, su.avatar_url,
               su.last_login_at, su.auth_kind = 'email' AS guest, m.role AS my_role,
@@ -45,7 +45,7 @@ export async function spaceRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post("/spaces", async (req: Req) => {
+  app.post("/spaces", async function postSpaces(req: Req) {
     const uid = me(req);
     const name = text(req.body?.name, "Name", { required: true, max: 120 });
     const description = text(req.body?.description, "Description");
@@ -74,7 +74,7 @@ export async function spaceRoutes(app: FastifyInstance) {
     return { id };
   });
 
-  app.get("/spaces/:id", async (req: Req) => {
+  app.get("/spaces/:id", async function getSpaces2(req: Req) {
     const s = await getSpace(uuid(req.params.id, "Space"), me(req));
     if (!s) throw notFound("Space not found");
     const isMember = Boolean(s.my_role);
@@ -112,7 +112,7 @@ export async function spaceRoutes(app: FastifyInstance) {
     };
   });
 
-  app.patch("/spaces/:id", async (req: Req) => {
+  app.patch("/spaces/:id", async function patchSpaces(req: Req) {
     const s = await requireTeamAdmin(req.params.id, me(req));
     const b = req.body || {};
     await query(`UPDATE spaces SET name = $2, description = $3, color = $4, icon = $5 WHERE id = $1`, [
@@ -125,7 +125,7 @@ export async function spaceRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.delete("/spaces/:id", async (req: Req) => {
+  app.delete("/spaces/:id", async function deleteSpaces(req: Req) {
     const s = await requireTeamAdmin(req.params.id, me(req));
     const n = await one(`SELECT count(*) AS n FROM tasks WHERE space_id = $1`, [s.id]);
     if (n!.n > 0) throw bad("The team still holds tasks: move or send them before deleting it.");
@@ -133,7 +133,7 @@ export async function spaceRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post("/spaces/:id/members", async (req: Req) => {
+  app.post("/spaces/:id/members", async function postSpacesMembers(req: Req) {
     const s = await requireTeamAdmin(req.params.id, me(req));
     const userId = await ensureUser(optUuid(req.body?.userId, "User"));
     if (!userId) throw bad("A user is required");
@@ -148,7 +148,7 @@ export async function spaceRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.patch("/spaces/:id/members/:userId", async (req: Req) => {
+  app.patch("/spaces/:id/members/:userId", async function patchSpacesMembers(req: Req) {
     const s = await requireTeamAdmin(req.params.id, me(req));
     const role = req.body?.role === "admin" ? "admin" : "member";
     await tx(async (client) => {
@@ -162,7 +162,7 @@ export async function spaceRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.delete("/spaces/:id/members/:userId", async (req: Req) => {
+  app.delete("/spaces/:id/members/:userId", async function deleteSpacesMembers(req: Req) {
     const spaceId = uuid(req.params.id, "Space");
     const userId = uuid(req.params.userId, "User");
     if (userId !== me(req)) await requireTeamAdmin(spaceId, me(req));
