@@ -1,16 +1,75 @@
 /** Invitations by e-mail, and requests to connect with people already on the platform. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { config } from "../config.js";
-import { one, pool, query, tx, type Row } from "../db.js";
-import { bad, forbidden, notFound } from "../errors.js";
-import { LANG_SQL, langOf, localeOf, tr, type Locale } from "../i18n.js";
-import { INVITE_LINK_HOURS, createLoginLink, ensurePersonalSpace, reenableInvited, signsInWithEmail } from "../auth.js";
-import { isEmail, sendLinkMail, sendOutlineInvite } from "../mail.js";
-import { notifyUser } from "../realtime.js";
-import { LIMITS, perPerson, rateLimited } from "../rate-limit.js";
-import { emailDomainAllowed } from "../settings.js";
-import { type Person } from "../pipe-io.js";
-import { type Req, uuid, optUuid, text, status, addMember, requireTeamAdmin } from "./shared.js";
+import { config } from "./config.js";
+import { one, pool, query, tx, type Row } from "./db.js";
+import { bad, forbidden, notFound } from "./errors.js";
+import { LANG_SQL, langOf, localeOf, tr, type Locale } from "./i18n.js";
+import { INVITE_LINK_HOURS, createLoginLink, ensurePersonalSpace, reenableInvited, signsInWithEmail } from "./auth.js";
+import { isEmail, sendLinkMail, sendOutlineInvite } from "./mail.js";
+import { notifyUser } from "./realtime.js";
+import { LIMITS, perPerson, rateLimited } from "./rate-limit.js";
+import { emailDomainAllowed } from "./settings.js";
+import { type Person } from "./pipe-io.js";
+import { type Req, uuid, optUuid, text, status, addMember, requireTeamAdmin } from "./routes-shared.js";
+
+/** A new account for an invited address (of the domains allowed: Administration › Settings), already connected. */
+async function inviteNew(req: Req, uid: string, email: string, name: string, teamId: string | null): Promise<Row> {
+  if (!emailDomainAllowed(email)) throw bad("Addresses of this domain cannot be invited here");
+  return tx(async (client) => {
+    const u = await one(
+      `INSERT INTO users (id, name, email, auth_kind) VALUES (gen_uuidv7(), $1, $2, 'email') RETURNING id, name, email, locale`,
+      [name, email],
+      client
+    );
+    await ensurePersonalSpace(client, u!.id, localeOf(req));
+    await client.query(`INSERT INTO invitations (inviter_id, invitee_id, status) VALUES ($1, $2, 'accepted')`, [uid, u!.id]);
+    if (teamId) await addMember(client, teamId, u!.id, uid);
+    return u!;
+  });
+}
+
+/**
+ * Inviting someone who has an account: already connected, connected now (they had asked first), or a request they
+ * accept or refuse. A refused one stays refused, without telling the inviter.
+ */
+async function connectWith(req: Req, uid: string, existing: Row, teamId: string | null) {
+  if ((await one(`SELECT user_visible($1, $2) AS ok`, [uid, existing.id]))!.ok) {
+    if (teamId) await addMember(pool, teamId, existing.id, uid);
+    return { created: false, connected: true, name: existing.name };
+  }
+  // They had asked me first: inviting them back accepts their request.
+  const theirs = await one(
+    `UPDATE invitations SET status = 'accepted', responded_at = now()
+     WHERE inviter_id = $1 AND invitee_id = $2 AND status = 'pending' RETURNING team_id`,
+    [existing.id, uid]
+  );
+  if (theirs) {
+    if (theirs.team_id) await addMember(pool, theirs.team_id, uid, existing.id);
+    if (teamId) await addMember(pool, teamId, existing.id, uid);
+    notifyUser(existing.id, { type: "connection.accepted", by: req.user!.name });
+    return { created: false, connected: true, name: existing.name };
+  }
+  const row = await one(
+    `INSERT INTO invitations (inviter_id, invitee_id, status, team_id) VALUES ($1, $2, 'pending', $3)
+     ON CONFLICT (inviter_id, invitee_id) DO UPDATE SET team_id = COALESCE(EXCLUDED.team_id, invitations.team_id)
+       WHERE invitations.status = 'pending'
+     RETURNING (xmax = 0) AS fresh`,
+    [uid, existing.id, teamId]
+  );
+  if (row?.fresh) await askToConnect(req, existing);
+  // Same answer as for a new address: whether someone has an account is not disclosed.
+  return { created: false, sent: true };
+}
+
+/** Tells someone a new request to connect is waiting: on their open pages, and by e-mail. */
+async function askToConnect(req: Req, existing: Row) {
+  notifyUser(existing.id, { type: "connection.request", by: req.user!.name });
+  const lang: Locale = existing.locale ?? localeOf(req);
+  await sendLinkMail(lang, existing.email, tr(lang, "{name} wants to connect with you on TasksPipes", { name: req.user!.name }), [
+    tr(lang, "Hello {name},", { name: existing.name }),
+    tr(lang, "{name} wants to connect with you on TasksPipes, to share tasks. You can accept or refuse from your dashboard.", { name: req.user!.name }),
+  ], { label: tr(lang, "Open TasksPipes"), url: config.appUrl }).catch((err) => req.log.error({ err }, "Connection e-mail failed"));
+}
 
 export async function invitationRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;
@@ -97,58 +156,8 @@ export async function invitationRoutes(app: FastifyInstance) {
       });
       return { created: true, ...(await sendInvitation(req, existing)) };
     }
-
-    if (!existing) {
-      // A new account only for an address of the domains allowed (Administration › Settings).
-      if (!emailDomainAllowed(email)) throw bad("Addresses of this domain cannot be invited here");
-      const invitee = await tx(async (client) => {
-        const u = await one(
-          `INSERT INTO users (id, name, email, auth_kind) VALUES (gen_uuidv7(), $1, $2, 'email') RETURNING id, name, email, locale`,
-          [name, email],
-          client
-        );
-        await ensurePersonalSpace(client, u!.id, localeOf(req));
-        await client.query(`INSERT INTO invitations (inviter_id, invitee_id, status) VALUES ($1, $2, 'accepted')`, [uid, u!.id]);
-        if (teamId) await addMember(client, teamId, u!.id, uid);
-        return u!;
-      });
-      return { created: true, ...(await sendInvitation(req, invitee)) };
-    }
-
-    if ((await one(`SELECT user_visible($1, $2) AS ok`, [uid, existing.id]))!.ok) {
-      if (teamId) await addMember(pool, teamId, existing.id, uid);
-      return { created: false, connected: true, name: existing.name };
-    }
-    // They had asked me first: inviting them back accepts their request.
-    const theirs = await one(
-      `UPDATE invitations SET status = 'accepted', responded_at = now()
-       WHERE inviter_id = $1 AND invitee_id = $2 AND status = 'pending' RETURNING team_id`,
-      [existing.id, uid]
-    );
-    if (theirs) {
-      if (theirs.team_id) await addMember(pool, theirs.team_id, uid, existing.id);
-      if (teamId) await addMember(pool, teamId, existing.id, uid);
-      notifyUser(existing.id, { type: "connection.accepted", by: req.user!.name });
-      return { created: false, connected: true, name: existing.name };
-    }
-    // Otherwise a request they accept or refuse. A refused one stays refused, without telling the inviter.
-    const row = await one(
-      `INSERT INTO invitations (inviter_id, invitee_id, status, team_id) VALUES ($1, $2, 'pending', $3)
-       ON CONFLICT (inviter_id, invitee_id) DO UPDATE SET team_id = COALESCE(EXCLUDED.team_id, invitations.team_id)
-         WHERE invitations.status = 'pending'
-       RETURNING (xmax = 0) AS fresh`,
-      [uid, existing.id, teamId]
-    );
-    if (row?.fresh) {
-      notifyUser(existing.id, { type: "connection.request", by: req.user!.name });
-      const lang: Locale = existing.locale ?? localeOf(req);
-      await sendLinkMail(lang, existing.email, tr(lang, "{name} wants to connect with you on TasksPipes", { name: req.user!.name }), [
-        tr(lang, "Hello {name},", { name: existing.name }),
-        tr(lang, "{name} wants to connect with you on TasksPipes, to share tasks. You can accept or refuse from your dashboard.", { name: req.user!.name }),
-      ], { label: tr(lang, "Open TasksPipes"), url: config.appUrl }).catch((err) => req.log.error({ err }, "Connection e-mail failed"));
-    }
-    // Same answer as for a new address: whether someone has an account is not disclosed.
-    return { created: false, sent: true };
+    if (!existing) return { created: true, ...(await sendInvitation(req, await inviteNew(req, uid, email, name, teamId))) };
+    return connectWith(req, uid, existing, teamId);
   });
 
   /** Answers a request to connect (`id`: the person who asked). */

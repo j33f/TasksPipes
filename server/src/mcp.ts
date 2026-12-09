@@ -334,6 +334,34 @@ const PERMISSIONS: Record<Exclude<McpScope, "tasks:read">, string> = {
  * so permissions its person grants later (Settings › AI agents (MCP) › Change) work at once. A tool its scopes do not
  * allow fails, saying which permission it needs, and does nothing.
  */
+const listOf = (v: unknown) => (Array.isArray(v) ? v : []) as Json[];
+
+/** Who owns a task (its owner's AI agent marked) and who made it (through an agent, its name). */
+function taskPeople(t: Json) {
+  return {
+    owner: t.assignee ? { id: t.assignee.id, name: t.assignee.name, ...(t.assignee.agent ? { agent: true } : {}) } : null,
+    author: { name: t.author?.name, ...(t.createdVia?.kind === "agent" ? { viaAgent: t.createdVia.name } : {}) },
+  };
+}
+
+/** A task's sub-tasks, links to other tasks, files and history, as get_task tells them. */
+function taskParts(t: Json) {
+  return {
+    subtasks: listOf(t.items).map((i) => ({ id: i.id, text: i.text, done: i.done, ...(i.doneBy ? { doneBy: i.doneBy } : {}) })),
+    waitsFor: listOf(t.blockedBy).map(linked),
+    holdsUp: listOf(t.blocks).map(linked),
+    relatedTo: listOf(t.related).map(linked),
+    files: listOf(t.files).map((f) => ({ id: f.id, field: f.field, name: f.name, size: f.size })),
+    history: listOf(t.events).map(historyEntry),
+  };
+}
+
+const historyEntry = (e: Json) => ({
+  at: e.createdAt, type: e.type, by: e.actor?.name,
+  ...(e.via ? { via: e.via.name, ...(e.via.kind === "agent" ? { mcp: true } : {}) } : {}),
+  comment: e.comment ?? undefined,
+});
+
 function buildServer(app: FastifyInstance, c: Caller) {
   const server = new McpServer({ name: "TasksPipes", version: config.version }, { instructions: INSTRUCTIONS });
   const can = (s: McpScope) => c.scopes.has(s);
@@ -557,21 +585,11 @@ function buildServer(app: FastifyInstance, c: Caller) {
       return {
         ...brief(c, t),
         column: column ? { id: column.id, label: column.label } : null,
-        owner: t.assignee ? { id: t.assignee.id, name: t.assignee.name, ...(t.assignee.agent ? { agent: true } : {}) } : null,
-        author: { name: t.author?.name, ...(t.createdVia?.kind === "agent" ? { viaAgent: t.createdVia.name } : {}) },
+        ...taskPeople(t),
         description: t.description,
-        labels: (t.labels ?? []).map((l: Json) => ({ id: l.id, name: l.name })),
+        labels: listOf(t.labels).map((l) => ({ id: l.id, name: l.name })),
         fields: await fieldValues(app, c, t),
-        subtasks: (t.items ?? []).map((i: Json) => ({ id: i.id, text: i.text, done: i.done, ...(i.doneBy ? { doneBy: i.doneBy } : {}) })),
-        waitsFor: (t.blockedBy ?? []).map(linked),
-        holdsUp: (t.blocks ?? []).map(linked),
-        relatedTo: (t.related ?? []).map(linked),
-        files: (t.files ?? []).map((f: Json) => ({ id: f.id, field: f.field, name: f.name, size: f.size })),
-        history: (t.events ?? []).map((e: Json) => ({
-          at: e.createdAt, type: e.type, by: e.actor?.name,
-          ...(e.via ? { via: e.via.name, ...(e.via.kind === "agent" ? { mcp: true } : {}) } : {}),
-          comment: e.comment ?? undefined,
-        })),
+        ...taskParts(t),
       };
     })
   );

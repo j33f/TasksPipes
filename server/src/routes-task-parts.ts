@@ -1,13 +1,13 @@
 /** Parts of a task: dependencies, time logged by hand, sub-tasks, files. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { one, pool, query, tx, type Row } from "../db.js";
-import { bad, forbidden, notFound } from "../errors.js";
-import { assertEditable } from "../locks.js";
-import { LIMITS, rateLimited } from "../rate-limit.js";
-import { cleanDay, cleanMinutes, cleanNote, getEntry, presentEntry, timeEntries } from "../worklog.js";
-import { addDependency, addRelation, dependenciesOf, removeRelation } from "../dependencies.js";
-import { memberRole } from "../access.js";
-import { MAX_FILE_SIZE, type Req, uuid, text, taskType, loadTaskFor, snapshot, recordEvent, taskTouched, MAX_ITEMS } from "./shared.js";
+import { one, pool, query, tx, type Row } from "./db.js";
+import { bad, forbidden, notFound } from "./errors.js";
+import { assertEditable } from "./locks.js";
+import { LIMITS, rateLimited } from "./rate-limit.js";
+import { cleanDay, cleanMinutes, cleanNote, getEntry, presentEntry, timeEntries } from "./worklog.js";
+import { addDependency, addRelation, dependenciesOf, removeRelation } from "./dependencies.js";
+import { memberRole } from "./access.js";
+import { MAX_FILE_SIZE, type Req, uuid, text, taskType, loadTaskFor, snapshot, recordEvent, taskTouched, MAX_ITEMS } from "./routes-shared.js";
 
 export async function taskPartRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

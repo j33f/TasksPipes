@@ -1,10 +1,10 @@
 /** Pipes. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { one, query } from "../db.js";
-import { bad } from "../errors.js";
-import { DEFAULT_PIPE_TYPE, allPipeTypes, allTaskTypes } from "../pipeTypes.js";
-import { localeOf, localizePipeType, localizeTaskType } from "../i18n.js";
-import { type Req } from "./shared.js";
+import { one, query } from "./db.js";
+import { bad } from "./errors.js";
+import { DEFAULT_PIPE_TYPE, allPipeTypes, allTaskTypes } from "./pipeTypes.js";
+import { localeOf, localizePipeType, localizeTaskType } from "./i18n.js";
+import { type Req } from "./routes-shared.js";
 
 export async function pipeRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

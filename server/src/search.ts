@@ -3,7 +3,7 @@
  * values, linked document, comments or number (TP-123). Full text in PostgreSQL (task_search, see the schema);
  * access is checked in the query itself, with the rule of taskPermissions.
  */
-import { query } from "./db.js";
+import { query, type Row } from "./db.js";
 import { SPACE_NAME, TASK_LABELS, isConfidential, taskVisibleSql, teamOnlyKinds } from "./access.js";
 import { TASK_KEY_PREFIX } from "./git.js";
 import { localize, type Locale } from "./i18n.js";
@@ -45,6 +45,45 @@ export function taskNumber(q: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Excerpts of what matched besides the title; none for confidential tasks, whose content stays on their page. */
+async function snippetsOf(rows: Row[], cfg: string, tsq: string): Promise<Map<string, string>> {
+  const open = rows.filter((t) => !isConfidential(t)).map((t) => t.id);
+  const snippets = new Map<string, string>();
+  if (!open.length) return snippets;
+  const res = await query(
+    `SELECT x.id, ts_headline($1::regconfig, x.body, to_tsquery($1::regconfig, $2), $4) AS snippet
+     FROM (SELECT id, translate(concat_ws(' … ', p.b, p.c, p.d), chr(2) || chr(3), '') AS body
+           FROM unnest($3::uuid[]) id, task_search_parts(id) p) x
+     WHERE to_tsvector($1::regconfig, x.body) @@ to_tsquery($1::regconfig, $2)`,
+    [cfg, tsq, open, HEADLINE]
+  );
+  for (const r of res.rows) snippets.set(r.id, r.snippet);
+  return snippets;
+}
+
+function presentHit(t: Row, lang: Locale, snippets: Map<string, string>) {
+  return {
+    id: t.id,
+    number: t.number,
+    key: `${TASK_KEY_PREFIX}-${t.number}`,
+    title: t.title,
+    status: t.status,
+    taskType: t.task_type,
+    space: { id: t.space_id, name: t.space_name, kind: t.space_kind },
+    pipe: t.pipe_id ? { id: t.pipe_id, name: t.pipe_name, archived: t.pipe_archived } : null,
+    // Board column; none in an incoming bucket.
+    column: t.pipe_id ? localize(lang, resolveStage(t.pipe_kind, t.stage, t.status).label) : null,
+    owner: t.owner_id ? { id: t.owner_id, name: t.owner_name, avatarUrl: t.owner_avatar } : null,
+    priority: t.priority ?? null,
+    labels: t.labels ?? [],
+    confidential: isConfidential(t),
+    snippet: snippets.get(t.id) ?? null,
+  };
+}
+
+/** Filters of a search, given to the query as $6 to $10. */
+const filterParams = (f: SearchFilters) => [f.status ?? null, f.owner ?? null, f.type ?? null, f.label ?? null, f.priority ?? null];
+
 export async function searchTasks(userId: string, lang: Locale, q: string, filters: SearchFilters = {}) {
   const tsq = prefixQuery(q);
   if (!tsq) return [];
@@ -77,39 +116,9 @@ export async function searchTasks(userId: string, lang: Locale, q: string, filte
        AND ($10::int IS NULL OR COALESCE(t.priority, 0) = $10)
      ORDER BY h.rank DESC, t.updated_at DESC
      LIMIT ${SEARCH_LIMIT}`,
-    [userId, cfg, tsq, taskNumber(q), teamOnlyKinds(), filters.status ?? null, filters.owner ?? null, filters.type ?? null,
-     filters.label ?? null, filters.priority ?? null]
+    [userId, cfg, tsq, taskNumber(q), teamOnlyKinds(), ...filterParams(filters)]
   );
 
-  // Excerpts of what matched besides the title; none for confidential tasks, whose content stays on their page.
-  const open = rows.filter((t) => !isConfidential(t)).map((t) => t.id);
-  const snippets = new Map<string, string>();
-  if (open.length) {
-    const res = await query(
-      `SELECT x.id, ts_headline($1::regconfig, x.body, to_tsquery($1::regconfig, $2), $4) AS snippet
-       FROM (SELECT id, translate(concat_ws(' … ', p.b, p.c, p.d), chr(2) || chr(3), '') AS body
-             FROM unnest($3::uuid[]) id, task_search_parts(id) p) x
-       WHERE to_tsvector($1::regconfig, x.body) @@ to_tsquery($1::regconfig, $2)`,
-      [cfg, tsq, open, HEADLINE]
-    );
-    for (const r of res.rows) snippets.set(r.id, r.snippet);
-  }
-
-  return rows.map((t) => ({
-    id: t.id,
-    number: t.number,
-    key: `${TASK_KEY_PREFIX}-${t.number}`,
-    title: t.title,
-    status: t.status,
-    taskType: t.task_type,
-    space: { id: t.space_id, name: t.space_name, kind: t.space_kind },
-    pipe: t.pipe_id ? { id: t.pipe_id, name: t.pipe_name, archived: t.pipe_archived } : null,
-    // Board column; none in an incoming bucket.
-    column: t.pipe_id ? localize(lang, resolveStage(t.pipe_kind, t.stage, t.status).label) : null,
-    owner: t.owner_id ? { id: t.owner_id, name: t.owner_name, avatarUrl: t.owner_avatar } : null,
-    priority: t.priority ?? null,
-    labels: t.labels ?? [],
-    confidential: isConfidential(t),
-    snippet: snippets.get(t.id) ?? null,
-  }));
+  const snippets = await snippetsOf(rows, cfg, tsq);
+  return rows.map((t) => presentHit(t, lang, snippets));
 }

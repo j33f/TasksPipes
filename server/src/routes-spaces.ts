@@ -1,9 +1,9 @@
 /** Spaces: the personal one and teams, their members. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { one, query, tx } from "../db.js";
-import { bad, notFound } from "../errors.js";
-import { SPACE_NAME, TASK_SELECT } from "../access.js";
-import { type Req, uuid, optUuid, text, color, icon, getSpace, presentTask, presentPipe, PIPE_COUNTS, ensureUser, assertSignedInOnce, requireTeamAdmin, assertAdminRemains } from "./shared.js";
+import { one, query, tx } from "./db.js";
+import { bad, notFound } from "./errors.js";
+import { SPACE_NAME, TASK_SELECT } from "./access.js";
+import { type Req, uuid, optUuid, text, color, icon, getSpace, presentTask, presentPipe, PIPE_COUNTS, ensureUser, assertSignedInOnce, requireTeamAdmin, assertAdminRemains } from "./routes-shared.js";
 
 export async function spaceRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

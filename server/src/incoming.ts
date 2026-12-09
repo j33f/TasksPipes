@@ -1,7 +1,7 @@
 /**
  * Incoming webhooks: another application (a form, a CRM, Zapier, n8n, a script…) creates tasks in a pipe by POSTing to
  * /hooks/incoming/<token> (routes.ts gitWebhooks). The pipe's member who set it up is the author: the task is made as
- * them, through createTask (routes/shared.ts, given by routes.ts), with every check of the API. Authenticated by the secret, in a header (X-TasksPipes-Token,
+ * them, through createTask (routes-shared.ts, given by routes.ts), with every check of the API. Authenticated by the secret, in a header (X-TasksPipes-Token,
  * or Authorization: Bearer), or by a signature of the body (X-TasksPipes-Signature: sha256=<HMAC of the body>).
  * The body is JSON (or a form): title, description, dueDate, priority, externalId — or other names, picked out by the
  * webhook's templates ("Lead: {{contact.name}}"). An externalId seen before makes no second task.
@@ -28,7 +28,7 @@ const MAX_TEMPLATE = 2000;
 /** A task's worth of text: far more is not a task (and is not parsed). */
 const MAX_BODY = 256 * 1024;
 
-/** createTask (routes/shared.ts), given by routes.ts, which imports this module. */
+/** createTask (routes-shared.ts), given by routes.ts, which imports this module. */
 export type CreateTask = (uid: string, byName: string, b: Record<string, any>) => Promise<string>;
 
 /** The templates as one may set them: known fields only, text, not too long. */

@@ -1,26 +1,26 @@
 /** Tasks. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { one, pool, query, tx, type Queryable, type Row } from "../db.js";
-import { HttpError, bad, forbidden, notFound } from "../errors.js";
-import { pipeTypeById, resolveStage, taskTypeById } from "../pipeTypes.js";
-import { stepTimes } from "../reports.js";
-import { TASK_KEY_PREFIX } from "../git.js";
-import { cleanFields } from "../fields.js";
-import { localeOf, localize } from "../i18n.js";
-import { notifySpace } from "../realtime.js";
-import { assertEditable } from "../locks.js";
-import { newMentions } from "../mentions.js";
-import { presentRecurrence } from "../recurrence.js";
-import { LIMITS, rateLimited } from "../rate-limit.js";
-import { assistDiscussion, assistQuestions, assistTask, cleanExchange, rephrase } from "../assistant.js";
-import { cleanLabelIds, cleanPriority, keepSpaceLabels, setTaskLabels } from "../labels.js";
-import { cleanPoints } from "../points.js";
-import { cleanSprintId, sprintChange } from "../sprints.js";
-import { cleanEstimate } from "../worklog.js";
-import { dependenciesOf } from "../dependencies.js";
-import { type Target } from "../pipe-io.js";
-import { getTaskRow, isConfidential, memberRole, spaceVisible } from "../access.js";
-import { type Status, UUID, type Req, uuid, optUuid, text, dateOrNull, startDateOrNull, checkDates, status, docOrNull, taskType, assertTaskTypeUsable, personalSpaceId, presentTask, loadTaskFor, loadPipeFor, snapshot, recordEvent, skipActor, leftSprint, movedWhileBlocked, nextPosition, getEvents, getItems, ensureUser, keptAssignee, checkAssignee, commentTask, cleanAssigneeAgent, assertReachable, assertStaysInSpace, createTask } from "./shared.js";
+import { one, pool, query, tx, type Queryable, type Row } from "./db.js";
+import { HttpError, bad, forbidden, notFound } from "./errors.js";
+import { pipeTypeById, resolveStage, taskTypeById } from "./pipeTypes.js";
+import { stepTimes } from "./reports.js";
+import { TASK_KEY_PREFIX } from "./git.js";
+import { cleanFields } from "./fields.js";
+import { localeOf, localize } from "./i18n.js";
+import { notifySpace } from "./realtime.js";
+import { assertEditable } from "./locks.js";
+import { newMentions } from "./mentions.js";
+import { presentRecurrence } from "./recurrence.js";
+import { LIMITS, rateLimited } from "./rate-limit.js";
+import { assistDiscussion, assistQuestions, assistTask, cleanExchange, rephrase } from "./assistant.js";
+import { cleanLabelIds, cleanPriority, keepSpaceLabels, setTaskLabels } from "./labels.js";
+import { cleanPoints } from "./points.js";
+import { cleanSprintId, sprintChange } from "./sprints.js";
+import { cleanEstimate } from "./worklog.js";
+import { dependenciesOf } from "./dependencies.js";
+import { type Target } from "./pipe-io.js";
+import { getTaskRow, isConfidential, memberRole, spaceVisible } from "./access.js";
+import { type Status, UUID, type Req, uuid, optUuid, text, dateOrNull, startDateOrNull, checkDates, status, docOrNull, taskType, assertTaskTypeUsable, personalSpaceId, presentTask, loadTaskFor, loadPipeFor, snapshot, recordEvent, skipActor, leftSprint, movedWhileBlocked, nextPosition, getEvents, getItems, ensureUser, keptAssignee, checkAssignee, commentTask, cleanAssigneeAgent, assertReachable, assertStaysInSpace, createTask } from "./routes-shared.js";
 
 export async function taskRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

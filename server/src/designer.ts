@@ -115,28 +115,29 @@ function assistantRules(b: Record<string, unknown>): { assistant?: string } {
   return assistant ? { assistant } : {};
 }
 
+/** One field of a task type: name, type, choices of a list, help. */
+function cleanFieldDef(x: unknown): Field & { id?: unknown } {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const label = str(o.label, "Field name", { required: true, max: 80 });
+  const type = o.type as FieldType;
+  if (!FIELD_TYPES.includes(type)) throw bad("Field “{name}”: invalid type", { name: label });
+  const field: Omit<Field, "id"> & { id?: unknown } = { id: o.id, label, type };
+  if (type === "select" || type === "multiselect") {
+    const options = [...new Set(list(o.options, "Choices", 50).map((v) => str(v, "Choice", { max: 100 })).filter(Boolean))];
+    if (!options.length) throw bad("Field “{name}”: add at least one choice", { name: label });
+    field.options = options;
+  }
+  const hint = str(o.hint, "Help", { max: 300 });
+  if (hint) field.hint = hint;
+  return field as Field & { id?: unknown };
+}
+
 export function validateTaskType(input: unknown, previous?: TaskType): Definition<TaskType> {
   const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const rawFields = list(b.fields, "Fields", 40).map((x, i) => {
-    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-    const label = str(o.label, "Field name", { required: true, max: 80 });
-    const type = o.type as FieldType;
-    if (!FIELD_TYPES.includes(type)) throw bad("Field “{name}”: invalid type", { name: label });
-    const field: Omit<Field, "id"> & { id?: unknown } = { id: o.id, label, type };
-    if (type === "select" || type === "multiselect") {
-      const options = [...new Set(list(o.options, "Choices", 50).map((v) => str(v, "Choice", { max: 100 })).filter(Boolean))];
-      if (!options.length) throw bad("Field “{name}”: add at least one choice", { name: label });
-      field.options = options;
-    }
-    const hint = str(o.hint, "Help", { max: 300 });
-    if (hint) field.hint = hint;
-    return field as Field & { id?: unknown };
-  });
-  const fields: Field[] = withIds(rawFields, "field");
+  const fields: Field[] = withIds(list(b.fields, "Fields", 40).map(cleanFieldDef), "field");
   // The values already saved must stay readable: an existing field keeps its type.
   for (const f of fields) {
-    const before = previous?.fields.find((p) => p.id === f.id);
-    if (before && before.type !== f.type) {
+    if (previous?.fields.some((p) => p.id === f.id && p.type !== f.type)) {
       throw bad("Field “{name}”: its type can no longer change (tasks may use it). Create a new field instead.", { name: f.label });
     }
   }

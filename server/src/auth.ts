@@ -448,18 +448,73 @@ const noOutline: OutlineCall = async () => {
   throw new OutlineError(401, "Not signed in");
 };
 
+interface SignupMail {
+  lang: Locale;
+  subject: string;
+  lines: string[];
+  link: string;
+}
+
+/**
+ * What a sign-up sends to the address: how to sign in to the account it already has, the link that gets an unused
+ * invitation back, a sign-in link, or (a new account made) the link that confirms it. A disabled account gets nothing.
+ */
+async function signupMail(existing: Row | null | undefined, lang: Locale, name: string, email: string): Promise<SignupMail | null> {
+  if (!existing) return newAccountMail(lang, name, email);
+  const l: Locale = existing.locale ?? lang;
+  const hello = tr(l, "Hello {name},", { name: existing.name });
+  const login = `${config.appUrl}/login`;
+  if (existing.auth_kind === "oidc" && !existing.by_email) {
+    return { lang: l, subject: tr(l, "Welcome to TasksPipes"), link: login, lines: [hello, tr(l, "You already have an account on TasksPipes: sign in with {provider}.", { provider: config.oidc.name })] };
+  }
+  if (existing.auth_kind === "outline" && !existing.by_email) {
+    return { lang: l, subject: tr(l, "Welcome to TasksPipes"), link: login, lines: [hello, tr(l, "You already have an account on TasksPipes with your Outline account: sign in with Outline.")] };
+  }
+  // An invitation never used: signing up gets the account back, once the link proves the address.
+  if (existing.disabled_reason === "unused_invitation") {
+    const link = await createLoginLink(existing.id, SIGNUP_LINK_HOURS * 60, { reactivates: true });
+    return { lang: l, subject: tr(l, "Welcome to TasksPipes"), link, lines: [hello, ...confirmLines(l)] };
+  }
+  if (existing.disabled_at) return null;
+  const link = await createLoginLink(existing.id, LOGIN_LINK_MINUTES);
+  return {
+    lang: l, subject: tr(l, "Your TasksPipes sign-in link"), link,
+    lines: [hello, tr(l, "Here is your link to sign in to TasksPipes. It is valid for {minutes} minutes and works only once.", { minutes: LOGIN_LINK_MINUTES }), tr(l, "If you did not ask for this link, just ignore this e-mail.")],
+  };
+}
+
+const confirmLines = (l: Locale) => [
+  tr(l, "Your account is ready. This link confirms your address and signs you in; it is valid for {hours} hours and works only once.", { hours: SIGNUP_LINK_HOURS }),
+  tr(l, "If you did not ask for this link, just ignore this e-mail."),
+];
+
+/** A new account, with its personal space, and the link that confirms the address. */
+async function newAccountMail(lang: Locale, name: string, email: string): Promise<SignupMail> {
+  const user = await tx(async (client) => {
+    const u = await one(
+      `INSERT INTO users (id, name, email, auth_kind, locale) VALUES (gen_uuidv7(), $1, $2, 'email', NULL) RETURNING id`,
+      [name, email],
+      client
+    );
+    await ensurePersonalSpace(client, u!.id, lang);
+    return u!;
+  });
+  const link = await createLoginLink(user.id, SIGNUP_LINK_HOURS * 60);
+  return { lang, subject: tr(lang, "Welcome to TasksPipes"), link, lines: [tr(lang, "Hello {name},", { name }), ...confirmLines(lang)] };
+}
+
 async function auth(app: FastifyInstance) {
   app.decorateRequest("user", null);
   app.decorateRequest("outline", noOutline);
   app.decorateRequest("outlineUrl", "");
-  app.addHook("onRequest", async (req) => {
+  app.addHook("onRequest", async function defaultOutlineServer(req) {
     req.outlineUrl = config.outlineUrl;
   });
 
   // Loads the session (if any) on every request; on the public API, an access token instead.
   app.decorateRequest("apiToken", null);
   app.decorateRequest("apiTokenRefused", false);
-  app.addHook("onRequest", async (req) => {
+  app.addHook("onRequest", async function identify(req) {
     const path = req.url.split("?")[0];
     if ((req.url.startsWith(`${V1}/`) || path === "/mcp" || path === "/mcp/events") && req.headers.authorization) {
       const t = await tokenUser(req.headers.authorization);
@@ -492,16 +547,18 @@ async function auth(app: FastifyInstance) {
     req.outlineUrl = session.outline_url ?? config.outlineUrl;
   });
 
-  app.get("/api/auth/config", async () => ({
-    oauth: config.oauthEnabled,
-    apiKey: config.allowApiKeyLogin,
-    // With OAuth set up, the login page signs in with this server without asking for one.
-    outlineUrl: config.oauthEnabled ? config.outlineUrl : null,
-    mail: mailEnabled(),
-    signup: config.allowEmailSignup && mailEnabled(),
-    // Company sign-in (OpenID Connect): the button's label.
-    oidc: config.oidc.enabled ? { name: config.oidc.name } : null,
-  }));
+  app.get("/api/auth/config", async function getApiAuthConfig() {
+    return {
+      oauth: config.oauthEnabled,
+      apiKey: config.allowApiKeyLogin,
+      // With OAuth set up, the login page signs in with this server without asking for one.
+      outlineUrl: config.oauthEnabled ? config.outlineUrl : null,
+      mail: mailEnabled(),
+      signup: config.allowEmailSignup && mailEnabled(),
+      // Company sign-in (OpenID Connect): the button's label.
+      oidc: config.oidc.enabled ? { name: config.oidc.name } : null,
+    };
+  });
 
   // ----- Sign-up with an e-mail address and a name -----------------------------
 
@@ -522,55 +579,10 @@ async function auth(app: FastifyInstance) {
        ORDER BY ${signsInWithEmail("$1")} DESC, auth_kind = 'email' DESC LIMIT 1`,
       [email]
     );
-    const send = (l: Locale, subject: string, lines: string[], link: string, label: string) =>
-      sendLinkMail(l, email, subject, lines, { label, url: link }).catch((err) => req.log.error({ err }, "Sign-up e-mail failed"));
-    if (existing?.auth_kind === "oidc" && !existing.by_email) {
-      const l: Locale = existing.locale ?? lang;
-      await send(l, tr(l, "Welcome to TasksPipes"), [
-        tr(l, "Hello {name},", { name: existing.name }),
-        tr(l, "You already have an account on TasksPipes: sign in with {provider}.", { provider: config.oidc.name }),
-      ], `${config.appUrl}/login`, tr(l, "Sign in"));
-    } else if (existing?.auth_kind === "outline" && !existing.by_email) {
-      const l: Locale = existing.locale ?? lang;
-      await send(l, tr(l, "Welcome to TasksPipes"), [
-        tr(l, "Hello {name},", { name: existing.name }),
-        tr(l, "You already have an account on TasksPipes with your Outline account: sign in with Outline."),
-      ], `${config.appUrl}/login`, tr(l, "Sign in"));
-    } else if (existing?.disabled_reason === "unused_invitation") {
-      // An invitation never used: signing up gets the account back, once the link proves the address.
-      const l: Locale = existing.locale ?? lang;
-      const link = await createLoginLink(existing.id, SIGNUP_LINK_HOURS * 60, { reactivates: true });
-      await send(l, tr(l, "Welcome to TasksPipes"), [
-        tr(l, "Hello {name},", { name: existing.name }),
-        tr(l, "Your account is ready. This link confirms your address and signs you in; it is valid for {hours} hours and works only once.", { hours: SIGNUP_LINK_HOURS }),
-        tr(l, "If you did not ask for this link, just ignore this e-mail."),
-      ], link, tr(l, "Sign in"));
-    } else if (existing?.disabled_at) {
-      // Any other disabled account gets nothing.
-    } else if (existing) {
-      const l: Locale = existing.locale ?? lang;
-      const link = await createLoginLink(existing.id, LOGIN_LINK_MINUTES);
-      await send(l, tr(l, "Your TasksPipes sign-in link"), [
-        tr(l, "Hello {name},", { name: existing.name }),
-        tr(l, "Here is your link to sign in to TasksPipes. It is valid for {minutes} minutes and works only once.", { minutes: LOGIN_LINK_MINUTES }),
-        tr(l, "If you did not ask for this link, just ignore this e-mail."),
-      ], link, tr(l, "Sign in"));
-    } else {
-      const user = await tx(async (client) => {
-        const u = await one(
-          `INSERT INTO users (id, name, email, auth_kind, locale) VALUES (gen_uuidv7(), $1, $2, 'email', NULL) RETURNING id`,
-          [name, email],
-          client
-        );
-        await ensurePersonalSpace(client, u!.id, lang);
-        return u!;
-      });
-      const link = await createLoginLink(user.id, SIGNUP_LINK_HOURS * 60);
-      await send(lang, tr(lang, "Welcome to TasksPipes"), [
-        tr(lang, "Hello {name},", { name }),
-        tr(lang, "Your account is ready. This link confirms your address and signs you in; it is valid for {hours} hours and works only once.", { hours: SIGNUP_LINK_HOURS }),
-        tr(lang, "If you did not ask for this link, just ignore this e-mail."),
-      ], link, tr(lang, "Sign in"));
+    const mail = await signupMail(existing, lang, name, email);
+    if (mail) {
+      await sendLinkMail(mail.lang, email, mail.subject, mail.lines, { label: tr(mail.lang, "Sign in"), url: mail.link })
+        .catch((err) => req.log.error({ err }, "Sign-up e-mail failed"));
     }
     return { ok: true };
   });

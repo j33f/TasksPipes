@@ -33,21 +33,21 @@ import { sendSprintReport } from "./sprint-report.js";
 import { exportSprintToOutline, outlineReportRoutes } from "./outline-reports.js";
 import { pokerRoutes } from "./poker.js";
 import { TASK_SELECT, getTaskRow } from "./access.js";
-import { MAX_FILE_SIZE, type Req, text, status, personalSpaceId, presentTask, loadTaskFor, loadPipeFor, snapshot, recordEvent, getEvents, hasAgent, createTask } from "./routes/shared.js";
-import { accountSettingsRoutes } from "./routes/account.js";
-import { invitationRoutes } from "./routes/invitations.js";
-import { homeRoutes } from "./routes/home.js";
-import { spaceRoutes } from "./routes/spaces.js";
-import { pipeRoutes } from "./routes/pipes.js";
-import { designerRoutes } from "./routes/designer.js";
-import { pipeIoRoutes } from "./routes/pipe-io.js";
-import { taskRoutes } from "./routes/tasks.js";
-import { taskPartRoutes } from "./routes/task-parts.js";
-import { pipeIntegrationRoutes } from "./routes/pipe-integrations.js";
-import { documentRoutes } from "./routes/documents.js";
+import { MAX_FILE_SIZE, type Req, text, status, personalSpaceId, presentTask, loadTaskFor, loadPipeFor, snapshot, recordEvent, getEvents, hasAgent, createTask } from "./routes-shared.js";
+import { accountSettingsRoutes } from "./routes-account.js";
+import { invitationRoutes } from "./routes-invitations.js";
+import { homeRoutes } from "./routes-home.js";
+import { spaceRoutes } from "./routes-spaces.js";
+import { pipeRoutes } from "./routes-pipes.js";
+import { designerRoutes } from "./routes-designer.js";
+import { pipeIoRoutes } from "./routes-pipe-io.js";
+import { taskRoutes } from "./routes-tasks.js";
+import { taskPartRoutes } from "./routes-task-parts.js";
+import { pipeIntegrationRoutes } from "./routes-pipe-integrations.js";
+import { documentRoutes } from "./routes-documents.js";
 
 // Used by other modules (index.ts, tests), as before the routes were split.
-export { commentTask, recordOccurrence } from "./routes/shared.js";
+export { commentTask, recordOccurrence } from "./routes-shared.js";
 
 // ---------------------------------------------------------------------------
 // Routes (mounted under /api, all require a session)
@@ -97,7 +97,7 @@ export async function apiRoutes(app: FastifyInstance) {
     },
   });
 
-  app.get("/me", async (req) => {
+  app.get("/me", async function getMe(req) {
     // An account that follows its browser's language: keep it, so that e-mails and reports come in it too.
     const seen = req.headers["x-locale"];
     if (!req.user!.locale && typeof seen === "string" && isLocale(seen)) {
@@ -129,13 +129,13 @@ export async function apiRoutes(app: FastifyInstance) {
     };
   });
 
-  app.put("/me/notifications", async (req: Req) => {
+  app.put("/me/notifications", async function putMeNotifications(req: Req) {
     // Without e-mail, the choices still apply to push notifications, for those who turned them on.
     if (!notificationState.enabled && !(await hasDevices(me(req)))) throw notFound("Not found");
     return { notificationPrefs: await savePrefs(me(req), cleanPrefs(req.body)) };
   });
 
-  // The routes, by domain (routes/*.ts).
+  // The routes, by domain (routes-*.ts).
   await app.register(accountSettingsRoutes);
   await app.register(invitationRoutes);
   await app.register(homeRoutes);
@@ -203,7 +203,7 @@ export async function gitWebhooks(app: FastifyInstance) {
   app.removeAllContentTypeParsers();
   app.addContentTypeParser("*", { parseAs: "buffer", bodyLimit: 10 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 
-  app.post<{ Params: { provider: string; token: string } }>("/hooks/:provider/:token", rateLimited(LIMITS.webhook), async (req, reply) => {
+  app.post<{ Params: { provider: string; token: string } }>("/hooks/:provider/:token", rateLimited(LIMITS.webhook), async function postHooks(req, reply) {
     const provider = req.params.provider as Provider | "incoming";
     if (!PROVIDERS.includes(provider as Provider) && provider !== "incoming") return reply.code(404).send({ error: "Not found" });
     const integ = await one(

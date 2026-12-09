@@ -26,30 +26,50 @@ export function guessSeparator(text: string): Separator {
  */
 export function parseCsv(text: string, sep: Separator = guessSeparator(text)): string[][] {
   const s = text.replace(/^\uFEFF/, "");
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
+  const p: CsvState = { rows: [], row: [], cell: "", quoted: false };
   for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (quoted) {
-      if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; }
-      else if (c === '"') quoted = false;
-      else cell += c;
-    } else if (c === '"' && cell === "") quoted = true;
-    else if (c === sep) { row.push(cell); cell = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && s[i + 1] === "\n") i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += c;
+    if (p.quoted) i = quotedChar(p, s, i);
+    else i = plainChar(p, s, i, sep);
   }
-  row.push(cell);
-  rows.push(row);
-  while (rows.length && rows[rows.length - 1].every((x) => x === "")) rows.pop();
-  return rows;
+  p.row.push(p.cell);
+  p.rows.push(p.row);
+  while (p.rows.length && p.rows[p.rows.length - 1].every((x) => x === "")) p.rows.pop();
+  return p.rows;
+}
+
+interface CsvState {
+  rows: string[][];
+  row: string[];
+  cell: string;
+  quoted: boolean;
+}
+
+/** A character inside quotes: a doubled quote is one quote, a single one ends the quotes. The index reached. */
+function quotedChar(p: CsvState, s: string, i: number): number {
+  const c = s[i];
+  if (c !== '"') p.cell += c;
+  else if (s[i + 1] === '"') {
+    p.cell += '"';
+    return i + 1;
+  } else p.quoted = false;
+  return i;
+}
+
+/** A character outside quotes: opening quote, separator, end of line (\n, \r or \r\n) or text. The index reached. */
+function plainChar(p: CsvState, s: string, i: number, sep: string): number {
+  const c = s[i];
+  if (c === '"' && p.cell === "") p.quoted = true;
+  else if (c === sep) {
+    p.row.push(p.cell);
+    p.cell = "";
+  } else if (c === "\n" || c === "\r") {
+    p.row.push(p.cell);
+    p.rows.push(p.row);
+    p.row = [];
+    p.cell = "";
+    if (c === "\r" && s[i + 1] === "\n") return i + 1;
+  } else p.cell += c;
+  return i;
 }
 
 /** One cell: quoted when needed; a value a spreadsheet would run as a formula starts with a quote mark instead. */

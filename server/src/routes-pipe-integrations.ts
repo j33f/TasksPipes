@@ -1,15 +1,15 @@
 /** Reports of a pipe, and its Git integrations (GitHub / GitLab webhooks). */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { config } from "../config.js";
-import { one, query, type Row } from "../db.js";
-import { bad, forbidden, notFound } from "../errors.js";
-import { latestReportDay, latestReportWeek, pipeDailyReport, pipeWeeklyReport, reportDay } from "../reports.js";
-import { lastWeekday } from "../time.js";
-import { PROVIDERS } from "../git.js";
+import { config } from "./config.js";
+import { one, query, type Row } from "./db.js";
+import { bad, forbidden, notFound } from "./errors.js";
+import { latestReportDay, latestReportWeek, pipeDailyReport, pipeWeeklyReport, reportDay } from "./reports.js";
+import { lastWeekday } from "./time.js";
+import { PROVIDERS } from "./git.js";
 import crypto from "node:crypto";
-import { decrypt, encrypt } from "../auth.js";
-import { cleanTemplates } from "../incoming.js";
-import { type Req, loadPipeFor } from "./shared.js";
+import { decrypt, encrypt } from "./auth.js";
+import { cleanTemplates } from "./incoming.js";
+import { type Req, loadPipeFor } from "./routes-shared.js";
 
 export async function pipeIntegrationRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

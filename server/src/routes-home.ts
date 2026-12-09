@@ -1,15 +1,15 @@
 /** The home page and the search. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { one, query } from "../db.js";
-import { HttpError, bad, notFound } from "../errors.js";
-import { localeOf } from "../i18n.js";
-import { mentionable, mentionableNew } from "../mentions.js";
-import { LIMITS, rateLimited } from "../rate-limit.js";
-import { searchTasks } from "../search.js";
-import { assistSearch } from "../assistant.js";
-import { type Person } from "../pipe-io.js";
-import { TASK_SELECT, memberRole, spaceVisible, taskVisibleSql, teamOnlyKinds } from "../access.js";
-import { CALENDAR_DAYS, CALENDAR_LIMIT, UUID, type Req, uuid, optUuid, text, status, searchPriority, presentTask, calendarOccurrences, loadTaskFor } from "./shared.js";
+import { one, query } from "./db.js";
+import { HttpError, bad, notFound } from "./errors.js";
+import { localeOf } from "./i18n.js";
+import { mentionable, mentionableNew } from "./mentions.js";
+import { LIMITS, rateLimited } from "./rate-limit.js";
+import { searchTasks } from "./search.js";
+import { assistSearch } from "./assistant.js";
+import { type Person } from "./pipe-io.js";
+import { TASK_SELECT, memberRole, spaceVisible, taskVisibleSql, teamOnlyKinds } from "./access.js";
+import { CALENDAR_DAYS, CALENDAR_LIMIT, UUID, type Req, uuid, optUuid, text, status, searchPriority, presentTask, calendarOccurrences, loadTaskFor } from "./routes-shared.js";
 
 export async function homeRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;

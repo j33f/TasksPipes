@@ -56,44 +56,59 @@ const discordText = (s: string) => s.replace(/([\\[\]*_`~|])/g, "\\$1");
 /** The body posted to the channel, for a format other than "json". */
 export function chatBody(format: Exclude<Format, "json">, lang: Locale, d: Delivery): object {
   const quote = d.event === "task.commented" && d.comment ? excerpt(d.comment) : null;
-  if (format === "slack") {
-    const task = d.task ? `<${d.task.url}|${slackText(`${d.task.key} ${d.task.title}`)}>` : d.sprint ? `<${d.sprint.url}|${slackText(d.sprint.name)}>` : "";
-    const text = slackText(sentence(lang, d, "\u0000")).replace("\u0000", task);
-    return {
-      text,
-      blocks: [
-        { type: "section", text: { type: "mrkdwn", text } },
-        ...(quote ? [{ type: "section", text: { type: "mrkdwn", text: `> ${slackText(quote).replace(/\n/g, "\n> ")}` } }] : []),
-      ],
-    };
-  }
-  if (format === "discord") {
-    const task = d.task ? `[${discordText(`${d.task.key} ${d.task.title}`)}](${d.task.url})` : d.sprint ? `[${discordText(d.sprint.name)}](${d.sprint.url})` : "";
-    const text = discordText(sentence(lang, d, "\u0000")).replace("\u0000", task);
+  return CHAT_BODIES[format](lang, d, quote);
+}
+
+/** The task's (else the sprint's) link, then the sentence with it, in a chat's own markup. */
+function chatText(escape: (s: string) => string, link: (label: string, url: string) => string, lang: Locale, d: Delivery) {
+  const target = d.task ? link(escape(`${d.task.key} ${d.task.title}`), d.task.url) : d.sprint ? link(escape(d.sprint.name), d.sprint.url) : "";
+  return escape(sentence(lang, d, "\u0000")).replace("\u0000", target);
+}
+
+const markdownLink = (label: string, url: string) => `[${label}](${url})`;
+const quoted = (s: string) => `> ${s.replace(/\n/g, "\n> ")}`;
+
+/** The message of each chat. */
+const CHAT_BODIES: Record<Exclude<Format, "json">, (lang: Locale, d: Delivery, quote: string | null) => object> = {
+  slack: (lang, d, quote) => {
+    const text = chatText(slackText, (label, url) => `<${url}|${label}>`, lang, d);
+    const blocks = [{ type: "section", text: { type: "mrkdwn", text } }];
+    if (quote) blocks.push({ type: "section", text: { type: "mrkdwn", text: quoted(slackText(quote)) } });
+    return { text, blocks };
+  },
+  discord: (lang, d, quote) => {
+    const text = chatText(discordText, markdownLink, lang, d);
     // No @everyone, role or user ping from a task's title or a comment.
-    return { content: quote ? `${text}\n> ${discordText(quote).replace(/\n/g, "\n> ")}` : text, allowed_mentions: { parse: [] } };
-  }
-  const task = d.task ? `[${markdownText(`${d.task.key} ${d.task.title}`)}](${d.task.url})` : d.sprint ? `[${markdownText(d.sprint.name)}](${d.sprint.url})` : "";
-  const text = markdownText(sentence(lang, d, "\u0000")).replace("\u0000", task);
-  if (format === "mattermost") {
-    return { text: quote ? `${text}\n> ${markdownText(quote).replace(/\n/g, "\n> ")}` : text };
-  }
+    return { content: quote ? `${text}\n${quoted(discordText(quote))}` : text, allowed_mentions: { parse: [] } };
+  },
+  mattermost: (lang, d, quote) => {
+    const text = chatText(markdownText, markdownLink, lang, d);
+    return { text: quote ? `${text}\n${quoted(markdownText(quote))}` : text };
+  },
   // Teams: an Adaptive Card, as Workflows incoming webhooks expect it.
-  return {
-    type: "message",
-    attachments: [{
-      contentType: "application/vnd.microsoft.card.adaptive",
-      content: {
-        $schema: "http://adaptivecards.io/schemas/adaptive-card.json",
-        type: "AdaptiveCard",
-        version: "1.4",
-        body: [
-          { type: "TextBlock", text, wrap: true },
-          ...(quote ? [{ type: "TextBlock", text: markdownText(quote), wrap: true, isSubtle: true }] : []),
-        ],
-        ...(d.task ? { actions: [{ type: "Action.OpenUrl", title: tr(lang, "Open the task"), url: d.task.url }] } : {}),
-        ...(!d.task && d.sprint ? { actions: [{ type: "Action.OpenUrl", title: tr(lang, "Open the pipe"), url: d.sprint.url }] } : {}),
-      },
-    }],
-  };
+  teams: (lang, d, quote) => {
+    const text = chatText(markdownText, markdownLink, lang, d);
+    const body: Record<string, unknown>[] = [{ type: "TextBlock", text, wrap: true }];
+    if (quote) body.push({ type: "TextBlock", text: markdownText(quote), wrap: true, isSubtle: true });
+    return {
+      type: "message",
+      attachments: [{
+        contentType: "application/vnd.microsoft.card.adaptive",
+        content: {
+          $schema: "http://adaptivecards.io/schemas/adaptive-card.json",
+          type: "AdaptiveCard",
+          version: "1.4",
+          body,
+          ...teamsAction(lang, d),
+        },
+      }],
+    };
+  },
+};
+
+/** The card's button: open the task, else the sprint's pipe. */
+function teamsAction(lang: Locale, d: Delivery) {
+  if (d.task) return { actions: [{ type: "Action.OpenUrl", title: tr(lang, "Open the task"), url: d.task.url }] };
+  if (d.sprint) return { actions: [{ type: "Action.OpenUrl", title: tr(lang, "Open the pipe"), url: d.sprint.url }] };
+  return {};
 }

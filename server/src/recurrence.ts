@@ -67,11 +67,13 @@ export function monthlyDay(rule: Monthly, y: number, m: number): string {
 /** The first date of the rule strictly after `after`, counting periods from `start` (the first occurrence). */
 export function nextDate(rule: Rule, start: string, after: string): string {
   const n = Math.max(1, rule.interval);
-  if (rule.freq === "daily") {
-    const k = Math.max(0, Math.floor(daysBetween(start, after) / n) + 1);
-    return addDays(start, k * n);
-  }
-  if (rule.freq === "weekly") {
+  return NEXT_DATE[rule.freq](rule, start, after, n);
+}
+
+/** The next date of each kind of rule. */
+const NEXT_DATE: Record<Rule["freq"], (rule: Rule, start: string, after: string, n: number) => string> = {
+  daily: (_rule, start, after, n) => addDays(start, Math.max(0, Math.floor(daysBetween(start, after) / n) + 1) * n),
+  weekly: (rule, start, after, n) => {
     const days = rule.weekdays?.length ? rule.weekdays : [weekday(start) as Weekday];
     // Weeks start on Monday; only every n-th week from the start's counts.
     const startMonday = addDays(start, 1 - weekday(start));
@@ -80,9 +82,9 @@ export function nextDate(rule: Rule, start: string, after: string): string {
       if (week >= 0 && week % n === 0 && days.includes(weekday(d) as Weekday) && d >= start) return d;
     }
     throw new Error("no weekly date found");
-  }
-  const s = toDate(start);
-  if (rule.freq === "monthly") {
+  },
+  monthly: (rule, start, after, n) => {
+    const s = toDate(start);
     const monthly = rule.monthly ?? { kind: "day", day: s.getUTCDate() };
     const a = toDate(after);
     // From the month of `after` (or of the start), the first matching month after it.
@@ -94,16 +96,19 @@ export function nextDate(rule: Rule, start: string, after: string): string {
       if (d > after && d >= start) return d;
     }
     throw new Error("no monthly date found");
-  }
-  // Yearly: the start's day of the year (29 February falls on the 28th in other years).
-  let year = Math.max(s.getUTCFullYear(), toDate(after).getUTCFullYear());
-  year -= (year - s.getUTCFullYear()) % n;
-  for (let i = 0; i < 200; i++, year += n) {
-    const d = ymd(year, s.getUTCMonth(), Math.min(s.getUTCDate(), daysInMonth(year, s.getUTCMonth())));
-    if (d > after && d >= start) return d;
-  }
-  throw new Error("no yearly date found");
-}
+  },
+  // The start's day of the year (29 February falls on the 28th in other years).
+  yearly: (_rule, start, after, n) => {
+    const s = toDate(start);
+    let year = Math.max(s.getUTCFullYear(), toDate(after).getUTCFullYear());
+    year -= (year - s.getUTCFullYear()) % n;
+    for (let i = 0; i < 200; i++, year += n) {
+      const d = ymd(year, s.getUTCMonth(), Math.min(s.getUTCDate(), daysInMonth(year, s.getUTCMonth())));
+      if (d > after && d >= start) return d;
+    }
+    throw new Error("no yearly date found");
+  },
+};
 
 /** The next `count` dates after `after`, before an optional end. */
 export function upcoming(rule: Rule, start: string, after: string, count: number, endsOn: string | null = null): string[] {
@@ -279,42 +284,50 @@ async function manageableTask(req: FastifyRequest<{ Params: { id: string } }>) {
   return t;
 }
 
+/** The repetition asked for: rule, mode, days ahead, end date; it starts at the task's occurrence, else due date, else today. */
+function recurrenceInput(b: Record<string, unknown>, t: Row) {
+  const rule = cleanRule(b.rule);
+  const mode: Mode = b.mode === "after_done" ? "after_done" : "schedule";
+  const leadDays = Number(b.leadDays ?? 0);
+  if (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > MAX_LEAD_DAYS) throw bad("Create it at most {n} days ahead", { n: MAX_LEAD_DAYS });
+  const endsOn = b.endsOn ? String(b.endsOn) : null;
+  if (endsOn && !isDay(endsOn)) throw bad("Invalid end date");
+  const start: string = t.occurrence_on ? localDayOf(t.occurrence_on) : t.due_date ? localDayOf(t.due_date) : today(new Date());
+  if (endsOn && endsOn < start) throw bad("The end date comes before the first date");
+  return { rule, mode, leadDays, endsOn, start };
+}
+
+/** Updates the task's repetition, or creates one and makes the task its first occurrence. */
+async function saveRecurrence(client: Queryable, t: Row, values: unknown[], start: string): Promise<Row> {
+  const updated = t.recurrence_id && (await one(
+    `UPDATE task_recurrences SET rule = $2, mode = $3, lead_days = $4, starts_on = $5, ends_on = $6, next_on = $7, active = true,
+       created_by = $8, updated_at = now() WHERE id = $1 RETURNING *`,
+    [t.recurrence_id, ...values], client
+  ));
+  if (updated) return updated;
+  const row = await one(
+    `INSERT INTO task_recurrences (rule, mode, lead_days, starts_on, ends_on, next_on, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    values, client
+  );
+  await client.query(`UPDATE tasks SET recurrence_id = $2, occurrence_on = $3, due_date = COALESCE(due_date, $3) WHERE id = $1`, [t.id, row!.id, start]);
+  return row!;
+}
+
 export async function recurrenceRoutes(app: FastifyInstance) {
   // Sets (or changes) the repetition of a task: the task is the series' first occurrence, on its due date.
-  app.put<{ Params: { id: string }; Body: Record<string, unknown> }>("/tasks/:id/recurrence", async (req) => {
+  app.put<{ Params: { id: string }; Body: Record<string, unknown> }>("/tasks/:id/recurrence", async function putTasksRecurrence(req) {
     const t = await manageableTask(req);
     const b = req.body ?? {};
-    const rule = cleanRule(b.rule);
-    const mode: Mode = b.mode === "after_done" ? "after_done" : "schedule";
-    const leadDays = Number(b.leadDays ?? 0);
-    if (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > MAX_LEAD_DAYS) throw bad("Create it at most {n} days ahead", { n: MAX_LEAD_DAYS });
-    const endsOn = b.endsOn ? String(b.endsOn) : null;
-    if (endsOn && !isDay(endsOn)) throw bad("Invalid end date");
-    const start = t.occurrence_on ? localDayOf(t.occurrence_on) : t.due_date ? localDayOf(t.due_date) : today(new Date());
-    if (endsOn && endsOn < start) throw bad("The end date comes before the first date");
+    const { rule, mode, leadDays, endsOn, start } = recurrenceInput(b, t);
     const next = nextDate(rule, start, start);
-    const r = await tx(async (client) => {
-      const values = [JSON.stringify(rule), mode, leadDays, start, endsOn, endsOn && next > endsOn ? null : next, req.user!.id];
-      let row = t.recurrence_id && (await one(
-        `UPDATE task_recurrences SET rule = $2, mode = $3, lead_days = $4, starts_on = $5, ends_on = $6, next_on = $7, active = true,
-           created_by = $8, updated_at = now() WHERE id = $1 RETURNING *`,
-        [t.recurrence_id, ...values], client
-      ));
-      if (!row) {
-        row = await one(
-          `INSERT INTO task_recurrences (rule, mode, lead_days, starts_on, ends_on, next_on, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-          values, client
-        );
-        await client.query(`UPDATE tasks SET recurrence_id = $2, occurrence_on = $3, due_date = COALESCE(due_date, $3) WHERE id = $1`, [t.id, row!.id, start]);
-      }
-      return row!;
-    });
+    const values = [JSON.stringify(rule), mode, leadDays, start, endsOn, endsOn && next > endsOn ? null : next, req.user!.id];
+    const r = await tx((client) => saveRecurrence(client, t, values, start));
     req.log.info({ taskId: t.id, recurrenceId: r.id }, "Task repetition set");
     return presentRecurrence(r);
   });
 
   // Stops the repetition; the tasks made so far stay.
-  app.delete<{ Params: { id: string } }>("/tasks/:id/recurrence", async (req) => {
+  app.delete<{ Params: { id: string } }>("/tasks/:id/recurrence", async function deleteTasksRecurrence(req) {
     const t = await manageableTask(req);
     if (t.recurrence_id) await query(`UPDATE task_recurrences SET active = false, next_on = NULL, updated_at = now() WHERE id = $1`, [t.recurrence_id]);
     return { ok: true };

@@ -1,16 +1,34 @@
 /** Export and import of a pipe's tasks. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { one, query, tx, type Queryable, type Row } from "../db.js";
-import { bad, forbidden, notFound } from "../errors.js";
-import { pipeTypeById, resolveStage } from "../pipeTypes.js";
-import { TASK_KEY_PREFIX } from "../git.js";
-import { csvSeparator, localeOf, localize, tr } from "../i18n.js";
-import { notifySpace } from "../realtime.js";
-import { LIMITS, rateLimited } from "../rate-limit.js";
-import { cleanSprintSettings, sprintSettings, worksInSprints } from "../sprints.js";
-import { columnsFor, csvRows, exportCsv, exportJson, planImport, targetsFor, taskTypesOf, trelloRows, TRELLO_MAPPING, type ExportedTask, type Person, type Target } from "../pipe-io.js";
-import { getTaskRow } from "../access.js";
-import { UUID, type Req, uuid, text, status, color, taskType, icon, pipeKind, loadPipeFor, snapshot, recordEvent, skipActor, nextPosition, assertKindAllowed } from "./shared.js";
+import { one, query, tx, type Queryable, type Row } from "./db.js";
+import { bad, forbidden, notFound } from "./errors.js";
+import { pipeTypeById, resolveStage } from "./pipeTypes.js";
+import { TASK_KEY_PREFIX } from "./git.js";
+import { csvSeparator, localeOf, localize, tr } from "./i18n.js";
+import { notifySpace } from "./realtime.js";
+import { LIMITS, rateLimited } from "./rate-limit.js";
+import { cleanSprintSettings, sprintSettings, worksInSprints } from "./sprints.js";
+import { columnsFor, csvRows, exportCsv, exportJson, planImport, targetsFor, taskTypesOf, trelloRows, TRELLO_MAPPING, type ExportedTask, type Person, type Target } from "./pipe-io.js";
+import { getTaskRow } from "./access.js";
+import { UUID, type Req, uuid, text, status, color, taskType, icon, pipeKind, loadPipeFor, snapshot, recordEvent, skipActor, nextPosition, assertKindAllowed } from "./routes-shared.js";
+
+function trelloBoard(content: string): unknown {
+  try {
+    return JSON.parse(content);
+  } catch {
+    throw bad("This is not a Trello board exported as JSON");
+  }
+}
+
+/** Which CSV column goes where (by column index): only targets of the pipe's type (comments are not mapped). */
+function csvMapping(v: unknown, targets: string[]): Record<string, Target> {
+  const mapping: Record<string, Target> = {};
+  if (!v || typeof v !== "object") return mapping;
+  for (const [i, t] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof t === "string" && t !== "comments" && targets.includes(t)) mapping[i] = t as Target;
+  }
+  return mapping;
+}
 
 export async function pipeIoRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;
@@ -61,23 +79,9 @@ export async function pipeIoRoutes(app: FastifyInstance) {
     const content = typeof b.content === "string" ? b.content : "";
     if (!content.trim()) throw bad("Choose a file");
     const trello = b.source === "trello";
-    let rows: string[][];
-    if (trello) {
-      let board: unknown;
-      try {
-        board = JSON.parse(content);
-      } catch {
-        throw bad("This is not a Trello board exported as JSON");
-      }
-      rows = trelloRows(board, lang);
-    } else rows = csvRows(content);
-    const allowed = new Set(targetsFor(p.kind, lang).map((t) => t.id as string).concat("comments"));
-    const mapping: Record<string, Target> = trello ? TRELLO_MAPPING : {};
-    if (!trello && b.mapping && typeof b.mapping === "object") {
-      for (const [i, t] of Object.entries(b.mapping as Record<string, unknown>)) if (typeof t === "string" && allowed.has(t) && t !== "comments") mapping[i] = t as Target;
-    }
-    const columnValues: Record<string, string> = {};
-    for (const [v, c] of Object.entries((b.columnValues ?? {}) as Record<string, unknown>)) if (typeof c === "string") columnValues[v] = c;
+    const rows = trello ? trelloRows(trelloBoard(content), lang) : csvRows(content);
+    const mapping = trello ? TRELLO_MAPPING : csvMapping(b.mapping, targetsFor(p.kind, lang).map((t) => t.id as string));
+    const columnValues = Object.fromEntries(Object.entries((b.columnValues ?? {}) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"));
     const space = await one(`SELECT kind, user_id FROM spaces WHERE id = $1`, [p.space_id]);
     // Possible owners: the members who could be given a task (signed in once, not disabled).
     const people = await query(

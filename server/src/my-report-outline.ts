@@ -194,6 +194,37 @@ const cleanMode = (v: unknown, fallback: Mode): Mode => {
  * Turns the publishing on, or changes it, with the account `given`, else the current one: the account and the place
  * are checked against Outline. Settings saved clear the last error and a refused account.
  */
+/** The account's name and the place to publish in (given, else the current one), as Outline knows them. */
+async function accountAndPlace(call: OutlineCall, given: unknown, current: Row | null | undefined, instance: string) {
+  try {
+    const { data: who } = await call<{ user?: { name?: string } }>("auth.info");
+    const place: Place = given !== undefined ? await resolvePlace(call, given, instance)
+      : { collectionId: current!.collection_id, parentDocId: current!.parent_doc_id, title: current!.place_title, url: current!.place_url };
+    return { who, place };
+  } catch (err) {
+    if (err instanceof OutlineError && [400, 401, 403, 404].includes(err.status)) {
+      throw bad("Outline refused this key or this place: {error}", { error: err.message });
+    }
+    throw err;
+  }
+}
+
+/** Writes the settings; column names come from the code, never from the request. */
+async function saveReportSettings(userId: string, exists: boolean, values: Record<string, unknown>) {
+  const columns = Object.keys(values);
+  const params = [userId, ...Object.values(values)];
+  const set = `${columns.map((c, i) => `${c} = $${i + 2}`).join(", ")}, updated_at = now(), key_refused = false, last_error = NULL, last_error_at = NULL`;
+  if (exists) {
+    await query(`UPDATE user_outline_reports SET ${set} WHERE user_id = $1`, params);
+    return;
+  }
+  await query(
+    `INSERT INTO user_outline_reports (user_id, ${columns.join(", ")}) VALUES ($1, ${columns.map((_, i) => `$${i + 2}`).join(", ")})
+     ON CONFLICT (user_id) DO UPDATE SET ${set}`,
+    params
+  );
+}
+
 async function configure(userId: string, b: Record<string, unknown>, given: Account | null) {
   const current = await settingsOf(userId);
   if (!given && !decrypt(current?.api_key)) throw bad("An Outline API key is required");
@@ -201,18 +232,7 @@ async function configure(userId: string, b: Record<string, unknown>, given: Acco
   const instance: string = given ? given.instance : current!.outline_url;
   const call: OutlineCall = given ? (method, body) => outlineApi(given.token, method, body, instance) : storedCaller(current!, storeOf(userId));
   const mode = cleanMode(b.mode, current?.mode ?? "person");
-  let who: { user?: { name?: string } };
-  let place: Place;
-  try {
-    ({ data: who } = await call<{ user?: { name?: string } }>("auth.info"));
-    place = b.place !== undefined ? await resolvePlace(call, b.place, instance)
-      : { collectionId: current!.collection_id, parentDocId: current!.parent_doc_id, title: current!.place_title, url: current!.place_url };
-  } catch (err) {
-    if (err instanceof OutlineError && [400, 401, 403, 404].includes(err.status)) {
-      throw bad("Outline refused this key or this place: {error}", { error: err.message });
-    }
-    throw err;
-  }
+  const { who, place } = await accountAndPlace(call, b.place, current, instance);
   const values: Record<string, unknown> = {
     // A kept account is not written back: its tokens may have been refreshed meanwhile.
     ...(given ? {
@@ -226,18 +246,7 @@ async function configure(userId: string, b: Record<string, unknown>, given: Acco
     place_title: place.title,
     place_url: place.url,
   };
-  // Column names come from the code above, never from the request.
-  const columns = Object.keys(values);
-  const params = [userId, ...Object.values(values)];
-  const set = `${columns.map((c, i) => `${c} = $${i + 2}`).join(", ")}, updated_at = now(), key_refused = false, last_error = NULL, last_error_at = NULL`;
-  if (current) await query(`UPDATE user_outline_reports SET ${set} WHERE user_id = $1`, params);
-  else {
-    await query(
-      `INSERT INTO user_outline_reports (user_id, ${columns.join(", ")}) VALUES ($1, ${columns.map((_, i) => `$${i + 2}`).join(", ")})
-       ON CONFLICT (user_id) DO UPDATE SET ${set}`,
-      params
-    );
-  }
+  await saveReportSettings(userId, Boolean(current), values);
   return present((await settingsOf(userId))!);
 }
 
@@ -358,13 +367,13 @@ export async function myReportOutlineRoutes(app: FastifyInstance) {
     if (!config.outlineEnabled) throw bad("Outline is turned off on this instance");
   };
 
-  app.get("/me/daily-report/outline", async (req) => {
+  app.get("/me/daily-report/outline", async function getMeDailyReportOutline(req) {
     const row = await settingsOf(me(req));
     return row ? present(row) : null;
   });
 
   // With an API key typed, or without one to change the place or the kind of document.
-  app.put("/me/daily-report/outline", async (req: Req) => {
+  app.put("/me/daily-report/outline", async function putMeDailyReportOutline(req: Req) {
     enabled();
     const b = req.body || {};
     const typed = typeof b.apiKey === "string" ? b.apiKey.trim() : "";
@@ -374,7 +383,7 @@ export async function myReportOutlineRoutes(app: FastifyInstance) {
   });
 
   // With one's Outline account, connected with OAuth: Outline's page; the choices travel with the flow.
-  app.post("/me/daily-report/outline/connect", async (req: Req, reply) => {
+  app.post("/me/daily-report/outline/connect", async function postMeDailyReportOutlineConnect(req: Req, reply) {
     enabled();
     if (!config.oauthEnabled) throw bad("OAuth is not set up");
     if (req.outlineUrl !== config.outlineUrl) throw bad("Your Outline account is on another server: give an API key");
@@ -405,7 +414,7 @@ export async function myReportOutlineRoutes(app: FastifyInstance) {
     }
   });
 
-  app.delete("/me/daily-report/outline", async (req) => {
+  app.delete("/me/daily-report/outline", async function deleteMeDailyReportOutline(req) {
     await query(`DELETE FROM user_outline_reports WHERE user_id = $1`, [me(req)]);
     return { ok: true };
   });

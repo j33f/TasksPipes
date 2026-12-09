@@ -81,25 +81,23 @@ type Get = <T>(key: string) => T;
 
 /** Whether an account could sign in with these settings. */
 export function canSignIn(u: Row, get: Get): boolean {
-  const outlineUrl = get<string>("outline.url");
   const oidcOn = Boolean(get<boolean>("oidc.enabled") && get<string>("oidc.issuer") && get<string>("oidc.clientId"));
   if (u.oidc_sub && oidcOn && u.oidc_issuer === get<string>("oidc.issuer")) return true;
   if (u.auth_kind === "email") return Boolean(get<string>("smtp.host") && (get<string>("smtp.from") || get<string>("smtp.user")));
   if (u.auth_kind !== "outline" || !get<boolean>("outline.enabled")) return false;
+  return canSignInWithOutline(u, get);
+}
+
+/** An Outline account: on the configured server, by API key or OAuth; on another one, by API key if still allowed. */
+function canSignInWithOutline(u: Row, get: Get): boolean {
+  const outlineUrl = get<string>("outline.url");
   const apiKey = get<boolean>("outline.apiKeyLogin");
   const server = u.outline_url ?? outlineUrl;
   if (server && server === outlineUrl) {
     return apiKey || Boolean(get<string>("outline.oauthClientId") && get<string>("outline.oauthClientSecret"));
   }
-  // Another server: with an API key, if it is still allowed.
   const hosts = get<string[]>("outline.allowedHosts");
-  const host = (() => {
-    try {
-      return new URL(server).hostname;
-    } catch {
-      return "";
-    }
-  })();
+  const host = URL.parse(server)?.hostname ?? "";
   return apiKey && (!hosts.length || hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) : host === h)));
 }
 
@@ -220,7 +218,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     oidcRedirect: `${config.appUrl}/auth/oidc/callback`,
   }));
 
-  app.put("/admin/settings", rateLimited(LIMITS.adminSettings), async (req: Req) => {
+  app.put("/admin/settings", rateLimited(LIMITS.adminSettings), async function putAdminSettings(req: Req) {
     const changes = cleanChanges(req.body?.settings);
     await assertAdminsKeepAccess(req.user!.id, changes);
     const wasOutline = config.outlineEnabled;
@@ -231,7 +229,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   });
 
   // Checks the SMTP connection, then sends a test e-mail to the administrator.
-  app.post("/admin/settings/test-mail", rateLimited(LIMITS.adminTestMail), async (req) => {
+  app.post("/admin/settings/test-mail", rateLimited(LIMITS.adminTestMail), async function postAdminSettingsTestMail(req) {
     const lang = localeOf(req);
     const to = req.user!.email;
     if (!to) throw bad("Your account has no e-mail address");
@@ -251,7 +249,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   // being edited (an empty key: the saved one).
   app.post("/admin/ai/models", rateLimited(LIMITS.adminAi), async (req: Req) => ({ models: await listModels(proposedAi(req.body?.settings)) }));
 
-  app.post("/admin/ai/test", rateLimited(LIMITS.adminAi), async (req: Req) => {
+  app.post("/admin/ai/test", rateLimited(LIMITS.adminAi), async function postAdminAiTest(req: Req) {
     const cfg = proposedAi(req.body?.settings);
     const answer = await complete(cfg, "You check that a connection works. Answer with one short sentence.", [{ role: "user", content: "Say hello." }], { maxTokens: 200, timeoutMs: 60_000 });
     return { ok: true, model: cfg.model, answer: answer.trim().slice(0, 500) };
@@ -260,7 +258,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   // A fresh VAPID key pair for push notifications, for the administrator to review and save.
   app.post("/admin/settings/vapid-keys", rateLimited(LIMITS.adminSettings), async () => generateVapidKeys());
 
-  app.get("/admin/settings/history", async () => {
+  app.get("/admin/settings/history", async function getAdminSettingsHistory() {
     const { rows } = await query(
       `SELECT h.key, h.old_value, h.new_value, h.changed_at, u.name AS by_name FROM instance_settings_history h
        LEFT JOIN users u ON u.id = h.changed_by ORDER BY h.id DESC LIMIT 100`

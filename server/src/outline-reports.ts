@@ -138,21 +138,26 @@ interface SprintReport {
 }
 
 /** The report of a closed sprint as a document. */
+/** Committed, done, carried over, then dropped tasks, scope added and velocity when there are some. */
+function sprintRows(r: SprintReport, lang: Locale, pts: (n: number) => string, tasks: (n: number) => string): [string, string][] {
+  const { committed = 0, completed = 0, done = 0, carriedPoints = 0, carried = 0 } = r;
+  const rows: [string, string][] = [
+    [tr(lang, "Committed"), pts(committed)],
+    [tr(lang, "Done"), `${pts(completed)} · ${tasks(done)}`],
+    [tr(lang, "Carried over"), `${pts(carriedPoints)} · ${tasks(carried)}${r.carriedTo ? ` → ${md(r.carriedTo.name)}` : ""}`],
+  ];
+  if (r.abandoned) rows.push([tr(lang, "Tasks dropped"), String(r.abandoned)]);
+  const added = r.scopeStart === undefined || r.scopeEnd === undefined ? 0 : r.scopeEnd - r.scopeStart;
+  if (added) rows.push([tr(lang, "Added during the sprint"), `${added > 0 ? "+" : ""}${pts(added)}`]);
+  if (r.velocity?.value != null) rows.push([tr(lang, "Velocity for the next sprints"), pts(r.velocity.value)]);
+  return rows;
+}
+
 export function sprintDocument(pipe: Row, sprint: Row, lang: Locale) {
   const r = (sprint.report ?? {}) as SprintReport;
   const pts = (n: number) => tr(lang, "{n} pts", { n });
   const tasks = (n: number) => tr(lang, "{n} tasks", { n });
-  const rows: [string, string][] = [
-    [tr(lang, "Committed"), pts(r.committed ?? 0)],
-    [tr(lang, "Done"), `${pts(r.completed ?? 0)} · ${tasks(r.done ?? 0)}`],
-    [tr(lang, "Carried over"), `${pts(r.carriedPoints ?? 0)} · ${tasks(r.carried ?? 0)}${r.carriedTo ? ` → ${md(r.carriedTo.name)}` : ""}`],
-  ];
-  if (r.abandoned) rows.push([tr(lang, "Tasks dropped"), String(r.abandoned)]);
-  if (r.scopeStart !== undefined && r.scopeEnd !== undefined && r.scopeEnd !== r.scopeStart) {
-    const added = r.scopeEnd - r.scopeStart;
-    rows.push([tr(lang, "Added during the sprint"), `${added > 0 ? "+" : ""}${pts(added)}`]);
-  }
-  if (r.velocity?.value !== null && r.velocity?.value !== undefined) rows.push([tr(lang, "Velocity for the next sprints"), pts(r.velocity.value)]);
+  const rows = sprintRows(r, lang, pts, tasks);
   const by = (title: string, list: DoneBy[] | undefined, name: (key: string) => string) =>
     list?.length
       ? `\n\n## ${md(title)}\n\n${mdTable(["", tr(lang, "Points done"), tr(lang, "Tasks done")], list.map((o) => [md(name(o.key)), `${o.donePoints} / ${o.points}`, `${o.done} / ${o.tasks}`]))}`
@@ -560,6 +565,27 @@ async function outlineTargets(call: OutlineCall, parent: string, weeklyParent: s
   }
 }
 
+/** A new account's columns; a kept account is not written back: its tokens may have been refreshed meanwhile. */
+function accountColumns(given: Account | null, instance: string) {
+  if (!given) return {};
+  return {
+    outline_url: instance,
+    api_key: encrypt(given.token),
+    oauth: given.oauth,
+    refresh_token: encrypt(given.refreshToken),
+    token_expires_at: given.expiresAt,
+  };
+}
+
+/** A parent document's id, title and address, under the columns' prefix (all null without one). */
+function docColumns(prefix: string, doc: OutlineDocument | null, instance: string) {
+  return {
+    [`${prefix}_id`]: doc?.id ?? null,
+    [`${prefix}_title`]: doc?.title.slice(0, 500) ?? null,
+    [`${prefix}_url`]: doc ? absoluteOutlineUrl(doc.url, instance) : null,
+  };
+}
+
 export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineReportDeps) {
   const me = (req: FastifyRequest) => req.user!.id;
   const enabled = () => {
@@ -623,14 +649,18 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
    * Turns the automatic publishing on, or changes it, with the account `given` (a key typed, an OAuth connection just
    * made), else the current one. The account is checked against Outline, with the parent documents.
    */
+  /** A new account works on its own Outline server; a kept one stays on its own. */
+  function accountOf(given: Account | null, current: Row): { instance: string; call: OutlineCall } {
+    if (!given) return { instance: current.outline_url, call: callerFor(current) };
+    return { instance: given.instance, call: (method, body) => outlineApi(given.token, method, body, given.instance) };
+  }
+
   async function configure(p: Row, userId: string, lang: Locale, b: Record<string, unknown>, given: Account | null) {
     const current = await settingsOf(p.id);
     if (!given && !decrypt(current?.api_key)) throw bad("An Outline API key is required");
     const parent = b.parentDocumentId !== undefined ? docId(b.parentDocumentId) : current?.parent_doc_id;
     if (!parent) throw bad("Choose the parent document in Outline");
-    // A new account works on its own Outline server; a kept one stays on its own.
-    const instance: string = given ? given.instance : current!.outline_url;
-    const call: OutlineCall = given ? (method, body) => outlineApi(given.token, method, body, instance) : callerFor(current!);
+    const { instance, call } = accountOf(given, current!);
     const timeReport = Boolean(pipeTypeById(p.kind)?.timeReport);
     const weeklyParent = timeReport ? weeklyParentOf(b, current) : null;
     // A setting given in the request, else the current one.
@@ -642,24 +672,13 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
     }
     const { who, doc, weeklyDoc } = await outlineTargets(call, parent, weeklyParent);
     await saveSettings(p.id, {
-      // A kept account is not written back: its tokens may have been refreshed meanwhile.
-      ...(given ? {
-        outline_url: instance,
-        api_key: encrypt(given.token),
-        oauth: given.oauth,
-        refresh_token: encrypt(given.refreshToken),
-        token_expires_at: given.expiresAt,
-      } : {}),
+      ...accountColumns(given, instance),
       outline_user: who.user?.name?.slice(0, 200) ?? null,
       // Who is told when the account is refused: the person who gave it.
       created_by: given ? userId : (current!.created_by ?? userId),
       locale: lang,
-      parent_doc_id: doc.id,
-      parent_doc_title: doc.title.slice(0, 500),
-      parent_doc_url: absoluteOutlineUrl(doc.url, instance),
-      weekly_parent_doc_id: weeklyDoc?.id ?? null,
-      weekly_parent_doc_title: weeklyDoc?.title.slice(0, 500) ?? null,
-      weekly_parent_doc_url: weeklyDoc ? absoluteOutlineUrl(weeklyDoc.url, instance) : null,
+      ...docColumns("parent_doc", doc, instance),
+      ...docColumns("weekly_parent_doc", weeklyDoc, instance),
       daily: flag("daily"),
       weekly: timeReport && flag("weekly"),
       sprints: flag("sprints"),

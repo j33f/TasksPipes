@@ -50,7 +50,7 @@ export async function signInEmailAdminRoutes(app: FastifyInstance) {
   };
 
   // The account's Outline address by default.
-  app.post<{ Params: { id: string }; Body: { email?: unknown } }>("/admin/users/:id/sign-in-emails", async (req) => {
+  app.post<{ Params: { id: string }; Body: { email?: unknown } }>("/admin/users/:id/sign-in-emails", async function postAdminUsersSignInEmails(req) {
     const u = await outlineAccount(req);
     const email = String(req.body?.email ?? u.email ?? "").trim().toLowerCase();
     if (!isEmail(email)) throw bad("Invalid e-mail address");
@@ -63,7 +63,7 @@ export async function signInEmailAdminRoutes(app: FastifyInstance) {
     return { signInEmails: await signInEmails(u.id) };
   });
 
-  app.delete<{ Params: { id: string; email: string } }>("/admin/users/:id/sign-in-emails/:email", async (req) => {
+  app.delete<{ Params: { id: string; email: string } }>("/admin/users/:id/sign-in-emails/:email", async function deleteAdminUsersSignInEmails(req) {
     const u = await outlineAccount(req);
     const gone = await one(`DELETE FROM sign_in_emails WHERE user_id = $1 AND email = $2 RETURNING email`, [u.id, req.params.email.toLowerCase()]);
     if (!gone) throw notFound();
@@ -99,13 +99,17 @@ async function mergePlan(asking: string, other: string, db?: Queryable) {
   const b = await one(ACCOUNT, [other], db);
   const keep = b?.auth_kind === "outline" && a?.auth_kind !== "outline" ? b : a;
   const gone = keep === a ? b : a;
-  let problem: string | null = null;
+  return { keep, gone, problem: a && b ? mergeProblem(a, b) : "These accounts cannot be merged" };
+}
+
+/** Why two accounts cannot be merged, or null. */
+function mergeProblem(a: Row, b: Row): string | null {
   const kinds = ["outline", "email", "oidc"];
-  if (!a || !b || a.id === b.id || !kinds.includes(a.auth_kind) || !kinds.includes(b.auth_kind)) problem = "These accounts cannot be merged";
-  else if (a.disabled_at || b.disabled_at) problem = "A disabled account cannot be merged";
-  else if (a.outline_id && b.outline_id) problem = "Both accounts come from Outline: they cannot be merged.";
-  else if (a.oidc_sub && b.oidc_sub) problem = "Both accounts use the company sign-in: they cannot be merged.";
-  return { keep, gone, problem };
+  if (a.id === b.id || !kinds.includes(a.auth_kind) || !kinds.includes(b.auth_kind)) return "These accounts cannot be merged";
+  if (a.disabled_at || b.disabled_at) return "A disabled account cannot be merged";
+  if (a.outline_id && b.outline_id) return "Both accounts come from Outline: they cannot be merged.";
+  if (a.oidc_sub && b.oidc_sub) return "Both accounts use the company sign-in: they cannot be merged.";
+  return null;
 }
 
 const brief = (u: Row | null) => u && { name: u.name, email: u.email, kind: u.auth_kind };
@@ -215,7 +219,7 @@ export const MERGE_DEDUP: [string, string][] = [
 /** Routes of the signed-in person (mounted with the API, under /api). */
 export async function mergeRoutes(app: FastifyInstance) {
   // A link to the other account's address confirms; the answer is the same whether an account has it or not.
-  app.post<{ Body: { email?: unknown } }>("/me/merge", rateLimited(LIMITS.accountDeletion), async (req) => {
+  app.post<{ Body: { email?: unknown } }>("/me/merge", rateLimited(LIMITS.accountDeletion), async function postMeMerge(req) {
     if (!mergeMail.enabled()) throw bad("Merging accounts needs e-mail sending on this instance");
     const email = String(req.body?.email ?? "").trim().toLowerCase();
     if (!isEmail(email)) throw bad("Invalid e-mail address");
@@ -246,7 +250,7 @@ export async function mergeRoutes(app: FastifyInstance) {
 export async function mergeLinkRoutes(app: FastifyInstance) {
   const expired = (req: FastifyRequest) => tr(localeOf(req), "This link is no longer valid (already used or expired). Ask for a new one.");
 
-  app.post<{ Body: { token?: string } }>("/api/auth/merge/preview", rateLimited(LIMITS.magic), async (req, reply) => {
+  app.post<{ Body: { token?: string } }>("/api/auth/merge/preview", rateLimited(LIMITS.magic), async function postApiAuthMergePreview(req, reply) {
     const row = await one(
       `SELECT user_id, merge_with FROM login_tokens WHERE id = $1 AND purpose = 'merge' AND used_at IS NULL AND expires_at > now()`,
       [hash(String(req.body?.token || ""))]
@@ -256,7 +260,7 @@ export async function mergeLinkRoutes(app: FastifyInstance) {
     return { keep: brief(keep), gone: brief(gone), problem: problem && tr(localeOf(req), problem) };
   });
 
-  app.post<{ Body: { token?: string } }>("/api/auth/merge", rateLimited(LIMITS.magic), async (req, reply) => {
+  app.post<{ Body: { token?: string } }>("/api/auth/merge", rateLimited(LIMITS.magic), async function postApiAuthMerge(req, reply) {
     const token = String(req.body?.token || "");
     const result = await tx(async (db) => {
       const row = await one(
