@@ -25,47 +25,54 @@ const isVapidKey = (s: string, bytes: number) => /^[A-Za-z0-9_-]+$/.test(s) && B
 /** A value sent by the administration page, checked; null puts the default back. */
 export function cleanSetting(def: SettingDef, v: unknown): unknown {
   if (v === null) return null;
-  const label = { key: def.key };
-  switch (def.kind) {
-    case "bool":
-      if (typeof v !== "boolean") throw bad("Invalid value for {key}", label);
-      return v;
-    case "int": {
-      const n = Number(v);
-      if (!Number.isInteger(n) || n < 1 || n > 65535) throw bad("Invalid value for {key}", label);
-      return n;
-    }
-    case "list": {
-      const list = (Array.isArray(v) ? v : String(v).split(/[\s,]+/)).map((x) => String(x).trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
-      const pattern = def.key === "outline.allowedHosts" ? HOST : DOMAIN;
-      const wrong = list.find((x) => x.length > 253 || !pattern.test(x));
-      if (wrong) throw bad("Invalid value for {key}: {value}", { ...label, value: wrong });
-      if (list.length > 100) throw bad("Invalid value for {key}", label);
-      return [...new Set(list)];
-    }
-    case "url": {
-      const s = String(v).trim().replace(/\/+$/, "");
-      if (!s) return "";
-      let u: URL;
-      try {
-        u = new URL(s);
-      } catch {
-        throw bad("Invalid value for {key}", label);
-      }
-      if (!["http:", "https:"].includes(u.protocol) || u.username || u.password || s.length > 500) throw bad("Invalid value for {key}", label);
-      return s;
-    }
-    default: {
-      if (typeof v !== "string" || v.length > 500) throw bad("Invalid value for {key}", label);
-      const s = def.kind === "secret" ? v : v.trim();
-      if (def.choices && s && !def.choices.includes(s)) throw bad("Invalid value for {key}", label);
-      if (def.key === "smtp.from" && s && !isEmail(s.match(/<([^>]+)>\s*$/)?.[1] ?? s)) throw bad("Invalid value for {key}", label);
-      if (def.key === "push.vapidPublicKey" && s && !isVapidKey(s, 65)) throw bad("Invalid value for {key}", label);
-      if (def.key === "push.vapidPrivateKey" && s && !isVapidKey(s, 32)) throw bad("Invalid value for {key}", label);
-      return s;
-    }
-  }
+  const value = (CLEAN_KIND[def.kind] ?? cleanText)(def, v);
+  if (value === undefined) throw bad("Invalid value for {key}", { key: def.key });
+  return value;
 }
+
+/** Per kind of setting: the value to keep, or undefined when it is not valid. */
+type Cleaner = (def: SettingDef, v: unknown) => unknown;
+
+const cleanList: Cleaner = (def, v) => {
+  const list = (Array.isArray(v) ? v : String(v).split(/[\s,]+/)).map((x) => String(x).trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
+  const pattern = def.key === "outline.allowedHosts" ? HOST : DOMAIN;
+  const wrong = list.find((x) => x.length > 253 || !pattern.test(x));
+  if (wrong) throw bad("Invalid value for {key}: {value}", { key: def.key, value: wrong });
+  return list.length > 100 ? undefined : [...new Set(list)];
+};
+
+const cleanUrl: Cleaner = (_def, v) => {
+  const s = String(v).trim().replace(/\/+$/, "");
+  if (!s) return "";
+  const u = URL.parse(s);
+  const ok = u && ["http:", "https:"].includes(u.protocol) && !u.username && !u.password && s.length <= 500;
+  return ok ? s : undefined;
+};
+
+/** Settings whose text has a format of its own (an empty value always passes). */
+const TEXT_FORMATS: Record<string, (s: string) => boolean> = {
+  "smtp.from": (s) => isEmail(s.match(/<([^>]+)>\s*$/)?.[1] ?? s),
+  "push.vapidPublicKey": (s) => isVapidKey(s, 65),
+  "push.vapidPrivateKey": (s) => isVapidKey(s, 32),
+};
+
+const cleanText: Cleaner = (def, v) => {
+  if (typeof v !== "string" || v.length > 500) return undefined;
+  const s = def.kind === "secret" ? v : v.trim();
+  if (!s) return s;
+  if (def.choices && !def.choices.includes(s)) return undefined;
+  return TEXT_FORMATS[def.key] && !TEXT_FORMATS[def.key](s) ? undefined : s;
+};
+
+const CLEAN_KIND: Partial<Record<SettingDef["kind"], Cleaner>> = {
+  bool: (_def, v) => (typeof v === "boolean" ? v : undefined),
+  int: (_def, v) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : undefined;
+  },
+  list: cleanList,
+  url: cleanUrl,
+};
 
 // ---------------------------------------------------------------------------
 // Who could still sign in

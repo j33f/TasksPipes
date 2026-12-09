@@ -141,20 +141,26 @@ export function cleanRule(input: unknown): Rule {
   const interval = Number(r.interval ?? 1);
   if (!Number.isInteger(interval) || interval < 1 || interval > 99) throw bad("Invalid repetition");
   const rule: Rule = { freq, interval };
-  if (freq === "weekly") {
-    const days = Array.isArray(r.weekdays) ? [...new Set(r.weekdays.map(Number))].filter((d) => Number.isInteger(d) && d >= 1 && d <= 7).sort() : [];
-    if (!days.length) throw bad("Choose at least one day of the week");
-    rule.weekdays = days as Weekday[];
-  }
-  if (freq === "monthly") {
-    const m = (r.monthly ?? {}) as Record<string, unknown>;
-    if (m.kind === "day" && Number.isInteger(Number(m.day)) && Number(m.day) >= 1 && Number(m.day) <= 31) rule.monthly = { kind: "day", day: Number(m.day) };
-    else if (m.kind === "weekday" && [1, 2, 3, 4, -1].includes(Number(m.nth)) && Number(m.weekday) >= 1 && Number(m.weekday) <= 7) {
-      rule.monthly = { kind: "weekday", nth: Number(m.nth) as 1 | 2 | 3 | 4 | -1, weekday: Number(m.weekday) as Weekday };
-    } else if (m.kind === "lastBusinessDay") rule.monthly = { kind: "lastBusinessDay" };
-    else throw bad("Invalid repetition");
-  }
+  if (freq === "weekly") rule.weekdays = cleanWeekdays(r.weekdays);
+  if (freq === "monthly") rule.monthly = cleanMonthly((r.monthly ?? {}) as Record<string, unknown>);
   return rule;
+}
+
+const inRange = (v: unknown, min: number, max: number) => Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max;
+
+function cleanWeekdays(v: unknown): Weekday[] {
+  const days = Array.isArray(v) ? [...new Set(v.map(Number))].filter((d) => inRange(d, 1, 7)).sort() : [];
+  if (!days.length) throw bad("Choose at least one day of the week");
+  return days as Weekday[];
+}
+
+function cleanMonthly(m: Record<string, unknown>): NonNullable<Rule["monthly"]> {
+  if (m.kind === "day" && inRange(m.day, 1, 31)) return { kind: "day", day: Number(m.day) };
+  if (m.kind === "weekday" && [1, 2, 3, 4, -1].includes(Number(m.nth)) && Number(m.weekday) >= 1 && Number(m.weekday) <= 7) {
+    return { kind: "weekday", nth: Number(m.nth) as 1 | 2 | 3 | 4 | -1, weekday: Number(m.weekday) as Weekday };
+  }
+  if (m.kind === "lastBusinessDay") return { kind: "lastBusinessDay" };
+  throw bad("Invalid repetition");
 }
 
 // ---------------------------------------------------------------------------

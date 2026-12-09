@@ -150,11 +150,28 @@ class Live {
   }
 
   #handle(e: LiveEvent) {
-    if (e.type === "hello") return checkServerVersion(e.version);
-    if (e.type === "inbox") return void inbox.load();
+    if (this.#handleQuiet(e)) return;
+    app.refresh();
+    // The type comes from the server: only the table's own entries, never an inherited one.
+    if (Object.hasOwn(NOTICES, e.type)) return NOTICES[e.type]!(e);
+    if (e.type === "incoming.changed" || !e.task) return;
+    this.arrivals++;
+    app.toast(arrivalMessage(e, e.task), "info", view(e.task.id));
+  }
+
+  /** Events that change no page's data, or that only this object follows: true when nothing else is to be done. */
+  #handleQuiet(e: LiveEvent): boolean {
+    if (e.type === "hello") {
+      checkServerVersion(e.version);
+      return true;
+    }
+    if (e.type === "inbox") {
+      void inbox.load();
+      return true;
+    }
     if (e.type === "lock") {
       if (e.task && e.change) this.lockChange = { taskId: e.task.id, change: e.change, by: e.by ?? "", n: (this.lockChange?.n ?? 0) + 1 };
-      return;
+      return true;
     }
     if (e.type === "task.updated" && e.taskId) {
       this.taskChange = { taskId: e.taskId, actorId: e.actorId, via: e.via, n: (this.taskChange?.n ?? 0) + 1 };
@@ -163,35 +180,36 @@ class Live {
       this.poker++;
       // Opened or closed: the pipe's page shows it; a vote alone reloads nothing else.
       if (e.opened !== undefined) app.refresh();
-      return;
+      return true;
     }
-    app.refresh();
-    if (e.type === "connection.request") {
-      return app.toast(t("{name} wants to connect with you", { name: e.by ?? "" }), "info", { label: t("View"), run: () => (app.dialog = "settings") });
-    }
-    if (e.type === "connection.accepted") return app.toast(t("{name} accepted to connect with you", { name: e.by ?? "" }));
-    if (e.type === "mention" && e.task) {
-      const task = e.task;
-      return app.toast(t("{name} mentioned you in “{title}”", { name: e.by ?? "", title: task.title }), "info", { label: t("View"), run: () => app.openTask(task.id) });
-    }
-    if (e.type === "unblocked" && e.task) {
-      const task = e.task;
-      return app.toast(t("“{title}” is no longer blocked", { title: task.title }), "info", { label: t("View"), run: () => app.openTask(task.id) });
-    }
-    if (e.type === "incoming.changed" || !e.task) return;
-    this.arrivals++;
-    const task = e.task;
-    const where = app.spaces.find((s) => s.id === e.spaceId);
-    const message =
-      e.type === "task.sent"
-        ? where?.kind === "team"
-          ? t("{name} sends “{title}” to the team {team}", { name: e.by ?? "", title: task.title, team: where.name })
-          : t("{name} sends you “{title}”", { name: e.by ?? "", title: task.title })
-        : e.reason
-          ? t("{name} refused “{title}”: {reason}", { name: e.by ?? "", title: task.title, reason: e.reason.slice(0, 80) })
-          : t("{name} refused “{title}”", { name: e.by ?? "", title: task.title });
-    app.toast(message, "info", { label: t("View"), run: () => app.openTask(task.id) });
+    return false;
   }
+}
+
+/** The action of a toast: open the task. */
+const view = (taskId: string) => ({ label: t("View"), run: () => app.openTask(taskId) });
+
+/** Toasts of events about the person, by type: nothing else is done for them. */
+const NOTICES: Partial<Record<LiveEvent["type"], (e: LiveEvent) => void>> = {
+  "connection.request": (e) =>
+    app.toast(t("{name} wants to connect with you", { name: e.by ?? "" }), "info", { label: t("View"), run: () => (app.dialog = "settings") }),
+  "connection.accepted": (e) => app.toast(t("{name} accepted to connect with you", { name: e.by ?? "" })),
+  mention: (e) => e.task && app.toast(t("{name} mentioned you in “{title}”", { name: e.by ?? "", title: e.task.title }), "info", view(e.task.id)),
+  unblocked: (e) => e.task && app.toast(t("“{title}” is no longer blocked", { title: e.task.title }), "info", view(e.task.id)),
+};
+
+/** A task sent to the person (or their team), or refused by who it was sent to. */
+function arrivalMessage(e: LiveEvent, task: NonNullable<LiveEvent["task"]>): string {
+  const by = e.by ?? "";
+  if (e.type === "task.sent") {
+    const where = app.spaces.find((s) => s.id === e.spaceId);
+    return where?.kind === "team"
+      ? t("{name} sends “{title}” to the team {team}", { name: by, title: task.title, team: where.name })
+      : t("{name} sends you “{title}”", { name: by, title: task.title });
+  }
+  return e.reason
+    ? t("{name} refused “{title}”: {reason}", { name: by, title: task.title, reason: e.reason.slice(0, 80) })
+    : t("{name} refused “{title}”", { name: by, title: task.title });
 }
 
 export const live = new Live();

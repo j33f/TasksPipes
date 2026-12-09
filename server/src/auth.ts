@@ -785,29 +785,8 @@ export async function syncOutlineDirectories() {
         [config.outlineUrl]
       );
       for (const { instance } of servers) {
-        if (!instance) continue;
-        const { rows: sessions } = await query(
-          `SELECT s.* FROM sessions s JOIN users u ON u.id = s.user_id
-           WHERE u.auth_kind = 'outline' AND u.disabled_at IS NULL AND s.access_token IS NOT NULL AND s.expires_at > now()
-             AND COALESCE(s.outline_url, $1) = $2
-           ORDER BY s.created_at DESC LIMIT 3`,
-          [config.outlineUrl, instance]
-        );
-        for (const session of sessions) {
-          try {
-            const call = outlineCallerFor(session);
-            const { data } = await call<{ team?: { id: string } }>("auth.info", {});
-            const team = data?.team?.id ?? null;
-            // Another workspace of the configured server than the allowed one: not this person's to list.
-            if (instance === config.outlineUrl && config.outlineTeamId && team !== config.outlineTeamId) continue;
-            done.push({ instance, ...(await syncWorkspaceUsers(call, instance, team)) });
-            break;
-          } catch (err) {
-            // This person's access failed (expired, revoked, Outline down): the next one, else the next pass.
-            // Anything else is a fault here, reported by the caller.
-            if (!(err instanceof OutlineError)) throw err;
-          }
-        }
+        const synced = instance ? await syncOutlineServer(instance) : null;
+        if (synced) done.push({ instance, ...synced });
       }
     } finally {
       await lock.query(`SELECT pg_advisory_unlock(hashtext('outline_directories'))`);
@@ -816,6 +795,32 @@ export async function syncOutlineDirectories() {
     lock.release();
   }
   return done;
+}
+
+/** One Outline server's accounts, with the first of its latest sessions that works; null when none does. */
+async function syncOutlineServer(instance: string) {
+  const { rows: sessions } = await query(
+    `SELECT s.* FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE u.auth_kind = 'outline' AND u.disabled_at IS NULL AND s.access_token IS NOT NULL AND s.expires_at > now()
+       AND COALESCE(s.outline_url, $1) = $2
+     ORDER BY s.created_at DESC LIMIT 3`,
+    [config.outlineUrl, instance]
+  );
+  for (const session of sessions) {
+    try {
+      const call = outlineCallerFor(session);
+      const { data } = await call<{ team?: { id: string } }>("auth.info", {});
+      const team = data?.team?.id ?? null;
+      // Another workspace of the configured server than the allowed one: not this person's to list.
+      if (instance === config.outlineUrl && config.outlineTeamId && team !== config.outlineTeamId) continue;
+      return await syncWorkspaceUsers(call, instance, team);
+    } catch (err) {
+      // This person's access failed (expired, revoked, Outline down): the next one, else the next pass.
+      // Anything else is a fault here, reported by the caller.
+      if (!(err instanceof OutlineError)) throw err;
+    }
+  }
+  return null;
 }
 
 export async function cleanupSessions() {

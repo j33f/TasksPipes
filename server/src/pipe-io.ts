@@ -308,6 +308,21 @@ export interface ImportPlan {
   columnValues: { value: string; column: string }[];
 }
 
+/** What every line of an import is checked against. */
+interface ImportContext {
+  lang: Locale;
+  input: ImportInput;
+  people: Person[];
+  personalHolder: string | null;
+  headers: string[];
+  mapping: Target[];
+  columns: Column[];
+  types: TaskType[];
+  defaultType: TaskType | undefined;
+  /** Values of "column" cells matching no column: "" until one is chosen. */
+  unknownColumns: Map<string, string>;
+}
+
 /**
  * Checks every line of a file against the pipe: required title, known column, owner among the space's members,
  * valid date, a task type the pipe offers, field values as the form would take them. Lines are numbered as in
@@ -317,16 +332,13 @@ export function planImport(kind: string, lang: Locale, input: ImportInput, peopl
   const [head = [], ...lines] = input.rows;
   const headers = head.map((h) => h.trim());
   const mapping = headers.map((h, i) => input.mapping?.[i] ?? suggestTarget(h, kind));
-  const columns = columnsOf(kind);
   const types = taskTypesOf(kind);
+  const ctx: ImportContext = {
+    lang, input, people, personalHolder, headers, mapping, columns: columnsOf(kind), types,
+    defaultType: types.find((t) => t.id === input.taskType) ?? types[0], unknownColumns: new Map(),
+  };
   const errors: ImportError[] = [];
   const tasks: ImportTask[] = [];
-  const unknownColumns = new Map<string, string>();
-  const findColumn = (v: string): Column | undefined => {
-    const n = norm(v);
-    return columns.find((c) => [c.id, c.label, ...LOCALES.map((l) => localize(l, c.label)), c.status].map(norm).includes(n));
-  };
-  const defaultType = types.find((t) => t.id === input.taskType) ?? types[0];
   if (lines.length > MAX_IMPORT_ROWS) {
     errors.push({ line: MAX_IMPORT_ROWS + 2, message: tr(lang, "At most {n} lines can be imported at once", { n: MAX_IMPORT_ROWS }) });
   }
@@ -335,70 +347,96 @@ export function planImport(kind: string, lang: Locale, input: ImportInput, peopl
   lines.slice(0, MAX_IMPORT_ROWS).forEach((cells, i) => {
     const line = i + 2;
     if (cells.every((c) => !c.trim())) return;
-    const cell = (t: Target) => {
-      const idx = mapping.indexOf(t);
-      return idx < 0 ? "" : (cells[idx] ?? "");
-    };
-    const fail = (message: string, params?: Record<string, string | number>) => errors.push({ line, message: tr(lang, message, params) });
     try {
-      const title = cell("title").trim();
-      if (!title) return fail("{label} is required", { label: "Title" });
-      if (title.length > 300) return fail("{label} is too long", { label: "Title" });
-
-      const rawType = cell("taskType").trim();
-      const type = rawType ? types.find((t) => [t.id, t.label, ...LOCALES.map((l) => localize(l, t.label))].map(norm).includes(norm(rawType))) : defaultType;
-      if (!type) return fail("“{type}” is not a task type of this pipe", { type: rawType });
-
-      const rawColumn = cell("column").trim();
-      const chosen = rawColumn && input.columnValues?.[rawColumn];
-      const column = rawColumn ? (chosen ? columns.find((c) => c.id === chosen) : findColumn(rawColumn)) : columns[0];
-      if (!column) {
-        unknownColumns.set(rawColumn, "");
-        return fail("Unknown column “{column}”: choose where it goes", { column: rawColumn });
-      }
-      if (chosen) unknownColumns.set(rawColumn, column.id);
-
-      const rawOwner = cell("owner").trim();
-      let assigneeId: string | null = null;
-      if (rawOwner) {
-        const p = people.find((x) => norm(x.name) === norm(rawOwner) || norm(x.email) === norm(rawOwner));
-        if (personalHolder) {
-          // In a personal space, tasks belong to its holder: only their own name is accepted.
-          if (p?.id !== personalHolder) return fail("A task in a personal space belongs to its holder: send it to someone instead.");
-        } else if (!p) return fail("{name} is not a member of this space", { name: rawOwner });
-        else assigneeId = p.id;
-      }
-
-      const dueDate = parseDate(cell("dueDate"));
-      if (dueDate === undefined) return fail("Invalid due date: {date}", { date: cell("dueDate").trim() });
-      const startDate = parseDate(cell("startDate"));
-      if (startDate === undefined) return fail("Invalid start date: {date}", { date: cell("startDate").trim() });
-      if (startDate && dueDate && dueDate < startDate) return fail("A task cannot be due before it starts");
-
-      const rawPoints = cell("points").trim();
-      const points = rawPoints ? roundPoints(Number(rawPoints.replace(",", "."))) : null;
-      if (points === undefined) return fail("Invalid points: {value}", { value: rawPoints });
-
-      const fields: Record<string, unknown> = {};
-      mapping.forEach((t, idx) => {
-        if (!t.startsWith("field:") || !(cells[idx] ?? "").trim()) return;
-        const field = type.fields.find((f) => f.id === t.slice(6));
-        if (!field) throw new HttpError(400, "“{field}” is not a field of “{type}”", { field: headers[idx], type: localize(lang, type.label) });
-        const value = cleanFieldValue(field, fieldInput(field, cells[idx], people));
-        if (value !== null) fields[field.id] = value;
-      });
-
-      tasks.push({
-        line, title, description: cell("description").slice(0, 100_000), stage: column.id, status: column.status, assigneeId,
-        dueDate, startDate, taskType: type.id, fields, points, items: parseItems(cell("items")),
-        comments: cell("comments") ? cell("comments").split("\u0000").filter(Boolean) : [],
-      });
+      tasks.push(planLine(ctx, cells, line));
     } catch (err) {
-      if (err instanceof HttpError) fail(err.message, err.params);
+      if (err instanceof HttpError) errors.push({ line, message: tr(lang, err.message, err.params) });
       else throw err;
     }
   });
-  return { headers, mapping, tasks, errors, columnValues: [...unknownColumns].map(([value, column]) => ({ value, column })) };
+  const columnValues = [...ctx.unknownColumns].map(([value, column]) => ({ value, column }));
+  return { headers, mapping, tasks, errors, columnValues };
+}
+
+/** One line of an import, as a task; an HttpError says what is wrong with it. */
+function planLine(ctx: ImportContext, cells: string[], line: number): ImportTask {
+  const cell = (t: Target) => {
+    const idx = ctx.mapping.indexOf(t);
+    return idx < 0 ? "" : (cells[idx] ?? "");
+  };
+  const title = cell("title").trim();
+  if (!title) throw new HttpError(400, "{label} is required", { label: "Title" });
+  if (title.length > 300) throw new HttpError(400, "{label} is too long", { label: "Title" });
+  const type = lineType(ctx, cell("taskType").trim());
+  const column = lineColumn(ctx, cell("column").trim());
+  const assigneeId = lineOwner(ctx, cell("owner").trim());
+  const { dueDate, startDate } = lineDates(cell("dueDate"), cell("startDate"));
+  const rawPoints = cell("points").trim();
+  const points = rawPoints ? roundPoints(Number(rawPoints.replace(",", "."))) : null;
+  if (points === undefined) throw new HttpError(400, "Invalid points: {value}", { value: rawPoints });
+  return {
+    line, title, description: cell("description").slice(0, 100_000), stage: column.id, status: column.status, assigneeId,
+    dueDate, startDate, taskType: type.id, fields: lineFields(ctx, type, cells), points, items: parseItems(cell("items")),
+    comments: cell("comments") ? cell("comments").split("\u0000").filter(Boolean) : [],
+  };
+}
+
+const namedAs = (raw: string, names: string[]) => names.map(norm).includes(norm(raw));
+const localNames = (label: string) => LOCALES.map((l) => localize(l, label));
+
+function lineType(ctx: ImportContext, raw: string): TaskType {
+  const type = raw ? ctx.types.find((t) => namedAs(raw, [t.id, t.label, ...localNames(t.label)])) : ctx.defaultType;
+  if (!type) throw new HttpError(400, "“{type}” is not a task type of this pipe", { type: raw });
+  return type;
+}
+
+/** The column of a line: the pipe's first one when empty, else the one named, or the one chosen for that value. */
+function lineColumn(ctx: ImportContext, raw: string): Column {
+  if (!raw) return ctx.columns[0];
+  const chosen = ctx.input.columnValues?.[raw];
+  const column = chosen
+    ? ctx.columns.find((c) => c.id === chosen)
+    : ctx.columns.find((c) => namedAs(raw, [c.id, c.label, ...localNames(c.label), c.status]));
+  if (!column) {
+    ctx.unknownColumns.set(raw, "");
+    throw new HttpError(400, "Unknown column “{column}”: choose where it goes", { column: raw });
+  }
+  if (chosen) ctx.unknownColumns.set(raw, column.id);
+  return column;
+}
+
+function lineOwner(ctx: ImportContext, raw: string): string | null {
+  if (!raw) return null;
+  const p = ctx.people.find((x) => norm(x.name) === norm(raw) || norm(x.email) === norm(raw));
+  // In a personal space, tasks belong to its holder: only their own name is accepted.
+  if (ctx.personalHolder) {
+    if (p?.id !== ctx.personalHolder) throw new HttpError(400, "A task in a personal space belongs to its holder: send it to someone instead.");
+    return null;
+  }
+  if (!p) throw new HttpError(400, "{name} is not a member of this space", { name: raw });
+  return p.id;
+}
+
+function lineDates(rawDue: string, rawStart: string) {
+  const dueDate = parseDate(rawDue);
+  if (dueDate === undefined) throw new HttpError(400, "Invalid due date: {date}", { date: rawDue.trim() });
+  const startDate = parseDate(rawStart);
+  if (startDate === undefined) throw new HttpError(400, "Invalid start date: {date}", { date: rawStart.trim() });
+  if (startDate && dueDate && dueDate < startDate) throw new HttpError(400, "A task cannot be due before it starts");
+  return { dueDate, startDate };
+}
+
+/** Values of the "field:" columns, as the task's form would take them. */
+function lineFields(ctx: ImportContext, type: TaskType, cells: string[]): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  ctx.mapping.forEach((t, idx) => {
+    if (!t.startsWith("field:") || !(cells[idx] ?? "").trim()) return;
+    const field = type.fields.find((f) => f.id === t.slice(6));
+    if (!field) throw new HttpError(400, "“{field}” is not a field of “{type}”", { field: ctx.headers[idx], type: localize(ctx.lang, type.label) });
+    const value = cleanFieldValue(field, fieldInput(field, cells[idx], ctx.people));
+    if (value !== null) fields[field.id] = value;
+  });
+  return fields;
 }
 
 /** Reads a CSV file into lines of cells. */
@@ -419,14 +457,8 @@ export function trelloRows(json: unknown, lang: Locale): string[][] {
   const b = json as TrelloBoard;
   if (!b || !Array.isArray(b.cards) || !Array.isArray(b.lists)) throw new HttpError(400, "This is not a Trello board exported as JSON");
   const lists = new Map(b.lists.filter((l) => !l.closed).map((l) => [l.id, l.name]));
-  const checklists = new Map<string, { name: string; state: string; pos?: number }[]>();
-  for (const c of b.checklists ?? []) checklists.set(c.idCard, [...(checklists.get(c.idCard) ?? []), ...(c.checkItems ?? [])]);
-  const comments = new Map<string, string[]>();
-  for (const a of [...(b.actions ?? [])].reverse()) {
-    if (a.type !== "commentCard" || !a.data?.card?.id || !a.data.text) continue;
-    const text = tr(lang, "{name} on Trello, {date}:", { name: a.memberCreator?.fullName ?? "?", date: a.date.slice(0, 10) }) + `\n\n${a.data.text}`;
-    comments.set(a.data.card.id, [...(comments.get(a.data.card.id) ?? []), text]);
-  }
+  const checklists = trelloChecklists(b);
+  const comments = trelloComments(b, lang);
   const rows: string[][] = [["title", "description", "column", "dueDate", "items", "comments"]];
   for (const c of b.cards) {
     if (c.closed || !lists.has(c.idList)) continue;
@@ -435,6 +467,25 @@ export function trelloRows(json: unknown, lang: Locale): string[][] {
     rows.push([c.name, c.desc ?? "", lists.get(c.idList)!, c.due ? c.due.slice(0, 10) : "", items, (comments.get(c.id) ?? []).join("\u0000")]);
   }
   return rows;
+}
+
+/** Check items of each card, all its checklists together. */
+function trelloChecklists(b: TrelloBoard) {
+  const checklists = new Map<string, { name: string; state: string; pos?: number }[]>();
+  for (const c of b.checklists ?? []) checklists.set(c.idCard, [...(checklists.get(c.idCard) ?? []), ...(c.checkItems ?? [])]);
+  return checklists;
+}
+
+/** Comments of each card, oldest first, each with its author and date. */
+function trelloComments(b: TrelloBoard, lang: Locale) {
+  const comments = new Map<string, string[]>();
+  for (const a of [...(b.actions ?? [])].reverse()) {
+    const card = a.data?.card?.id;
+    if (a.type !== "commentCard" || !card || !a.data?.text) continue;
+    const text = tr(lang, "{name} on Trello, {date}:", { name: a.memberCreator?.fullName ?? "?", date: a.date.slice(0, 10) }) + `\n\n${a.data.text}`;
+    comments.set(card, [...(comments.get(card) ?? []), text]);
+  }
+  return comments;
 }
 
 /** The fixed mapping of the lines trelloRows makes. */
