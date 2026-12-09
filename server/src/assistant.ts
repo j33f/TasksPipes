@@ -87,14 +87,27 @@ export function parseAnswer(text: string): Record<string, unknown> {
 /** The parts of an answer that are valid and differ from the task; what is wrong is dropped. */
 export function cleanProposal(answer: Record<string, unknown>, t: Row, fields: Field[]): Proposal {
   const out: Proposal = {};
-  const type = typeof answer.taskType === "string" ? answer.taskType : "";
+  const type = textOf(answer.taskType, Infinity, false);
   if (type && type !== t.task_type && typeChoices(t.pipe_kind ?? null).some((x) => x.id === type)) out.taskType = type;
-  const title = typeof answer.title === "string" ? answer.title.trim().slice(0, 300) : "";
+  const title = textOf(answer.title, 300);
   if (title && title !== t.title) out.title = title;
-  const description = typeof answer.description === "string" ? answer.description.trim().slice(0, 100_000) : "";
+  const description = textOf(answer.description, 100_000);
   if (description && description !== (t.description ?? "").trim()) out.description = description;
+  const values = changedFields(answer.fields, t, fields);
+  // Fields belong to the current type: none with another one.
+  if (Object.keys(values).length && !out.taskType) out.fields = values;
+  const notes = textOf(answer.notes, 1000);
+  if (notes) out.notes = notes;
+  return out;
+}
+
+/** A string of an answer, trimmed (unless `trim` is false) and capped; "" for anything else. */
+const textOf = (v: unknown, max: number, trim = true) => (typeof v === "string" ? (trim ? v.trim() : v).slice(0, max) : "");
+
+/** Field values of an answer that the fields accept and that differ from the task's. */
+function changedFields(answered: unknown, t: Row, fields: Field[]): Record<string, unknown> {
   const current = (t.fields ?? {}) as Record<string, unknown>;
-  const given = answer.fields && typeof answer.fields === "object" && !Array.isArray(answer.fields) ? (answer.fields as Record<string, unknown>) : {};
+  const given = answered && typeof answered === "object" && !Array.isArray(answered) ? (answered as Record<string, unknown>) : {};
   const values: Record<string, unknown> = {};
   for (const f of fields) {
     if (!(f.id in given) || given[f.id] === null || given[f.id] === "") continue;
@@ -103,10 +116,7 @@ export function cleanProposal(answer: Record<string, unknown>, t: Row, fields: F
       if (v !== null && JSON.stringify(v) !== JSON.stringify(current[f.id] ?? null)) values[f.id] = v;
     } catch { /* a value the field refuses: left out */ }
   }
-  // Fields belong to the current type: none with another one.
-  if (Object.keys(values).length && !out.taskType) out.fields = values;
-  if (typeof answer.notes === "string" && answer.notes.trim()) out.notes = answer.notes.trim().slice(0, 1000);
-  return out;
+  return values;
 }
 
 /** What the person said to the assistant: answers to its questions, and a discussion. */

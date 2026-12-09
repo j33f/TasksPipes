@@ -97,7 +97,7 @@ function event(t: Row, lang: Locale): string {
 
 export async function calendarRoutes(app: FastifyInstance) {
   // Counted per feed: calendar services fetch many people's feeds from the same addresses.
-  app.get<{ Params: { file: string } }>("/cal/:file", rateLimited(LIMITS.calendar), async (req, reply) => {
+  app.get<{ Params: { file: string } }>("/cal/:file", rateLimited(LIMITS.calendar), async function getCal(req, reply) {
     const token = req.params.file.replace(/\.ics$/, "");
     const user = token.length >= 20 ? await one(`SELECT id, name, ${LANG_SQL("users")} AS locale FROM users WHERE calendar_token_hash = $1`, [hash(token)]) : null;
     if (!user) return reply.code(404).type("text/plain").send("Not found");

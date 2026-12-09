@@ -38,14 +38,14 @@ const requireAccount = (req: FastifyRequest) => {
 
 /** The passkeys of the signed-in person (mounted with the API, under /api). */
 export async function passkeyRoutes(app: FastifyInstance) {
-  app.get("/me/passkeys", async (req) => {
+  app.get("/me/passkeys", async function getMePasskeys(req) {
     requireAccount(req);
     const { rows } = await query(`SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = $1 ORDER BY created_at`, [req.user!.id]);
     return rows.map((r: Row) => ({ id: r.id, name: r.name, createdAt: r.created_at, lastUsedAt: r.last_used_at }));
   });
 
   // Step 1: what the browser asks the device to make, with a challenge kept on the account for five minutes.
-  app.post("/me/passkeys/options", rateLimited(LIMITS.totpSettings), async (req) => {
+  app.post("/me/passkeys/options", rateLimited(LIMITS.totpSettings), async function postMePasskeysOptions(req) {
     requireAccount(req);
     const u = req.user!;
     const { rows: keys } = await query(`SELECT credential_id, transports FROM passkeys WHERE user_id = $1`, [u.id]);
@@ -70,7 +70,7 @@ export async function passkeyRoutes(app: FastifyInstance) {
   });
 
   // Step 2: the device's answer, checked against the challenge (used once), and the passkey kept under a name.
-  app.post<{ Body: { name?: unknown; response?: RegistrationResponseJSON } }>("/me/passkeys", rateLimited(LIMITS.totpSettings), async (req) => {
+  app.post<{ Body: { name?: unknown; response?: RegistrationResponseJSON } }>("/me/passkeys", rateLimited(LIMITS.totpSettings), async function postMePasskeys(req) {
     requireAccount(req);
     const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 80) : "";
     if (!name) throw bad("Give the passkey a name");
@@ -108,7 +108,7 @@ export async function passkeyRoutes(app: FastifyInstance) {
     return { id: added.id, name: added.name, createdAt: added.created_at, lastUsedAt: added.last_used_at };
   });
 
-  app.delete<{ Params: { id: string } }>("/me/passkeys/:id", rateLimited(LIMITS.totpSettings), async (req) => {
+  app.delete<{ Params: { id: string } }>("/me/passkeys/:id", rateLimited(LIMITS.totpSettings), async function deleteMePasskeys(req) {
     requireAccount(req);
     const gone = await one(`DELETE FROM passkeys WHERE id::text = $1 AND user_id = $2 RETURNING id`, [req.params.id, req.user!.id]);
     if (!gone) throw notFound();
@@ -123,7 +123,7 @@ const expired = (req: FastifyRequest, reply: FastifyReply) =>
 /** The second factor step with a passkey (after the e-mailed link or the company's sign-in). */
 export async function passkeySignInRoutes(app: FastifyInstance) {
   // What the browser asks the device to sign: a new challenge for the pending step, the account's passkeys only.
-  app.post("/api/auth/passkey/options", rateLimited(LIMITS.totp), async (req, reply) => {
+  app.post("/api/auth/passkey/options", rateLimited(LIMITS.totp), async function postApiAuthPasskeyOptions(req, reply) {
     const step = await pendingSecondFactor(req, reply, { attempt: false });
     if (!step) return expired(req, reply);
     const { rows: keys } = await query(`SELECT credential_id, transports FROM passkeys WHERE user_id = $1`, [step.userId]);
@@ -137,7 +137,7 @@ export async function passkeySignInRoutes(app: FastifyInstance) {
     return options;
   });
 
-  app.post<{ Body: { response?: AuthenticationResponseJSON } }>("/api/auth/passkey", rateLimited(LIMITS.totp), async (req, reply) => {
+  app.post<{ Body: { response?: AuthenticationResponseJSON } }>("/api/auth/passkey", rateLimited(LIMITS.totp), async function postApiAuthPasskey(req, reply) {
     const step = await pendingSecondFactor(req, reply, { attempt: true });
     if (!step) return expired(req, reply);
     const response = req.body?.response;

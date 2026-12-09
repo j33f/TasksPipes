@@ -286,7 +286,7 @@ const present = (h: Row, deliveries: Row[]) => ({
 export async function webhookRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;
 
-  app.get<{ Params: { id: string } }>("/pipes/:id/webhooks", async (req) => {
+  app.get<{ Params: { id: string } }>("/pipes/:id/webhooks", async function getPipesWebhooks(req) {
     const p = await pipeForMember(req.params.id, me(req));
     const { rows } = await query(`SELECT * FROM pipe_webhooks WHERE pipe_id = $1 ORDER BY created_at`, [p.id]);
     return Promise.all(rows.map(async (h) => {
@@ -296,7 +296,7 @@ export async function webhookRoutes(app: FastifyInstance) {
   });
 
   type Body = { url?: string; events?: string[]; format?: string; locale?: string; active?: boolean; newSecret?: boolean };
-  app.post<{ Params: { id: string }; Body: Body }>("/pipes/:id/webhooks", rateLimited(LIMITS.webhooks), async (req) => {
+  app.post<{ Params: { id: string }; Body: Body }>("/pipes/:id/webhooks", rateLimited(LIMITS.webhooks), async function postPipesWebhooks(req) {
     const p = await pipeForMember(req.params.id, me(req));
     const url = await cleanUrl(req.body?.url);
     const events = cleanEvents(req.body?.events);
@@ -331,14 +331,14 @@ export async function webhookRoutes(app: FastifyInstance) {
     }
   );
 
-  app.delete<{ Params: { id: string } }>("/webhooks/:id", async (req) => {
+  app.delete<{ Params: { id: string } }>("/webhooks/:id", async function deleteWebhooks(req) {
     const h = await webhookForMember(req.params.id, me(req));
     await query(`DELETE FROM pipe_webhooks WHERE id = $1`, [h.id]);
     return { ok: true };
   });
 
   // A "ping" delivery, to try the receiver.
-  app.post<{ Params: { id: string } }>("/webhooks/:id/ping", rateLimited(LIMITS.webhooks), async (req) => {
+  app.post<{ Params: { id: string } }>("/webhooks/:id/ping", rateLimited(LIMITS.webhooks), async function postWebhooksPing(req) {
     const h = await webhookForMember(req.params.id, me(req));
     const hook = await one(`SELECT h.pipe_id, p.name AS pipe_name FROM pipe_webhooks h JOIN pipes p ON p.id = h.pipe_id WHERE h.id = $1`, [h.id]);
     await query(`INSERT INTO webhook_deliveries (webhook_id, event, payload) VALUES ($1, 'ping', $2)`, [h.id, JSON.stringify(payload("ping", null, null, hook!))]);

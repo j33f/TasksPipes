@@ -231,7 +231,7 @@ export async function updateRoutes(app: FastifyInstance) {
   app.get("/version", async (req) => versionInfo(req));
 
   // Opening About asks for a fresh check: done at once unless one was made in the last minute.
-  app.post("/version/check", rateLimited({ name: "version-check", max: 30, timeWindow: 10 * 60_000, keyGenerator: perPerson }), async (req) => {
+  app.post("/version/check", rateLimited({ name: "version-check", max: 30, timeWindow: 10 * 60_000, keyGenerator: perPerson }), async function postVersionCheck(req) {
     if (!req.user) throw forbidden();
     const stale = !updateState.checkedAt || Date.now() - updateState.checkedAt.getTime() > FRESH_MS;
     if (updateCheckOn() && stale) {
@@ -241,7 +241,7 @@ export async function updateRoutes(app: FastifyInstance) {
   });
 
   // Starts the update to the latest release (administrators; that version only, never one chosen freely).
-  app.post("/admin/update", async (req) => {
+  app.post("/admin/update", async function postAdminUpdate(req) {
     if (!(await requestIsAdmin(req))) throw forbidden();
     if (!updaterConfigured()) throw bad("One-click updates are not set up on this instance.");
     const version = (req.body as { version?: unknown } | undefined)?.version;
@@ -255,7 +255,7 @@ export async function updateRoutes(app: FastifyInstance) {
   });
 
   // How the update goes; `current` changes once the new version answers.
-  app.get("/admin/update", async (req) => {
+  app.get("/admin/update", async function getAdminUpdate(req) {
     if (!(await requestIsAdmin(req))) throw forbidden();
     if (!updaterConfigured()) throw bad("One-click updates are not set up on this instance.");
     const s = await updater("GET", "/status");

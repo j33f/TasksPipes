@@ -37,101 +37,117 @@ const issue = (person, access) => {
   return { access_token: access, refresh_token: refresh, token_type: "Bearer", expires_in: 3600 };
 };
 
+const ok = [200, { ok: true }];
+const notFound = (message = "Not found") => [404, { ok: false, message }];
+const found = (d) => (d ? [200, { data: d }] : notFound());
+
+// Routes of the tests and of OAuth: no access token. Each takes the raw body and answers [status, json].
+const OPEN_ROUTES = {
+  // Tests: an API key revoked from now on (POST /test/revoke {"token": "erin-token"}); with "oauth": true, the
+  // OAuth connections of that person instead (their refresh and access tokens).
+  "/test/revoke": (body) => {
+    const { token, oauth } = JSON.parse(body || "{}");
+    if (!oauth) delete apiKeys[token];
+    else for (const map of [refreshTokens, oauthAccess]) for (const [k, v] of Object.entries(map)) if (v === token) delete map[k];
+    return ok;
+  },
+  // Tests: someone of the workspace added, changed or suspended (POST /test/user {"token": "hugo-token", "set":
+  // {...}, "suspended": true}), or removed ({"token": …, "remove": true}). As in Outline, a suspended account is
+  // listed to administrators only ("admin": true in "set"), and its access no longer works.
+  "/test/user": (body) => {
+    const { token, set, suspended, remove } = JSON.parse(body || "{}");
+    if (remove) delete users[token];
+    else users[token] = { ...users[token], ...set, ...(suspended === undefined ? {} : { isSuspended: suspended }) };
+    return ok;
+  },
+  // Tests: the next documents.create calls fail (POST /test/fail {"times": 1, "status": 503}); with "created": true,
+  // the document is created all the same, as when Outline answers too late.
+  "/test/fail": (body) => {
+    failing = { times: 1, status: 503, created: false, ...JSON.parse(body || "{}") };
+    return ok;
+  },
+  "/oauth/token": (body) => {
+    const params = new URLSearchParams(body);
+    if (params.get("grant_type") === "refresh_token") return refresh(params.get("refresh_token"));
+    const code = params.get("code");
+    return users[code] || apiKeys[code] ? [200, issue(code, code)] : [400, { error: "invalid_grant", error_description: "Invalid code" }];
+  },
+};
+
+function refresh(token) {
+  const person = refreshTokens[token];
+  if (!person) return [400, { error: "invalid_grant", error_description: "Invalid refresh token" }];
+  delete refreshTokens[token];
+  const access = `${person}~${grants + 1}`;
+  oauthAccess[access] = person;
+  return [200, issue(person, access)];
+}
+
+// parentDocumentId null: the documents at the root of the collection.
+function listDocuments(input) {
+  if (input.parentDocumentId) return docs.filter((d) => d.parentDocumentId === input.parentDocumentId).reverse();
+  if (input.parentDocumentId === null) return docs.filter((d) => d.collectionId === input.collectionId && !d.parentDocumentId).reverse();
+  return docs;
+}
+
+function createDocument(input, user) {
+  const parent = input.parentDocumentId && docs.find((x) => x.id === input.parentDocumentId);
+  if (input.parentDocumentId && !parent) return notFound("Parent document not found");
+  const d = {
+    id: `doc-${docs.length + 1}`, title: input.title, url: `/doc/new-${docs.length + 1}`, updatedAt: new Date().toISOString(),
+    collectionId: input.collectionId ?? parent?.collectionId, parentDocumentId: input.parentDocumentId ?? null, text: input.text ?? "",
+    createdBy: user.name,
+  };
+  if (failing.times > 0) {
+    failing.times--;
+    if (failing.created) docs.push(d);
+    return [failing.status, { ok: false, message: "Service unavailable" }];
+  }
+  docs.push(d);
+  return [200, { data: d }];
+}
+
+// Outline's API methods, for the person of the access token. Each takes the JSON input and answers [status, json].
+const API = {
+  "/api/auth.info": (_input, user) => [200, { data: { user, team: { id: "team-1", name: "Demo" } } }],
+  "/api/users.list": (input, user) => [200, { data: input.offset ? [] : Object.values(users).filter((u) => user.admin || !u.isSuspended) }],
+  "/api/documents.list": (input) => {
+    const listed = listDocuments(input);
+    if (!("parentDocumentId" in input)) return [200, { data: listed }];
+    const offset = input.offset ?? 0;
+    return [200, { data: listed.slice(offset, offset + (input.limit ?? 25)) }];
+  },
+  "/api/collections.info": (input) => found(collections.find((x) => x.id === input.id || x.url.endsWith(input.id))),
+  "/api/documents.update": (input) => {
+    const d = docs.find((x) => x.id === input.id);
+    if (!d) return notFound();
+    d.text = input.append || input.editMode === "append" ? `${d.text ?? ""}${input.text}` : input.text;
+    return [200, { data: d }];
+  },
+  "/api/documents.search": (input) =>
+    [200, { data: docs.filter((d) => d.title.toLowerCase().includes(String(input.query).toLowerCase())).map((document) => ({ document })) }],
+  "/api/documents.info": (input) => found(docs.find((x) => x.id === input.id || x.url.endsWith(input.id))),
+  "/api/collections.list": () => [200, { data: collections }],
+  "/api/documents.create": (input, user) => createDocument(input, user),
+};
+
+/** The answer to a request: an open route, else an API method for a valid, unsuspended token. */
+function answer(req, body) {
+  if (Object.hasOwn(OPEN_ROUTES, req.url)) return OPEN_ROUTES[req.url](body);
+  const bearer = (req.headers.authorization || "").replace("Bearer ", "");
+  const person = oauthAccess[bearer] ?? bearer;
+  const user = users[person] ?? apiKeys[person];
+  if (!user || user.isSuspended) return [401, { ok: false, error: "authentication_required", message: "Authentication required" }];
+  if (!Object.hasOwn(API, req.url)) return notFound(`Unknown method ${req.url}`);
+  return API[req.url](body ? JSON.parse(body) : {}, user);
+}
+
 http.createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", () => {
-    const send = (status, json) => {
-      res.writeHead(status, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(json));
-    };
-    // Tests: an API key revoked from now on (POST /test/revoke {"token": "erin-token"}); with "oauth": true, the
-    // OAuth connections of that person instead (their refresh and access tokens).
-    if (req.url === "/test/revoke") {
-      const { token, oauth } = JSON.parse(body || "{}");
-      if (!oauth) delete apiKeys[token];
-      else for (const map of [refreshTokens, oauthAccess]) for (const [k, v] of Object.entries(map)) if (v === token) delete map[k];
-      return send(200, { ok: true });
-    }
-    // Tests: someone of the workspace added, changed or suspended (POST /test/user {"token": "hugo-token", "set":
-    // {...}, "suspended": true}), or removed ({"token": …, "remove": true}). As in Outline, a suspended account is
-    // listed to administrators only ("admin": true in "set"), and its access no longer works.
-    if (req.url === "/test/user") {
-      const { token, set, suspended, remove } = JSON.parse(body || "{}");
-      if (remove) delete users[token];
-      else users[token] = { ...users[token], ...set, ...(suspended === undefined ? {} : { isSuspended: suspended }) };
-      return send(200, { ok: true });
-    }
-    // Tests: the next documents.create calls fail (POST /test/fail {"times": 1, "status": 503}); with "created": true,
-    // the document is created all the same, as when Outline answers too late.
-    if (req.url === "/test/fail") {
-      failing = { times: 1, status: 503, created: false, ...JSON.parse(body || "{}") };
-      return send(200, { ok: true });
-    }
-    if (req.url === "/oauth/token") {
-      const params = new URLSearchParams(body);
-      if (params.get("grant_type") === "refresh_token") {
-        const person = refreshTokens[params.get("refresh_token")];
-        if (!person) return send(400, { error: "invalid_grant", error_description: "Invalid refresh token" });
-        delete refreshTokens[params.get("refresh_token")];
-        const access = `${person}~${grants + 1}`;
-        oauthAccess[access] = person;
-        return send(200, issue(person, access));
-      }
-      const code = params.get("code");
-      return users[code] || apiKeys[code] ? send(200, issue(code, code)) : send(400, { error: "invalid_grant", error_description: "Invalid code" });
-    }
-    const bearer = (req.headers.authorization || "").replace("Bearer ", "");
-    const person = oauthAccess[bearer] ?? bearer;
-    const user = users[person] ?? apiKeys[person];
-    if (!user || user.isSuspended) return send(401, { ok: false, error: "authentication_required", message: "Authentication required" });
-    const input = body ? JSON.parse(body) : {};
-    switch (req.url) {
-      case "/api/auth.info": return send(200, { data: { user, team: { id: "team-1", name: "Demo" } } });
-      case "/api/users.list": return send(200, { data: input.offset ? [] : Object.values(users).filter((u) => user.admin || !u.isSuspended) });
-      case "/api/documents.list": {
-        // parentDocumentId null: the documents at the root of the collection.
-        const listed = input.parentDocumentId ? docs.filter((d) => d.parentDocumentId === input.parentDocumentId).reverse()
-          : input.parentDocumentId === null ? docs.filter((d) => d.collectionId === input.collectionId && !d.parentDocumentId).reverse()
-            : docs;
-        if (!("parentDocumentId" in input)) return send(200, { data: listed });
-        const offset = input.offset ?? 0;
-        return send(200, { data: listed.slice(offset, offset + (input.limit ?? 25)) });
-      }
-      case "/api/collections.info": {
-        const c = collections.find((x) => x.id === input.id || x.url.endsWith(input.id));
-        return c ? send(200, { data: c }) : send(404, { ok: false, message: "Not found" });
-      }
-      case "/api/documents.update": {
-        const d = docs.find((x) => x.id === input.id);
-        if (!d) return send(404, { ok: false, message: "Not found" });
-        d.text = input.append || input.editMode === "append" ? `${d.text ?? ""}${input.text}` : input.text;
-        return send(200, { data: d });
-      }
-      case "/api/documents.search":
-        return send(200, { data: docs.filter((d) => d.title.toLowerCase().includes(String(input.query).toLowerCase())).map((document) => ({ document })) });
-      case "/api/documents.info": {
-        const d = docs.find((x) => x.id === input.id || x.url.endsWith(input.id));
-        return d ? send(200, { data: d }) : send(404, { ok: false, message: "Not found" });
-      }
-      case "/api/collections.list": return send(200, { data: collections });
-      case "/api/documents.create": {
-        const parent = input.parentDocumentId && docs.find((x) => x.id === input.parentDocumentId);
-        if (input.parentDocumentId && !parent) return send(404, { ok: false, message: "Parent document not found" });
-        const d = {
-          id: `doc-${docs.length + 1}`, title: input.title, url: `/doc/new-${docs.length + 1}`, updatedAt: new Date().toISOString(),
-          collectionId: input.collectionId ?? parent?.collectionId, parentDocumentId: input.parentDocumentId ?? null, text: input.text ?? "",
-          createdBy: user.name,
-        };
-        if (failing.times > 0) {
-          failing.times--;
-          if (failing.created) docs.push(d);
-          return send(failing.status, { ok: false, message: "Service unavailable" });
-        }
-        docs.push(d);
-        return send(200, { data: d });
-      }
-      default: return send(404, { ok: false, message: `Unknown method ${req.url}` });
-    }
+    const [status, json] = answer(req, body);
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(json));
   });
 }).listen(Number(process.env.PORT || 4000), () => console.log(`Mock Outline on :${process.env.PORT || 4000}`));

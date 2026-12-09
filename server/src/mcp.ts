@@ -334,6 +334,34 @@ const PERMISSIONS: Record<Exclude<McpScope, "tasks:read">, string> = {
  * so permissions its person grants later (Settings › AI agents (MCP) › Change) work at once. A tool its scopes do not
  * allow fails, saying which permission it needs, and does nothing.
  */
+const listOf = (v: unknown) => (Array.isArray(v) ? v : []) as Json[];
+
+/** Who owns a task (its owner's AI agent marked) and who made it (through an agent, its name). */
+function taskPeople(t: Json) {
+  return {
+    owner: t.assignee ? { id: t.assignee.id, name: t.assignee.name, ...(t.assignee.agent ? { agent: true } : {}) } : null,
+    author: { name: t.author?.name, ...(t.createdVia?.kind === "agent" ? { viaAgent: t.createdVia.name } : {}) },
+  };
+}
+
+/** A task's sub-tasks, links to other tasks, files and history, as get_task tells them. */
+function taskParts(t: Json) {
+  return {
+    subtasks: listOf(t.items).map((i) => ({ id: i.id, text: i.text, done: i.done, ...(i.doneBy ? { doneBy: i.doneBy } : {}) })),
+    waitsFor: listOf(t.blockedBy).map(linked),
+    holdsUp: listOf(t.blocks).map(linked),
+    relatedTo: listOf(t.related).map(linked),
+    files: listOf(t.files).map((f) => ({ id: f.id, field: f.field, name: f.name, size: f.size })),
+    history: listOf(t.events).map(historyEntry),
+  };
+}
+
+const historyEntry = (e: Json) => ({
+  at: e.createdAt, type: e.type, by: e.actor?.name,
+  ...(e.via ? { via: e.via.name, ...(e.via.kind === "agent" ? { mcp: true } : {}) } : {}),
+  comment: e.comment ?? undefined,
+});
+
 function buildServer(app: FastifyInstance, c: Caller) {
   const server = new McpServer({ name: "TasksPipes", version: config.version }, { instructions: INSTRUCTIONS });
   const can = (s: McpScope) => c.scopes.has(s);
@@ -374,7 +402,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       description: "The table of contents of the TasksPipes documentation: how spaces, pipes, tasks, incoming buckets, notifications and the rest work. Read a section with read_docs.",
       annotations: read,
     },
-    run(async () => {
+    run(async function docsContentsTool() {
       const contents = docsContents();
       if (!contents.length) throw new ToolError("The documentation is not available on this instance");
       return contents;
@@ -389,7 +417,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ topic: z.string().min(1).max(200), doc: z.enum(["features", "agents", "models"]).optional() }),
       annotations: read,
     },
-    run(async ({ topic, doc }) => {
+    run(async function readDocsTool({ topic, doc }) {
       const found = readDocs(topic, doc);
       if (!found.length) throw new ToolError("Nothing in the documentation matches: see docs_contents for its sections");
       return found.map((s) => ({ doc: s.doc, section: s.title, text: s.text }));
@@ -399,7 +427,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
   server.registerTool(
     "whoami",
     { title: "Who the agent acts for", description: "The person this agent acts for, and what it may do.", annotations: read },
-    run(async () => {
+    run(async function whoamiTool() {
       const me = await call(app, c, "GET", "/me");
       return {
         actingFor: me.user?.name,
@@ -416,7 +444,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
   server.registerTool(
     "list_spaces",
     { title: "List spaces", description: "The spaces (personal and teams) the agent may reach.", annotations: read },
-    run(async () => {
+    run(async function listSpacesTool() {
       const spaces: Json[] = await call(app, c, "GET", "/spaces");
       return spaces.filter((s) => allowedSpace(c, s.id)).map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
     })
@@ -430,7 +458,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ spaceId: id }),
       annotations: read,
     },
-    run(async ({ spaceId }) => {
+    run(async function getSpaceTool({ spaceId }) {
       if (!allowedSpace(c, spaceId)) throw new ToolError("Space not found");
       const [s, labels] = await Promise.all([
         call(app, c, "GET", `/spaces/${spaceId}`),
@@ -454,7 +482,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ pipeId: id }),
       annotations: read,
     },
-    run(async ({ pipeId }) => {
+    run(async function getPipeTool({ pipeId }) {
       const p = await ownPipe(app, c, pipeId);
       return {
         id: p.id, name: p.name, kind: p.kind, space: { id: p.space.id, name: p.space.name },
@@ -473,7 +501,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ pipeId: id }),
       annotations: read,
     },
-    run(async ({ pipeId }) => {
+    run(async function getSprintsTool({ pipeId }) {
       await ownPipe(app, c, pipeId);
       const sprints: Json[] = await call(app, c, "GET", `/pipes/${pipeId}/sprints`);
       if (!sprints.length) return { sprints: [], info: "No sprint: this pipe does not work in sprints, or has none yet." };
@@ -504,7 +532,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       description: "Tasks the person handed to you, their AI agent (shown to people as \"<their name> (MCP)\"), still to do. When told to work only on the tasks assigned to you, work on these.",
       annotations: read,
     },
-    run(async () => {
+    run(async function agentTasksTool() {
       const all: Json[] = await call(app, c, "GET", "/me/tasks");
       return filtered(c, all.filter((t) => t.assignee?.agent && t.assignee.id === c.userId));
     })
@@ -522,7 +550,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
       annotations: read,
     },
-    run(async ({ date }) => {
+    run(async function dailyReportTool({ date }) {
       const day = reportDay(date, currentReportDay());
       // Confidential pipes never reach the agent, nor the spaces its token leaves out.
       return { day, ...myReportFacts(await myDailyReport(c.userId, day), c.locale, (g) => allowedSpace(c, g.space.id)) };
@@ -537,7 +565,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ query: z.string().min(1).max(200), status: z.string().max(20).optional() }),
       annotations: read,
     },
-    run(async ({ query, status }) => {
+    run(async function searchTasksTool({ query, status }) {
       const qs = new URLSearchParams({ q: query, ...(status ? { status } : {}) });
       return filtered(c, await call(app, c, "GET", `/search?${qs}`));
     })
@@ -551,27 +579,17 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ taskId: id }),
       annotations: read,
     },
-    run(async ({ taskId }) => {
+    run(async function getTaskTool({ taskId }) {
       const t = await ownTask(app, c, taskId);
       const column = t.pipe ? columnsOf(c, t.pipe.kind).find((x) => x.id === t.stage) : undefined;
       return {
         ...brief(c, t),
         column: column ? { id: column.id, label: column.label } : null,
-        owner: t.assignee ? { id: t.assignee.id, name: t.assignee.name, ...(t.assignee.agent ? { agent: true } : {}) } : null,
-        author: { name: t.author?.name, ...(t.createdVia?.kind === "agent" ? { viaAgent: t.createdVia.name } : {}) },
+        ...taskPeople(t),
         description: t.description,
-        labels: (t.labels ?? []).map((l: Json) => ({ id: l.id, name: l.name })),
+        labels: listOf(t.labels).map((l) => ({ id: l.id, name: l.name })),
         fields: await fieldValues(app, c, t),
-        subtasks: (t.items ?? []).map((i: Json) => ({ id: i.id, text: i.text, done: i.done, ...(i.doneBy ? { doneBy: i.doneBy } : {}) })),
-        waitsFor: (t.blockedBy ?? []).map(linked),
-        holdsUp: (t.blocks ?? []).map(linked),
-        relatedTo: (t.related ?? []).map(linked),
-        files: (t.files ?? []).map((f: Json) => ({ id: f.id, field: f.field, name: f.name, size: f.size })),
-        history: (t.events ?? []).map((e: Json) => ({
-          at: e.createdAt, type: e.type, by: e.actor?.name,
-          ...(e.via ? { via: e.via.name, ...(e.via.kind === "agent" ? { mcp: true } : {}) } : {}),
-          comment: e.comment ?? undefined,
-        })),
+        ...taskParts(t),
       };
     })
   );
@@ -584,7 +602,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ taskId: id }),
       annotations: read,
     },
-    run(async ({ taskId }) => {
+    run(async function listTimeEntriesTool({ taskId }) {
       await ownTask(app, c, taskId);
       return timeOf(app, c, taskId);
     })
@@ -604,7 +622,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       description: "The models one may use to make pipes and tasks: pipe types (columns, task types offered) and task types (fields), built-in or made by people (custom; yours: made by the person, who alone may change them). Details with get_model.",
       annotations: read,
     },
-    run(async () => {
+    run(async function listModelsTool() {
       const catalog = await call(app, c, "GET", "/catalog");
       const brief = (kind: "pipe" | "task") => (t: Json) => {
         const raw = kind === "pipe" ? pipeTypeById(t.id) : taskTypeById(t.id);
@@ -622,7 +640,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
       inputSchema: z.object({ kind: z.enum(["pipe", "task"]), id: z.string().min(1).max(100) }),
       annotations: read,
     },
-    run(async ({ kind, id: modelId }) => {
+    run(async function getModelTool({ kind, id: modelId }) {
       const t = modelOf(c, kind, modelId);
       if (kind === "pipe") return describePipeType(c, t as PipeType);
       const l = localizeTaskType(c.locale, t as TaskType);
@@ -651,7 +669,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
           subtasks: z.array(z.string().min(1).max(500)).max(200).optional(),
         }),
       },
-      run(async ({ pipeId, subtasks, ...fields }) => {
+      run(async function createTaskTool({ pipeId, subtasks, ...fields }) {
         const p = await ownPipe(app, c, pipeId);
         if (fields.taskType) checkTaskType(p.kind, fields.taskType);
         const created = await call(app, c, "POST", "/tasks", { pipeId, ...ownerChange(fields), ...(subtasks ? { items: subtasks } : {}) });
@@ -678,7 +696,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         }),
         annotations: { idempotentHint: true },
       },
-      run(async ({ taskId, ...changes }) => {
+      run(async function updateTaskTool({ taskId, ...changes }) {
         const t = await ownTask(app, c, taskId);
         if (changes.taskType && changes.taskType !== t.taskType) {
           if (!t.pipe) throw new ToolError("A task waiting in an incoming bucket keeps its type until it is accepted into a pipe");
@@ -697,7 +715,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         description: "Move a task to another pipe of its space, optionally to a stage of it.",
         inputSchema: z.object({ taskId: id, pipeId: id, stage: z.string().max(100).optional() }),
       },
-      run(async ({ taskId, pipeId, stage }) => {
+      run(async function moveTaskTool({ taskId, pipeId, stage }) {
         await ownTask(app, c, taskId);
         await ownPipe(app, c, pipeId);
         await call(app, c, "POST", `/tasks/${taskId}/move`, { pipeId, ...(stage ? { stage } : {}) });
@@ -712,7 +730,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         description: "Add sub-tasks to a task, at the end of its list, in this order.",
         inputSchema: z.object({ taskId: id, texts: z.array(z.string().min(1).max(500)).min(1).max(50) }),
       },
-      run(async ({ taskId, texts }) => {
+      run(async function addSubtasksTool({ taskId, texts }) {
         await ownTask(app, c, taskId);
         const ids: string[] = [];
         for (const text of texts) ids.push((await call(app, c, "POST", `/tasks/${taskId}/items`, { text })).id);
@@ -730,7 +748,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         }),
         annotations: { idempotentHint: true },
       },
-      run(async ({ taskId, subtaskId, ...changes }) => {
+      run(async function updateSubtaskTool({ taskId, subtaskId, ...changes }) {
         const t = await ownTask(app, c, taskId);
         ownPart(t.items, subtaskId, "Sub-task");
         await call(app, c, "PATCH", `/items/${subtaskId}`, changes);
@@ -745,7 +763,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         description: "Make a task wait for another one (waitsForTaskId) until that one is done or abandoned.",
         inputSchema: z.object({ taskId: id, waitsForTaskId: id }),
       },
-      run(async ({ taskId, waitsForTaskId }) => {
+      run(async function addDependencyTool({ taskId, waitsForTaskId }) {
         await ownTask(app, c, taskId);
         await ownTask(app, c, waitsForTaskId);
         const d = await call(app, c, "POST", `/tasks/${taskId}/dependencies`, { blockerId: waitsForTaskId });
@@ -761,7 +779,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         inputSchema: z.object({ taskId: id, waitsForTaskId: id }),
         annotations: { idempotentHint: true },
       },
-      run(async ({ taskId, waitsForTaskId }) => {
+      run(async function removeDependencyTool({ taskId, waitsForTaskId }) {
         await ownTask(app, c, taskId);
         const d = await call(app, c, "DELETE", `/tasks/${taskId}/dependencies/${waitsForTaskId}`);
         return { waitsFor: (d.blockedBy ?? []).map(linked), holdsUp: (d.blocks ?? []).map(linked) };
@@ -775,7 +793,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         description: "Relate a task to another one (relatedTaskId), neither waiting for the other (see add_dependency for that).",
         inputSchema: z.object({ taskId: id, relatedTaskId: id }),
       },
-      run(async ({ taskId, relatedTaskId }) => {
+      run(async function addRelatedTaskTool({ taskId, relatedTaskId }) {
         await ownTask(app, c, taskId);
         await ownTask(app, c, relatedTaskId);
         const d = await call(app, c, "POST", `/tasks/${taskId}/relations`, { taskId: relatedTaskId });
@@ -791,7 +809,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         inputSchema: z.object({ taskId: id, relatedTaskId: id }),
         annotations: { idempotentHint: true },
       },
-      run(async ({ taskId, relatedTaskId }) => {
+      run(async function removeRelatedTaskTool({ taskId, relatedTaskId }) {
         await ownTask(app, c, taskId);
         const d = await call(app, c, "DELETE", `/tasks/${taskId}/relations/${relatedTaskId}`);
         return { relatedTo: (d.related ?? []).map(linked) };
@@ -804,7 +822,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
     server.registerTool(
       "add_comment",
       { title: "Comment on a task", description: "Add a comment to a task, as the person.", inputSchema: z.object({ taskId: id, body: z.string().min(1).max(10000) }) },
-      run(async ({ taskId, body }) => {
+      run(async function addCommentTool({ taskId, body }) {
         await ownTask(app, c, taskId);
         await call(app, c, "POST", `/tasks/${taskId}/comments`, { body });
         return { ok: true };
@@ -823,7 +841,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
           taskId: id, minutes: z.number().int().min(1).max(1440), spentOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), note: z.string().max(500).optional(),
         }),
       },
-      run(async ({ taskId, ...entry }) => {
+      run(async function logTimeTool({ taskId, ...entry }) {
         await ownTask(app, c, taskId);
         return call(app, c, "POST", `/tasks/${taskId}/time`, entry);
       })
@@ -839,7 +857,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         }),
         annotations: { idempotentHint: true },
       },
-      run(async ({ taskId, entryId, ...changes }) => {
+      run(async function updateTimeEntryTool({ taskId, entryId, ...changes }) {
         await ownTask(app, c, taskId);
         ownPart((await timeOf(app, c, taskId)).entries, entryId, "Time entry");
         await call(app, c, "PATCH", `/time/${entryId}`, changes);
@@ -858,7 +876,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         inputSchema: z.object({ taskId: id, spaceId: id, assigneeId: id.optional(), comment: z.string().max(10000).optional() }),
         annotations: { destructiveHint: true, openWorldHint: true },
       },
-      run(async ({ taskId, ...target }) => {
+      run(async function sendTaskTool({ taskId, ...target }) {
         await ownTask(app, c, taskId);
         await call(app, c, "POST", `/tasks/${taskId}/send`, target);
         return { ok: true };
@@ -884,7 +902,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
           withTemplates: z.boolean().optional().describe("Add the pipe type's starter tasks"),
         }),
       },
-      run(async ({ spaceId, kind, ...pipe }) => {
+      run(async function createPipeTool({ spaceId, kind, ...pipe }) {
         if (!allowedSpace(c, spaceId)) throw new ToolError("Space not found");
         // A confidential pipe would be hidden from the agent that made it: made in the app only.
         if (kind) modelOf(c, "pipe", kind);
@@ -911,7 +929,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         inputSchema: z.object({ pipeId: id, spaceId: id.describe("The team to move it to") }),
         annotations: { destructiveHint: true, openWorldHint: true },
       },
-      run(async ({ pipeId, spaceId }) => {
+      run(async function movePipeTool({ pipeId, spaceId }) {
         if (!allowedSpace(c, spaceId)) throw new ToolError("Space not found");
         await ownPipe(app, c, pipeId);
         const { tasks } = await call(app, c, "POST", `/pipes/${pipeId}/move`, { spaceId });
@@ -930,7 +948,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         description: "Make a model of pipe: its columns (each with the state it means), the task types its pipes offer, starter tasks and options. Private to the person unless made public. Built-in types cannot change: get_model one and create a copy to adapt it.",
         inputSchema: z.object(pipeTypeShape),
       },
-      run(async (def) => {
+      run(async function createPipeTypeTool(def) {
         checkOfferedTypes(c, def.taskTypes);
         const { id: newId } = await call(app, c, "POST", "/catalog/pipe-types", def);
         return describePipeType(c, pipeTypeById(newId)!);
@@ -945,7 +963,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         inputSchema: z.object({ id: z.string().min(1).max(100), ...pipeTypeShape, label: pipeTypeShape.label.optional(), columns: pipeTypeShape.columns.optional() }),
         annotations: { idempotentHint: true },
       },
-      run(async ({ id: modelId, ...changes }) => {
+      run(async function updatePipeTypeTool({ id: modelId, ...changes }) {
         const t = modelOf(c, "pipe", modelId) as PipeType;
         checkOfferedTypes(c, changes.taskTypes);
         await call(app, c, "PUT", `/catalog/pipe-types/${encodeURIComponent(t.id)}`, { ...definitionOf(t), ...changes });
@@ -960,7 +978,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         description: "Make a model of task: its fields (text, number, money, date, select, user…). Private to the person unless made public. To offer it in pipes, add its id to a pipe type's taskTypes.",
         inputSchema: z.object(taskTypeShape),
       },
-      run(async (def) => {
+      run(async function createTaskTypeTool(def) {
         const { id: newId } = await call(app, c, "POST", "/catalog/task-types", def);
         const t = taskTypeById(newId)!;
         return { kind: "task", ...describeTaskType(c, t), ...modelMeta(c, t) };
@@ -975,7 +993,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         inputSchema: z.object({ id: z.string().min(1).max(100), ...taskTypeShape, label: taskTypeShape.label.optional(), fields: taskTypeShape.fields.optional() }),
         annotations: { idempotentHint: true },
       },
-      run(async ({ id: modelId, ...changes }) => {
+      run(async function updateTaskTypeTool({ id: modelId, ...changes }) {
         const t = modelOf(c, "task", modelId) as TaskType;
         await call(app, c, "PUT", `/catalog/task-types/${encodeURIComponent(t.id)}`, { ...definitionOf(t), ...changes });
         const after = taskTypeById(t.id)!;
@@ -993,7 +1011,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
           inputSchema: z.object({ kind: z.enum(["pipe", "task"]), id: z.string().min(1).max(100) }),
           annotations: { destructiveHint: true, idempotentHint: true },
         },
-        run(async ({ kind, id: modelId }) => {
+        run(async function deleteModelTool({ kind, id: modelId }) {
           const t = modelOf(c, kind, modelId);
           await call(app, c, "DELETE", `/catalog/${kind === "pipe" ? "pipe-types" : "task-types"}/${encodeURIComponent(t.id)}`);
           return { ok: true };
@@ -1008,7 +1026,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
     server.registerTool(
       "delete_subtask",
       { title: "Delete a sub-task", description: "Delete a sub-task of a task (see get_task).", inputSchema: z.object({ taskId: id, subtaskId: id }), annotations: del },
-      run(async ({ taskId, subtaskId }) => {
+      run(async function deleteSubtaskTool({ taskId, subtaskId }) {
         const t = await ownTask(app, c, taskId);
         ownPart(t.items, subtaskId, "Sub-task");
         await call(app, c, "DELETE", `/items/${subtaskId}`);
@@ -1024,7 +1042,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
         inputSchema: z.object({ taskId: id, entryId: id }),
         annotations: del,
       },
-      run(async ({ taskId, entryId }) => {
+      run(async function deleteTimeEntryTool({ taskId, entryId }) {
         await ownTask(app, c, taskId);
         ownPart((await timeOf(app, c, taskId)).entries, entryId, "Time entry");
         await call(app, c, "DELETE", `/time/${entryId}`);
@@ -1035,7 +1053,7 @@ function buildServer(app: FastifyInstance, c: Caller) {
     server.registerTool(
       "delete_file",
       { title: "Delete a file", description: "Delete a file of a task's files field (see get_task).", inputSchema: z.object({ taskId: id, fileId: id }), annotations: del },
-      run(async ({ taskId, fileId }) => {
+      run(async function deleteFileTool({ taskId, fileId }) {
         const t = await ownTask(app, c, taskId);
         ownPart(t.files, fileId, "File");
         await call(app, c, "DELETE", `/files/${fileId}`);
@@ -1136,7 +1154,7 @@ export async function mcpRoutes(app: FastifyInstance) {
 
   // What happens to the tasks handed to the agent, pushed as Server-Sent Events (agent-events.ts): the TasksPipes
   // channel for Claude Code relays them. Last-Event-ID (or ?after=) resumes a stream without missing anything.
-  app.get("/mcp/events", async (req: FastifyRequest<{ Querystring: { after?: string } }>, reply) => {
+  app.get("/mcp/events", async function getMcpEvents(req: FastifyRequest<{ Querystring: { after?: string } }>, reply) {
     const caller = await authorize(req, reply);
     if (!caller) return reply;
     const resume = String(req.headers["last-event-id"] ?? req.query.after ?? "");

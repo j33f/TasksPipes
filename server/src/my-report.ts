@@ -95,74 +95,90 @@ const emptySections = () => Object.fromEntries(SECTIONS.map((s) => [s, []])) as 
  * to the end of the period, in any order.
  */
 export function buildMyReport(userId: string, events: MyEvent[], place: PlaceInfo, period: Period): MyReport {
-  const groups = new Map<string, MyGroup>();
+  const b: Builder = { userId, place, groups: new Map() };
   const counts = { self: 0, agent: 0 };
-  const groupOf = (spaceId: string | null, pipeId: string | null): MyGroup | null => {
-    const pipe = pipeId ? place.pipes.get(pipeId) : null;
-    const space = place.spaces.get(pipe?.spaceId ?? spaceId ?? "");
-    if (!space || (pipeId && !pipe)) return null;
-    const key = `${space.id}|${pipe?.id ?? ""}`;
-    let g = groups.get(key);
-    if (!g) {
-      const type = pipe ? pipeTypeById(pipe.kind) : null;
-      g = {
-        space: { id: space.id, name: space.name, kind: space.kind, mine: space.userId === userId },
-        pipe: pipe ? { id: pipe.id, name: pipe.name, kind: pipe.kind } : null,
-        confidential: Boolean(type?.confidential || type?.teamOnly),
-        sections: emptySections(),
-      };
-      groups.set(key, g);
+  for (const [id, list] of eventsByTask(events)) {
+    const mine = list.filter((e) => e.actor_id === userId && e.created_at >= period.start && e.created_at < period.end);
+    for (const e of mine) {
+      const viaAgent = e.via_kind === "agent";
+      counts[viaAgent ? "agent" : "self"]++;
+      const g = groupOf(b, e.to_space_id, e.to_pipe_id);
+      for (const section of sectionsEntered(e)) put(b, g, section, id, e.to_stage, viaAgent);
     }
-    return g;
-  };
-  // A task is listed once per section of a group: its latest entry wins.
-  const put = (g: MyGroup | null, section: Section, taskId: string, stage: string | null, viaAgent: boolean) => {
-    const t = place.tasks.get(taskId);
-    if (!g || !t) return;
-    const list = g.sections[section];
-    const at = list.findIndex((x) => x.id === taskId);
-    if (at >= 0) list.splice(at, 1);
-    list.push({ id: t.id, number: t.number, title: t.title, stage, viaAgent });
-  };
+    if (!mine.length) continue;
+    // Where the tasks the person worked on stand at the end of the day (whoever moved them last).
+    const end = [...list].reverse().find((e) => e.created_at < period.end);
+    if (end?.to_pipe_id && end.to_status && (ACTIVE.includes(end.to_status) || end.to_status === "blocked")) {
+      put(b, groupOf(b, end.to_space_id, end.to_pipe_id), end.to_status === "blocked" ? "stillBlocked" : "inProgress", id, end.to_stage, end.via_kind === "agent" && end.actor_id === userId);
+    }
+  }
+  const sorted = [...b.groups.values()].filter((g) => SECTIONS.some((s) => g.sections[s].length)).sort(compareGroups);
+  return { period: { start: period.start.toISOString(), end: period.end.toISOString() }, groups: sorted, counts };
+}
 
+/** The report being built: its groups by space and pipe. */
+interface Builder {
+  userId: string;
+  place: PlaceInfo;
+  groups: Map<string, MyGroup>;
+}
+
+/** Events by task, oldest first. */
+function eventsByTask(events: MyEvent[]): Map<string, MyEvent[]> {
   const byTask = new Map<string, MyEvent[]>();
   for (const e of [...events].sort((a, b) => a.created_at.getTime() - b.created_at.getTime())) {
     if (!byTask.has(e.task_id)) byTask.set(e.task_id, []);
     byTask.get(e.task_id)!.push(e);
   }
-  for (const [id, list] of byTask) {
-    let touched = false;
-    for (const e of list) {
-      if (e.actor_id !== userId || e.created_at < period.start || e.created_at >= period.end) continue;
-      touched = true;
-      const viaAgent = e.via_kind === "agent";
-      if (viaAgent) counts.agent++;
-      else counts.self++;
-      const g = groupOf(e.to_space_id, e.to_pipe_id);
-      const entered = (s: Status[]) => Boolean(e.to_status && s.includes(e.to_status) && !(e.from_status && s.includes(e.from_status)));
-      if (e.type === "created" || e.type === "accepted") put(g, "created", id, e.to_stage, viaAgent);
-      if (entered(ACTIVE)) put(g, "started", id, e.to_stage, viaAgent);
-      if (entered(["done"])) put(g, "done", id, e.to_stage, viaAgent);
-      if (entered(["blocked"])) put(g, "blocked", id, e.to_stage, viaAgent);
-      if (entered(["abandoned"])) put(g, "dropped", id, e.to_stage, viaAgent);
-    }
-    if (!touched) continue;
-    // Where the tasks the person worked on stand at the end of the day (whoever moved them last).
-    const end = [...list].reverse().find((e) => e.created_at < period.end);
-    if (end?.to_pipe_id && end.to_status && (ACTIVE.includes(end.to_status) || end.to_status === "blocked")) {
-      put(groupOf(end.to_space_id, end.to_pipe_id), end.to_status === "blocked" ? "stillBlocked" : "inProgress", id, end.to_stage, end.via_kind === "agent" && end.actor_id === userId);
-    }
-  }
-
-  const sorted = [...groups.values()]
-    .filter((g) => SECTIONS.some((s) => g.sections[s].length))
-    .sort((a, b) =>
-      Number(b.space.mine) - Number(a.space.mine)
-      || a.space.name.localeCompare(b.space.name)
-      || Number(!a.pipe) - Number(!b.pipe)
-      || (a.pipe?.name ?? "").localeCompare(b.pipe?.name ?? ""));
-  return { period: { start: period.start.toISOString(), end: period.end.toISOString() }, groups: sorted, counts };
+  return byTask;
 }
+
+/** The group of a space and pipe, made on first use; null when the place is not known (not visible). */
+function groupOf(b: Builder, spaceId: string | null, pipeId: string | null): MyGroup | null {
+  const pipe = pipeId ? b.place.pipes.get(pipeId) : null;
+  const space = b.place.spaces.get(pipe?.spaceId ?? spaceId ?? "");
+  if (!space || (pipeId && !pipe)) return null;
+  const key = `${space.id}|${pipe?.id ?? ""}`;
+  if (!b.groups.has(key)) {
+    const type = pipe ? pipeTypeById(pipe.kind) : null;
+    b.groups.set(key, {
+      space: { id: space.id, name: space.name, kind: space.kind, mine: space.userId === b.userId },
+      pipe: pipe ? { id: pipe.id, name: pipe.name, kind: pipe.kind } : null,
+      confidential: Boolean(type?.confidential || type?.teamOnly),
+      sections: emptySections(),
+    });
+  }
+  return b.groups.get(key)!;
+}
+
+/** Lists a task in a section of a group: once per section, its latest entry wins. */
+function put(b: Builder, g: MyGroup | null, section: Section, taskId: string, stage: string | null, viaAgent: boolean) {
+  const t = b.place.tasks.get(taskId);
+  if (!g || !t) return;
+  const list = g.sections[section];
+  const at = list.findIndex((x) => x.id === taskId);
+  if (at >= 0) list.splice(at, 1);
+  list.push({ id: t.id, number: t.number, title: t.title, stage, viaAgent });
+}
+
+/** The sections an event puts its task in: created, or entering a group of states. */
+function sectionsEntered(e: MyEvent): Section[] {
+  const entered = (s: Status[]) => Boolean(e.to_status && s.includes(e.to_status) && !(e.from_status && s.includes(e.from_status)));
+  const out: Section[] = [];
+  if (e.type === "created" || e.type === "accepted") out.push("created");
+  if (entered(ACTIVE)) out.push("started");
+  if (entered(["done"])) out.push("done");
+  if (entered(["blocked"])) out.push("blocked");
+  if (entered(["abandoned"])) out.push("dropped");
+  return out;
+}
+
+/** One's own spaces first, then by space name, the space's incoming first, then by pipe name. */
+const compareGroups = (a: MyGroup, b: MyGroup) =>
+  Number(b.space.mine) - Number(a.space.mine)
+  || a.space.name.localeCompare(b.space.name)
+  || Number(!a.pipe) - Number(!b.pipe)
+  || (a.pipe?.name ?? "").localeCompare(b.pipe?.name ?? "");
 
 export const isEmpty = (r: MyReport) => !r.groups.length;
 
@@ -576,7 +592,7 @@ export async function myReportRoutes(app: FastifyInstance) {
   const me = (req: FastifyRequest) => req.user!.id;
 
   // The day in progress by default: what one just did shows at once.
-  app.get<{ Querystring: { date?: string } }>("/me/daily-report", async (req) => {
+  app.get<{ Querystring: { date?: string } }>("/me/daily-report", async function getMeDailyReport(req) {
     const day = reportDay(req.query.date, currentReportDay());
     const report = await myDailyReport(me(req), day);
     // Column names in the person's language, as the app shows them.
@@ -588,7 +604,7 @@ export async function myReportRoutes(app: FastifyInstance) {
   });
 
   // The instance's AI sums the day up (a paid call: on demand only, within the assistant's limits).
-  app.post<{ Body: { date?: unknown } | undefined }>("/me/daily-report/summary", rateLimited(LIMITS.assistant), async (req) => {
+  app.post<{ Body: { date?: unknown } | undefined }>("/me/daily-report/summary", rateLimited(LIMITS.assistant), async function postMeDailyReportSummary(req) {
     const day = reportDay(typeof req.body?.date === "string" ? req.body.date : undefined, currentReportDay());
     return { day, summary: await summarizeMyReport(me(req), day, localeOf(req)) };
   });
@@ -598,7 +614,7 @@ export async function myReportRoutes(app: FastifyInstance) {
   app.put<{ Body: { email?: unknown; url?: unknown; format?: unknown; newSecret?: unknown } }>(
     "/me/daily-report/settings",
     rateLimited(LIMITS.webhooks),
-    async (req) => {
+    async function putMeDailyReportSettings(req) {
       const b = req.body || {};
       const u = await one(`SELECT my_report_email, my_report_url, my_report_format, my_report_secret FROM users WHERE id = $1`, [me(req)]);
       const email = "email" in b ? b.email === true : Boolean(u!.my_report_email);
@@ -616,7 +632,7 @@ export async function myReportRoutes(app: FastifyInstance) {
   );
 
   // Sends the report of the day in progress to the URL now, as shown in the app, to try the receiver (even empty).
-  app.post("/me/daily-report/test", rateLimited(LIMITS.webhooks), async (req) => {
+  app.post("/me/daily-report/test", rateLimited(LIMITS.webhooks), async function postMeDailyReportTest(req) {
     const u = await one(`SELECT ${RECIPIENT_COLUMNS} FROM users WHERE id = $1`, [me(req)]);
     if (!u?.my_report_url || !u.my_report_secret) throw bad("Give an address first");
     const day = currentReportDay();

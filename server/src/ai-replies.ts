@@ -53,6 +53,28 @@ async function replyTo(e: AgentEvent & { ownerId: string }, t: Row): Promise<str
 type Commenter = (t: Row, actorId: string, body: string, details: object) => Promise<void>;
 
 /** One pass: replies to what happened since the last pass. Returns the number of comments written. */
+/** Answers one event as the owner's AI agent, through the agent's token; whether a comment was written. A failure is logged. */
+async function replyOnce(e: AgentEvent & { ownerId: string }, comment: Commenter, log: { warn: (o: object, m: string) => void }): Promise<boolean> {
+  try {
+    if (!aiConfig()?.model || (await overLimit(e.ownerId))) return false;
+    // The agent's token, so that the comment shows as done via it.
+    const token = await one(
+      `SELECT id FROM api_tokens WHERE user_id = $1 AND kind = 'agent' AND revoked_at IS NULL
+         AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at DESC LIMIT 1`,
+      [e.ownerId]
+    );
+    const t = await getTaskRow(e.task.id);
+    if (!token || !t?.assignee_agent) return false;
+    const body = await replyTo(e, t);
+    if (!body) return false;
+    await runVia({ id: token.id, kind: "agent" }, () => comment(t, e.ownerId, body, { aiReply: true }));
+    return true;
+  } catch (err) {
+    log.warn({ err, taskId: e.task.id }, "AI reply failed");
+    return false;
+  }
+}
+
 export async function runAiReplies(comment: Commenter, log: { warn: (o: object, m: string) => void } = console): Promise<number> {
   const client = await pool.connect();
   let written = 0;
@@ -67,27 +89,9 @@ export async function runAiReplies(comment: Commenter, log: { warn: (o: object, 
       const start = String((await client.query(`SELECT event_id FROM ai_reply_cursor WHERE id = 1`)).rows[0].event_id);
       const { events, cursor } = await aiReplyEvents(start);
       for (const e of events) {
-        try {
-          if (!aiConfig()?.model || (await overLimit(e.ownerId))) continue;
-          // The agent's token, so that the comment shows as done via it.
-          const token = await one(
-            `SELECT id FROM api_tokens WHERE user_id = $1 AND kind = 'agent' AND revoked_at IS NULL
-               AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at DESC LIMIT 1`,
-            [e.ownerId]
-          );
-          const t = await getTaskRow(e.task.id);
-          if (!token || !t?.assignee_agent) continue;
-          const body = await replyTo(e, t);
-          if (body) {
-            await runVia({ id: token.id, kind: "agent" }, () => comment(t, e.ownerId, body, { aiReply: true }));
-            written++;
-          }
-        } catch (err) {
-          log.warn({ err, taskId: e.task.id }, "AI reply failed");
-        } finally {
-          // Each event is answered once, even when the AI failed.
-          await client.query(`UPDATE ai_reply_cursor SET event_id = $1 WHERE id = 1`, [e.id]);
-        }
+        written += (await replyOnce(e, comment, log)) ? 1 : 0;
+        // Each event is answered once, even when the AI failed.
+        await client.query(`UPDATE ai_reply_cursor SET event_id = $1 WHERE id = 1`, [e.id]);
       }
       await client.query(`UPDATE ai_reply_cursor SET event_id = GREATEST(event_id, $1::bigint) WHERE id = 1`, [cursor]);
     } finally {

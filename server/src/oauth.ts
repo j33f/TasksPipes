@@ -216,6 +216,47 @@ export async function cleanupOAuth() {
 
 // ---- Routes -------------------------------------------------------------------------------------------------------
 
+/** The grant a token request names, or the error it gets ([error, description?]). */
+type GrantExchange = (b: Record<string, string | undefined>, clientId: string) => Promise<string | [string, string?]>;
+
+/** An authorization code, used once, for this client and redirect, with the PKCE verifier. */
+const codeGrant: GrantExchange = async (b, clientId) => {
+  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(b.code_verifier ?? "")) return ["invalid_request", "code_verifier"];
+  const code = hash(String(b.code ?? ""));
+  const row = await one(`UPDATE oauth_codes SET used_at = now() WHERE code_hash = $1 AND used_at IS NULL RETURNING *`, [code]);
+  if (!row) {
+    // A code used twice: whoever has it may not be the client; what it gave is taken back (RFC 6749 §4.1.2).
+    const used = await one(`SELECT grant_id FROM oauth_codes WHERE code_hash = $1`, [code]);
+    if (used) await revokeGrant(used.grant_id);
+    return ["invalid_grant"];
+  }
+  if (new Date(row.expires_at) < new Date() || row.client_id !== clientId || row.redirect_uri !== b.redirect_uri) return ["invalid_grant"];
+  if (!pkceMatches(String(b.code_verifier), row.code_challenge)) return ["invalid_grant", "code_verifier"];
+  return row.grant_id;
+};
+
+/** A refresh token, used once; replayed (not a retry), the whole grant is revoked. */
+const refreshGrant: GrantExchange = async (b, clientId) => {
+  const token = String(b.refresh_token ?? "");
+  if (!REFRESH_TOKEN.test(token)) return ["invalid_grant"];
+  const row = await one(
+    `UPDATE oauth_tokens o SET used_at = now() FROM api_tokens t
+     WHERE o.token_hash = $1 AND o.kind = 'refresh' AND o.used_at IS NULL AND o.expires_at > now()
+       AND t.id = o.grant_id AND t.oauth_client_id = $2
+     RETURNING o.grant_id`,
+    [hash(token), clientId]
+  );
+  if (row) return row.grant_id;
+  // Used before: a stolen token being replayed, unless the client just retried (refreshing twice at once).
+  const used = await one(
+    `SELECT grant_id, used_at > now() - make_interval(secs => $2) AS racing FROM oauth_tokens
+     WHERE token_hash = $1 AND kind = 'refresh' AND used_at IS NOT NULL`,
+    [hash(token), REFRESH_RACE_SECONDS]
+  );
+  if (used && !used.racing) await revokeGrant(used.grant_id);
+  return ["invalid_grant"];
+};
+
 export async function oauthRoutes(app: FastifyInstance) {
   /** Everything here answers 404 while AI agents are off. */
   const enabled = async (_req: FastifyRequest, reply: FastifyReply) => {
@@ -258,7 +299,7 @@ export async function oauthRoutes(app: FastifyInstance) {
   app.post<{ Body: Registration }>(
     "/oauth/register",
     { preHandler: enabled, ...rateLimited({ name: "oauth-register", max: 30, timeWindow: 60 * MIN }) },
-    async (req, reply) => {
+    async function postOauthRegister(req, reply) {
       const b = req.body && typeof req.body === "object" ? req.body : {};
       const invalid = (description: string) => reply.code(400).send({ error: "invalid_client_metadata", error_description: description });
       const uris = b.redirect_uris;
@@ -289,7 +330,7 @@ export async function oauthRoutes(app: FastifyInstance) {
   app.get<{ Querystring: Authorize }>(
     "/oauth/authorize",
     { preHandler: enabled, ...rateLimited({ name: "oauth-authorize", max: 60, timeWindow: MIN }) },
-    async (req, reply) => {
+    async function getOauthAuthorize(req, reply) {
       const q = req.query ?? {};
       const client = await findClient(q.client_id, true);
       // Without a known client and one of its redirect URIs, nothing is sent back to the client: an error is shown.
@@ -325,7 +366,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     );
 
   // Consent, from the app (a signed-in session): what asks, where it will send the answer, what it asks for.
-  app.get<{ Params: { id: string } }>("/api/oauth/requests/:id", { preHandler: enabled }, async (req) => {
+  app.get<{ Params: { id: string } }>("/api/oauth/requests/:id", { preHandler: enabled }, async function getApiOauthRequests(req) {
     if (!req.user || req.apiToken) throw forbidden("Sign in to TasksPipes first");
     const r = await pending(req.params.id);
     if (!r) throw notFound("This request has expired: connect the application again");
@@ -343,7 +384,7 @@ export async function oauthRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string }; Body: { scopes?: unknown; spaceIds?: unknown } }>(
     "/api/oauth/requests/:id/approve",
     { preHandler: enabled },
-    async (req) => {
+    async function postOauthRequestApprove(req) {
       if (!req.user || req.apiToken) throw forbidden("Sign in to TasksPipes first");
       const choice = await agentChoice(req.user.id, req.body?.scopes, req.body?.spaceIds);
       const code = crypto.randomBytes(32).toString("base64url");
@@ -375,7 +416,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     }
   );
 
-  app.post<{ Params: { id: string } }>("/api/oauth/requests/:id/deny", { preHandler: enabled }, async (req) => {
+  app.post<{ Params: { id: string } }>("/api/oauth/requests/:id/deny", { preHandler: enabled }, async function postApiOauthRequestsDeny(req) {
     if (!req.user || req.apiToken) throw forbidden("Sign in to TasksPipes first");
     const r = await one(`DELETE FROM oauth_requests WHERE id = $1 RETURNING redirect_uri, state`, [hash(req.params.id)]);
     if (!r) throw notFound("This request has expired: connect the application again");
@@ -391,7 +432,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     forms.post<{ Body: Record<string, string | undefined> }>(
       "/oauth/token",
       { preHandler: enabled, ...rateLimited({ name: "oauth-token", max: 120, timeWindow: MIN }) },
-      async (req, reply) => {
+      async function postOauthToken(req, reply) {
         reply.header("cache-control", "no-store").header("pragma", "no-cache");
         const b = req.body && typeof req.body === "object" ? req.body : {};
         const fail = (status: number, error: string, description?: string) =>
@@ -399,46 +440,10 @@ export async function oauthRoutes(app: FastifyInstance) {
         const client = await findClient(b.client_id);
         if (!client) return fail(401, "invalid_client");
         if (b.resource && !sameResource(b.resource)) return fail(400, "invalid_target");
-        let grantId: string;
-        if (b.grant_type === "authorization_code") {
-          if (!/^[A-Za-z0-9._~-]{43,128}$/.test(b.code_verifier ?? "")) return fail(400, "invalid_request", "code_verifier");
-          const code = hash(String(b.code ?? ""));
-          const row = await one(`UPDATE oauth_codes SET used_at = now() WHERE code_hash = $1 AND used_at IS NULL RETURNING *`, [code]);
-          if (!row) {
-            // A code used twice: whoever has it may not be the client; what it gave is taken back (RFC 6749 §4.1.2).
-            const used = await one(`SELECT grant_id FROM oauth_codes WHERE code_hash = $1`, [code]);
-            if (used) await revokeGrant(used.grant_id);
-            return fail(400, "invalid_grant");
-          }
-          if (new Date(row.expires_at) < new Date() || row.client_id !== client.id || row.redirect_uri !== b.redirect_uri) {
-            return fail(400, "invalid_grant");
-          }
-          if (!pkceMatches(String(b.code_verifier), row.code_challenge)) return fail(400, "invalid_grant", "code_verifier");
-          grantId = row.grant_id;
-        } else if (b.grant_type === "refresh_token") {
-          const token = String(b.refresh_token ?? "");
-          if (!REFRESH_TOKEN.test(token)) return fail(400, "invalid_grant");
-          const row = await one(
-            `UPDATE oauth_tokens o SET used_at = now() FROM api_tokens t
-             WHERE o.token_hash = $1 AND o.kind = 'refresh' AND o.used_at IS NULL AND o.expires_at > now()
-               AND t.id = o.grant_id AND t.oauth_client_id = $2
-             RETURNING o.grant_id`,
-            [hash(token), client.id]
-          );
-          if (!row) {
-            // Used before: a stolen token being replayed, unless the client just retried (refreshing twice at once).
-            const used = await one(
-              `SELECT grant_id, used_at > now() - make_interval(secs => $2) AS racing FROM oauth_tokens
-               WHERE token_hash = $1 AND kind = 'refresh' AND used_at IS NOT NULL`,
-              [hash(token), REFRESH_RACE_SECONDS]
-            );
-            if (used && !used.racing) await revokeGrant(used.grant_id);
-            return fail(400, "invalid_grant");
-          }
-          grantId = row.grant_id;
-        } else {
-          return fail(400, "unsupported_grant_type");
-        }
+        const exchange = b.grant_type === "authorization_code" ? codeGrant : b.grant_type === "refresh_token" ? refreshGrant : null;
+        if (!exchange) return fail(400, "unsupported_grant_type");
+        const grantId = await exchange(b, client.id);
+        if (typeof grantId !== "string") return fail(400, ...grantId);
         const grant = await liveGrant(grantId);
         if (!grant) return fail(400, "invalid_grant");
         await query(`UPDATE oauth_clients SET last_used_at = now() WHERE id = $1`, [client.id]);
@@ -450,7 +455,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     forms.post<{ Body: Record<string, string | undefined> }>(
       "/oauth/revoke",
       { preHandler: enabled, ...rateLimited({ name: "oauth-revoke", max: 60, timeWindow: MIN }) },
-      async (req, reply) => {
+      async function postOauthRevoke(req, reply) {
         const token = String(req.body?.token ?? "");
         const row = await one(`SELECT grant_id, kind FROM oauth_tokens WHERE token_hash = $1`, [hash(token)]);
         if (row?.kind === "refresh") await revokeGrant(row.grant_id);

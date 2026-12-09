@@ -9,3 +9,6 @@ backups/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Archify diagrams and code analysis (local)
+.archify/

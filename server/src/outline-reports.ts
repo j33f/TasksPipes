@@ -138,21 +138,26 @@ interface SprintReport {
 }
 
 /** The report of a closed sprint as a document. */
+/** Committed, done, carried over, then dropped tasks, scope added and velocity when there are some. */
+function sprintRows(r: SprintReport, lang: Locale, pts: (n: number) => string, tasks: (n: number) => string): [string, string][] {
+  const { committed = 0, completed = 0, done = 0, carriedPoints = 0, carried = 0 } = r;
+  const rows: [string, string][] = [
+    [tr(lang, "Committed"), pts(committed)],
+    [tr(lang, "Done"), `${pts(completed)} · ${tasks(done)}`],
+    [tr(lang, "Carried over"), `${pts(carriedPoints)} · ${tasks(carried)}${r.carriedTo ? ` → ${md(r.carriedTo.name)}` : ""}`],
+  ];
+  if (r.abandoned) rows.push([tr(lang, "Tasks dropped"), String(r.abandoned)]);
+  const added = r.scopeStart === undefined || r.scopeEnd === undefined ? 0 : r.scopeEnd - r.scopeStart;
+  if (added) rows.push([tr(lang, "Added during the sprint"), `${added > 0 ? "+" : ""}${pts(added)}`]);
+  if (r.velocity?.value != null) rows.push([tr(lang, "Velocity for the next sprints"), pts(r.velocity.value)]);
+  return rows;
+}
+
 export function sprintDocument(pipe: Row, sprint: Row, lang: Locale) {
   const r = (sprint.report ?? {}) as SprintReport;
   const pts = (n: number) => tr(lang, "{n} pts", { n });
   const tasks = (n: number) => tr(lang, "{n} tasks", { n });
-  const rows: [string, string][] = [
-    [tr(lang, "Committed"), pts(r.committed ?? 0)],
-    [tr(lang, "Done"), `${pts(r.completed ?? 0)} · ${tasks(r.done ?? 0)}`],
-    [tr(lang, "Carried over"), `${pts(r.carriedPoints ?? 0)} · ${tasks(r.carried ?? 0)}${r.carriedTo ? ` → ${md(r.carriedTo.name)}` : ""}`],
-  ];
-  if (r.abandoned) rows.push([tr(lang, "Tasks dropped"), String(r.abandoned)]);
-  if (r.scopeStart !== undefined && r.scopeEnd !== undefined && r.scopeEnd !== r.scopeStart) {
-    const added = r.scopeEnd - r.scopeStart;
-    rows.push([tr(lang, "Added during the sprint"), `${added > 0 ? "+" : ""}${pts(added)}`]);
-  }
-  if (r.velocity?.value !== null && r.velocity?.value !== undefined) rows.push([tr(lang, "Velocity for the next sprints"), pts(r.velocity.value)]);
+  const rows = sprintRows(r, lang, pts, tasks);
   const by = (title: string, list: DoneBy[] | undefined, name: (key: string) => string) =>
     list?.length
       ? `\n\n## ${md(title)}\n\n${mdTable(["", tr(lang, "Points done"), tr(lang, "Tasks done")], list.map((o) => [md(name(o.key)), `${o.donePoints} / ${o.points}`, `${o.done} / ${o.tasks}`]))}`
@@ -532,6 +537,55 @@ const CONNECT = "outline-export";
 
 const SPRINT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The weekly report's own parent (pipes with time reports): kept when not given, cleared when empty. */
+function weeklyParentOf(b: Record<string, unknown>, current: Row | null | undefined): string | null {
+  if (b.weeklyParentDocumentId === undefined) return current?.weekly_parent_doc_id ?? null;
+  return b.weeklyParentDocumentId ? docId(b.weeklyParentDocumentId) : null;
+}
+
+/** Whether these parents differ from the stored ones (by id, or by the document's address). */
+function movesTargets(current: Row, parent: string | null, weeklyParent: string | null): boolean {
+  const moved = (id: string | null, storedId: string | null, storedUrl: string | null) =>
+    id !== null && id !== storedId && !storedUrl?.endsWith(`/doc/${id}`);
+  return moved(parent, current.parent_doc_id, current.parent_doc_url) || moved(weeklyParent, current.weekly_parent_doc_id, current.weekly_parent_doc_url);
+}
+
+/** The account and the parent documents, as Outline knows them; a refused key or document is the person's error. */
+async function outlineTargets(call: OutlineCall, parent: string, weeklyParent: string | null) {
+  try {
+    const { data: who } = await call<{ user?: { name?: string } }>("auth.info");
+    const { data: doc } = await call<OutlineDocument>("documents.info", { id: parent });
+    const weeklyDoc = weeklyParent ? (await call<OutlineDocument>("documents.info", { id: weeklyParent })).data : null;
+    return { who, doc, weeklyDoc };
+  } catch (err) {
+    if (err instanceof OutlineError && [401, 403, 404].includes(err.status)) {
+      throw bad("Outline refused this key or this document: {error}", { error: err.message });
+    }
+    throw err;
+  }
+}
+
+/** A new account's columns; a kept account is not written back: its tokens may have been refreshed meanwhile. */
+function accountColumns(given: Account | null, instance: string) {
+  if (!given) return {};
+  return {
+    outline_url: instance,
+    api_key: encrypt(given.token),
+    oauth: given.oauth,
+    refresh_token: encrypt(given.refreshToken),
+    token_expires_at: given.expiresAt,
+  };
+}
+
+/** A parent document's id, title and address, under the columns' prefix (all null without one). */
+function docColumns(prefix: string, doc: OutlineDocument | null, instance: string) {
+  return {
+    [`${prefix}_id`]: doc?.id ?? null,
+    [`${prefix}_title`]: doc?.title.slice(0, 500) ?? null,
+    [`${prefix}_url`]: doc ? absoluteOutlineUrl(doc.url, instance) : null,
+  };
+}
+
 export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineReportDeps) {
   const me = (req: FastifyRequest) => req.user!.id;
   const enabled = () => {
@@ -550,7 +604,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
   }
 
   // By hand: the daily activity of a day, with one's own Outline account.
-  app.post("/pipes/:id/reports/daily/outline", async (req: Req) => {
+  app.post("/pipes/:id/reports/daily/outline", async function postPipesReportsDailyOutline(req: Req) {
     enabled();
     const { p } = await deps.loadPipeFor(req.params.id, me(req));
     const reportDay = deps.reportDay(req.body?.date, deps.latestReportDay());
@@ -559,7 +613,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
   });
 
   // By hand: the weekly time report of a week ending on a Friday (pipes with time reports).
-  app.post("/pipes/:id/reports/weekly/outline", async (req: Req) => {
+  app.post("/pipes/:id/reports/weekly/outline", async function postPipesReportsWeeklyOutline(req: Req) {
     enabled();
     const { p } = await deps.loadPipeFor(req.params.id, me(req));
     if (!pipeTypeById(p.kind)?.timeReport) throw bad("This pipe has no weekly time report");
@@ -569,7 +623,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
   });
 
   // By hand: the report of a closed sprint.
-  app.post("/sprints/:id/report/outline", async (req: Req) => {
+  app.post("/sprints/:id/report/outline", async function postSprintsReportOutline(req: Req) {
     enabled();
     const s = SPRINT_ID.test(req.params.id) ? await one(`SELECT * FROM sprints WHERE id = $1`, [req.params.id]) : null;
     if (!s) throw notFound("Sprint not found");
@@ -585,7 +639,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
     return p;
   }
 
-  app.get("/pipes/:id/outline-export", async (req: Req) => {
+  app.get("/pipes/:id/outline-export", async function getPipesOutlineExport(req: Req) {
     const p = await managedPipe(req);
     const row = await settingsOf(p.id);
     return row ? present(row, me(req)) : null;
@@ -595,63 +649,36 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
    * Turns the automatic publishing on, or changes it, with the account `given` (a key typed, an OAuth connection just
    * made), else the current one. The account is checked against Outline, with the parent documents.
    */
+  /** A new account works on its own Outline server; a kept one stays on its own. */
+  function accountOf(given: Account | null, current: Row): { instance: string; call: OutlineCall } {
+    if (!given) return { instance: current.outline_url, call: callerFor(current) };
+    return { instance: given.instance, call: (method, body) => outlineApi(given.token, method, body, given.instance) };
+  }
+
   async function configure(p: Row, userId: string, lang: Locale, b: Record<string, unknown>, given: Account | null) {
     const current = await settingsOf(p.id);
     if (!given && !decrypt(current?.api_key)) throw bad("An Outline API key is required");
     const parent = b.parentDocumentId !== undefined ? docId(b.parentDocumentId) : current?.parent_doc_id;
     if (!parent) throw bad("Choose the parent document in Outline");
-    // A new account works on its own Outline server; a kept one stays on its own.
-    const instance: string = given ? given.instance : current!.outline_url;
-    const call: OutlineCall = given ? (method, body) => outlineApi(given.token, method, body, instance) : callerFor(current!);
+    const { instance, call } = accountOf(given, current!);
     const timeReport = Boolean(pipeTypeById(p.kind)?.timeReport);
-    // The weekly report's own parent (pipes with time reports): kept when not given, cleared when empty.
-    const weeklyParent = !timeReport ? null
-      : b.weeklyParentDocumentId === undefined ? (current?.weekly_parent_doc_id ?? null)
-        : b.weeklyParentDocumentId ? docId(b.weeklyParentDocumentId) : null;
+    const weeklyParent = timeReport ? weeklyParentOf(b, current) : null;
     // A setting given in the request, else the current one.
     const flag = (name: "daily" | "weekly" | "sprints") => (name in b ? b[name] === true : Boolean(current?.[name]));
     // Someone else's account only writes where its owner chose: pointing it at other documents takes one's own.
     // Checked before asking Outline, which would otherwise tell what that account can reach.
-    if (!given && current!.created_by !== userId) {
-      const moved = (id: string | null, storedId: string | null, storedUrl: string | null) =>
-        id !== null && id !== storedId && !storedUrl?.endsWith(`/doc/${id}`);
-      if (moved(parent, current!.parent_doc_id, current!.parent_doc_url)
-        || moved(weeklyParent, current!.weekly_parent_doc_id, current!.weekly_parent_doc_url)) {
-        throw bad("Give your own Outline API key to change where this pipe publishes");
-      }
+    if (!given && current!.created_by !== userId && movesTargets(current!, parent, weeklyParent)) {
+      throw bad("Give your own Outline API key to change where this pipe publishes");
     }
-    let who: { user?: { name?: string } };
-    let doc: OutlineDocument;
-    let weeklyDoc: OutlineDocument | null = null;
-    try {
-      ({ data: who } = await call<{ user?: { name?: string } }>("auth.info"));
-      ({ data: doc } = await call<OutlineDocument>("documents.info", { id: parent }));
-      if (weeklyParent) ({ data: weeklyDoc } = await call<OutlineDocument>("documents.info", { id: weeklyParent }));
-    } catch (err) {
-      if (err instanceof OutlineError && [401, 403, 404].includes(err.status)) {
-        throw bad("Outline refused this key or this document: {error}", { error: err.message });
-      }
-      throw err;
-    }
+    const { who, doc, weeklyDoc } = await outlineTargets(call, parent, weeklyParent);
     await saveSettings(p.id, {
-      // A kept account is not written back: its tokens may have been refreshed meanwhile.
-      ...(given ? {
-        outline_url: instance,
-        api_key: encrypt(given.token),
-        oauth: given.oauth,
-        refresh_token: encrypt(given.refreshToken),
-        token_expires_at: given.expiresAt,
-      } : {}),
+      ...accountColumns(given, instance),
       outline_user: who.user?.name?.slice(0, 200) ?? null,
       // Who is told when the account is refused: the person who gave it.
       created_by: given ? userId : (current!.created_by ?? userId),
       locale: lang,
-      parent_doc_id: doc.id,
-      parent_doc_title: doc.title.slice(0, 500),
-      parent_doc_url: absoluteOutlineUrl(doc.url, instance),
-      weekly_parent_doc_id: weeklyDoc?.id ?? null,
-      weekly_parent_doc_title: weeklyDoc?.title.slice(0, 500) ?? null,
-      weekly_parent_doc_url: weeklyDoc ? absoluteOutlineUrl(weeklyDoc.url, instance) : null,
+      ...docColumns("parent_doc", doc, instance),
+      ...docColumns("weekly_parent_doc", weeklyDoc, instance),
       daily: flag("daily"),
       weekly: timeReport && flag("weekly"),
       sprints: flag("sprints"),
@@ -660,7 +687,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
   }
 
   // With an API key typed, or without one to change the documents or what is published.
-  app.put("/pipes/:id/outline-export", async (req: Req) => {
+  app.put("/pipes/:id/outline-export", async function putPipesOutlineExport(req: Req) {
     enabled();
     const p = await managedPipe(req);
     const b = req.body || {};
@@ -672,7 +699,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
 
   // With one's Outline account, connected with OAuth: returns Outline's authorization page; the choices of the form
   // travel with the flow, and are saved when Outline sends the person back (below).
-  app.post("/pipes/:id/outline-export/connect", async (req: Req, reply) => {
+  app.post("/pipes/:id/outline-export/connect", async function postPipesOutlineExportConnect(req: Req, reply) {
     enabled();
     if (!config.oauthEnabled) throw bad("OAuth is not set up");
     // OAuth works with the configured server only, where the documents were chosen.
@@ -711,7 +738,7 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
     }
   });
 
-  app.delete("/pipes/:id/outline-export", async (req: Req) => {
+  app.delete("/pipes/:id/outline-export", async function deletePipesOutlineExport(req: Req) {
     const p = await managedPipe(req);
     await query(`DELETE FROM pipe_outline_exports WHERE pipe_id = $1`, [p.id]);
     return { ok: true };

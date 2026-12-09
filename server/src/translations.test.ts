@@ -21,7 +21,8 @@ const parse = (s: string) => {
     return s;
   }
 };
-const code = readdirSync(__dirname)
+// The server's sources.
+const code = readdirSync(__dirname, { recursive: true, encoding: "utf8" })
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !["i18n.ts", "pipeTypes.ts"].includes(f))
   .map((f) => readFileSync(join(__dirname, f), "utf8"))
   .join("\n");

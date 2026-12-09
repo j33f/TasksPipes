@@ -141,33 +141,42 @@ async function listen() {
       }
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
       wait = 1000;
-      const decoder = new TextDecoder();
-      let buffer = "";
-      for await (const chunk of res.body) {
-        buffer += decoder.decode(chunk, { stream: true });
-        let cut;
-        while ((cut = buffer.indexOf("\n\n")) >= 0) {
-          const block = buffer.slice(0, cut);
-          buffer = buffer.slice(cut + 2);
-          let id = "", data = "";
-          for (const line of block.split("\n")) {
-            if (line.startsWith("id:")) id = line.slice(3).trim();
-            else if (line.startsWith("data:")) data += line.slice(5).trim();
-          }
-          if (!data) continue;
-          if (id) lastId = id;
-          try {
-            relay(JSON.parse(data));
-          } catch (err) {
-            log("unreadable event", String(err));
-          }
-        }
-      }
+      await readStream(res.body);
     } catch (err) {
       log("stream cut:", String(err.message ?? err));
     }
     await new Promise((r) => setTimeout(r, wait));
     wait = Math.min(wait * 2, 60_000);
+  }
+}
+
+/** Relays the events of one connection to the stream, until it ends. */
+async function readStream(body) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let cut;
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      handleBlock(buffer.slice(0, cut));
+      buffer = buffer.slice(cut + 2);
+    }
+  }
+}
+
+/** One server-sent event: its id is remembered to resume from, its data relayed. */
+function handleBlock(block) {
+  let id = "", data = "";
+  for (const line of block.split("\n")) {
+    if (line.startsWith("id:")) id = line.slice(3).trim();
+    else if (line.startsWith("data:")) data += line.slice(5).trim();
+  }
+  if (!data) return;
+  if (id) lastId = id;
+  try {
+    relay(JSON.parse(data));
+  } catch (err) {
+    log("unreadable event", String(err));
   }
 }
 

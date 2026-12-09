@@ -448,18 +448,73 @@ const noOutline: OutlineCall = async () => {
   throw new OutlineError(401, "Not signed in");
 };
 
+interface SignupMail {
+  lang: Locale;
+  subject: string;
+  lines: string[];
+  link: string;
+}
+
+/**
+ * What a sign-up sends to the address: how to sign in to the account it already has, the link that gets an unused
+ * invitation back, a sign-in link, or (a new account made) the link that confirms it. A disabled account gets nothing.
+ */
+async function signupMail(existing: Row | null | undefined, lang: Locale, name: string, email: string): Promise<SignupMail | null> {
+  if (!existing) return newAccountMail(lang, name, email);
+  const l: Locale = existing.locale ?? lang;
+  const hello = tr(l, "Hello {name},", { name: existing.name });
+  const login = `${config.appUrl}/login`;
+  if (existing.auth_kind === "oidc" && !existing.by_email) {
+    return { lang: l, subject: tr(l, "Welcome to TasksPipes"), link: login, lines: [hello, tr(l, "You already have an account on TasksPipes: sign in with {provider}.", { provider: config.oidc.name })] };
+  }
+  if (existing.auth_kind === "outline" && !existing.by_email) {
+    return { lang: l, subject: tr(l, "Welcome to TasksPipes"), link: login, lines: [hello, tr(l, "You already have an account on TasksPipes with your Outline account: sign in with Outline.")] };
+  }
+  // An invitation never used: signing up gets the account back, once the link proves the address.
+  if (existing.disabled_reason === "unused_invitation") {
+    const link = await createLoginLink(existing.id, SIGNUP_LINK_HOURS * 60, { reactivates: true });
+    return { lang: l, subject: tr(l, "Welcome to TasksPipes"), link, lines: [hello, ...confirmLines(l)] };
+  }
+  if (existing.disabled_at) return null;
+  const link = await createLoginLink(existing.id, LOGIN_LINK_MINUTES);
+  return {
+    lang: l, subject: tr(l, "Your TasksPipes sign-in link"), link,
+    lines: [hello, tr(l, "Here is your link to sign in to TasksPipes. It is valid for {minutes} minutes and works only once.", { minutes: LOGIN_LINK_MINUTES }), tr(l, "If you did not ask for this link, just ignore this e-mail.")],
+  };
+}
+
+const confirmLines = (l: Locale) => [
+  tr(l, "Your account is ready. This link confirms your address and signs you in; it is valid for {hours} hours and works only once.", { hours: SIGNUP_LINK_HOURS }),
+  tr(l, "If you did not ask for this link, just ignore this e-mail."),
+];
+
+/** A new account, with its personal space, and the link that confirms the address. */
+async function newAccountMail(lang: Locale, name: string, email: string): Promise<SignupMail> {
+  const user = await tx(async (client) => {
+    const u = await one(
+      `INSERT INTO users (id, name, email, auth_kind, locale) VALUES (gen_uuidv7(), $1, $2, 'email', NULL) RETURNING id`,
+      [name, email],
+      client
+    );
+    await ensurePersonalSpace(client, u!.id, lang);
+    return u!;
+  });
+  const link = await createLoginLink(user.id, SIGNUP_LINK_HOURS * 60);
+  return { lang, subject: tr(lang, "Welcome to TasksPipes"), link, lines: [tr(lang, "Hello {name},", { name }), ...confirmLines(lang)] };
+}
+
 async function auth(app: FastifyInstance) {
   app.decorateRequest("user", null);
   app.decorateRequest("outline", noOutline);
   app.decorateRequest("outlineUrl", "");
-  app.addHook("onRequest", async (req) => {
+  app.addHook("onRequest", async function defaultOutlineServer(req) {
     req.outlineUrl = config.outlineUrl;
   });
 
   // Loads the session (if any) on every request; on the public API, an access token instead.
   app.decorateRequest("apiToken", null);
   app.decorateRequest("apiTokenRefused", false);
-  app.addHook("onRequest", async (req) => {
+  app.addHook("onRequest", async function identify(req) {
     const path = req.url.split("?")[0];
     if ((req.url.startsWith(`${V1}/`) || path === "/mcp" || path === "/mcp/events") && req.headers.authorization) {
       const t = await tokenUser(req.headers.authorization);
@@ -492,21 +547,23 @@ async function auth(app: FastifyInstance) {
     req.outlineUrl = session.outline_url ?? config.outlineUrl;
   });
 
-  app.get("/api/auth/config", async () => ({
-    oauth: config.oauthEnabled,
-    apiKey: config.allowApiKeyLogin,
-    // With OAuth set up, the login page signs in with this server without asking for one.
-    outlineUrl: config.oauthEnabled ? config.outlineUrl : null,
-    mail: mailEnabled(),
-    signup: config.allowEmailSignup && mailEnabled(),
-    // Company sign-in (OpenID Connect): the button's label.
-    oidc: config.oidc.enabled ? { name: config.oidc.name } : null,
-  }));
+  app.get("/api/auth/config", async function getApiAuthConfig() {
+    return {
+      oauth: config.oauthEnabled,
+      apiKey: config.allowApiKeyLogin,
+      // With OAuth set up, the login page signs in with this server without asking for one.
+      outlineUrl: config.oauthEnabled ? config.outlineUrl : null,
+      mail: mailEnabled(),
+      signup: config.allowEmailSignup && mailEnabled(),
+      // Company sign-in (OpenID Connect): the button's label.
+      oidc: config.oidc.enabled ? { name: config.oidc.name } : null,
+    };
+  });
 
   // ----- Sign-up with an e-mail address and a name -----------------------------
 
   // A few sign-ups per address per hour, so the form cannot be used to flood mailboxes.
-  app.post<{ Body: { email?: string; name?: string } }>("/api/auth/signup", rateLimited(LIMITS.signup), async (req, reply) => {
+  app.post<{ Body: { email?: string; name?: string } }>("/api/auth/signup", rateLimited(LIMITS.signup), async function postApiAuthSignup(req, reply) {
     const lang = localeOf(req);
     if (!config.allowEmailSignup || !mailEnabled()) return reply.code(403).send({ error: tr(lang, "Sign-up is turned off on this instance") });
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -522,62 +579,17 @@ async function auth(app: FastifyInstance) {
        ORDER BY ${signsInWithEmail("$1")} DESC, auth_kind = 'email' DESC LIMIT 1`,
       [email]
     );
-    const send = (l: Locale, subject: string, lines: string[], link: string, label: string) =>
-      sendLinkMail(l, email, subject, lines, { label, url: link }).catch((err) => req.log.error({ err }, "Sign-up e-mail failed"));
-    if (existing?.auth_kind === "oidc" && !existing.by_email) {
-      const l: Locale = existing.locale ?? lang;
-      await send(l, tr(l, "Welcome to TasksPipes"), [
-        tr(l, "Hello {name},", { name: existing.name }),
-        tr(l, "You already have an account on TasksPipes: sign in with {provider}.", { provider: config.oidc.name }),
-      ], `${config.appUrl}/login`, tr(l, "Sign in"));
-    } else if (existing?.auth_kind === "outline" && !existing.by_email) {
-      const l: Locale = existing.locale ?? lang;
-      await send(l, tr(l, "Welcome to TasksPipes"), [
-        tr(l, "Hello {name},", { name: existing.name }),
-        tr(l, "You already have an account on TasksPipes with your Outline account: sign in with Outline."),
-      ], `${config.appUrl}/login`, tr(l, "Sign in"));
-    } else if (existing?.disabled_reason === "unused_invitation") {
-      // An invitation never used: signing up gets the account back, once the link proves the address.
-      const l: Locale = existing.locale ?? lang;
-      const link = await createLoginLink(existing.id, SIGNUP_LINK_HOURS * 60, { reactivates: true });
-      await send(l, tr(l, "Welcome to TasksPipes"), [
-        tr(l, "Hello {name},", { name: existing.name }),
-        tr(l, "Your account is ready. This link confirms your address and signs you in; it is valid for {hours} hours and works only once.", { hours: SIGNUP_LINK_HOURS }),
-        tr(l, "If you did not ask for this link, just ignore this e-mail."),
-      ], link, tr(l, "Sign in"));
-    } else if (existing?.disabled_at) {
-      // Any other disabled account gets nothing.
-    } else if (existing) {
-      const l: Locale = existing.locale ?? lang;
-      const link = await createLoginLink(existing.id, LOGIN_LINK_MINUTES);
-      await send(l, tr(l, "Your TasksPipes sign-in link"), [
-        tr(l, "Hello {name},", { name: existing.name }),
-        tr(l, "Here is your link to sign in to TasksPipes. It is valid for {minutes} minutes and works only once.", { minutes: LOGIN_LINK_MINUTES }),
-        tr(l, "If you did not ask for this link, just ignore this e-mail."),
-      ], link, tr(l, "Sign in"));
-    } else {
-      const user = await tx(async (client) => {
-        const u = await one(
-          `INSERT INTO users (id, name, email, auth_kind, locale) VALUES (gen_uuidv7(), $1, $2, 'email', NULL) RETURNING id`,
-          [name, email],
-          client
-        );
-        await ensurePersonalSpace(client, u!.id, lang);
-        return u!;
-      });
-      const link = await createLoginLink(user.id, SIGNUP_LINK_HOURS * 60);
-      await send(lang, tr(lang, "Welcome to TasksPipes"), [
-        tr(lang, "Hello {name},", { name }),
-        tr(lang, "Your account is ready. This link confirms your address and signs you in; it is valid for {hours} hours and works only once.", { hours: SIGNUP_LINK_HOURS }),
-        tr(lang, "If you did not ask for this link, just ignore this e-mail."),
-      ], link, tr(lang, "Sign in"));
+    const mail = await signupMail(existing, lang, name, email);
+    if (mail) {
+      await sendLinkMail(mail.lang, email, mail.subject, mail.lines, { label: tr(mail.lang, "Sign in"), url: mail.link })
+        .catch((err) => req.log.error({ err }, "Sign-up e-mail failed"));
     }
     return { ok: true };
   });
 
   // ----- Accounts invited by e-mail: sign-in link, then TOTP if enabled -----
 
-  app.post<{ Body: { email?: string } }>("/api/auth/email", rateLimited(LIMITS.signInLink), async (req, reply) => {
+  app.post<{ Body: { email?: string } }>("/api/auth/email", rateLimited(LIMITS.signInLink), async function postApiAuthEmail(req, reply) {
     const lang = localeOf(req);
     if (!mailEnabled()) {
       return reply.code(503).send({ error: tr(lang, "E-mail sending is not set up: ask the person who invited you for a link.") });
@@ -608,7 +620,7 @@ async function auth(app: FastifyInstance) {
   });
 
   // The link opens a page that posts the token: e-mail scanners that follow links do not consume it.
-  app.post<{ Body: { token?: string } }>("/api/auth/magic", rateLimited(LIMITS.magic), async (req, reply) => {
+  app.post<{ Body: { token?: string } }>("/api/auth/magic", rateLimited(LIMITS.magic), async function postApiAuthMagic(req, reply) {
     const token = String(req.body?.token || "");
     const row = await one(
       `UPDATE login_tokens SET used_at = now()
@@ -640,13 +652,13 @@ async function auth(app: FastifyInstance) {
   });
 
   // The factors the pending step may use (the page opened after a company sign-in asks for them).
-  app.get("/api/auth/second-factor", rateLimited(LIMITS.totp), async (req, reply) => {
+  app.get("/api/auth/second-factor", rateLimited(LIMITS.totp), async function getApiAuthSecondFactor(req, reply) {
     const row = await pendingSecondFactor(req, reply, { attempt: false });
     if (!row) return reply.code(400).send({ error: tr(localeOf(req), "Verification expired or too many attempts: sign in again with a new link.") });
     return { methods: await secondFactors(row.userId) };
   });
 
-  app.post<{ Body: { code?: string } }>("/api/auth/totp", rateLimited(LIMITS.totp), async (req, reply) => {
+  app.post<{ Body: { code?: string } }>("/api/auth/totp", rateLimited(LIMITS.totp), async function postApiAuthTotp(req, reply) {
     const row = await pendingSecondFactor(req, reply, { attempt: true });
     if (!row) return reply.code(400).send({ error: tr(localeOf(req), "Verification expired or too many attempts: sign in again with a new link.") });
     const user = await one(`SELECT id, totp_secret, totp_last_step FROM users WHERE id = $1 AND disabled_at IS NULL`, [row.userId]);
@@ -660,12 +672,12 @@ async function auth(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get("/auth/outline", rateLimited(LIMITS.oauth), async (req, reply) => {
+  app.get("/auth/outline", rateLimited(LIMITS.oauth), async function getAuthOutline(req, reply) {
     if (!config.oauthEnabled) return loginError(reply, tr(localeOf(req), "OAuth is not set up"));
     return reply.redirect(startOutlineGrant(req, reply));
   });
 
-  app.get<{ Querystring: Record<string, string | undefined> }>("/auth/outline/callback", rateLimited(LIMITS.oauth), async (req, reply) => {
+  app.get<{ Querystring: Record<string, string | undefined> }>("/auth/outline/callback", rateLimited(LIMITS.oauth), async function getAuthOutlineCallback(req, reply) {
     const fail = (msg: string) => loginError(reply, msg);
     try {
       const flow = takeFlow<{ kind?: string }>(req, reply, STATE_COOKIE, req.query.state);
@@ -691,7 +703,7 @@ async function auth(app: FastifyInstance) {
     }
   });
 
-  app.post<{ Body: { token?: string; outlineUrl?: string } }>("/api/auth/apikey", rateLimited(LIMITS.apiKey), async (req, reply) => {
+  app.post<{ Body: { token?: string; outlineUrl?: string } }>("/api/auth/apikey", rateLimited(LIMITS.apiKey), async function postApiAuthApikey(req, reply) {
     if (!config.allowApiKeyLogin) return reply.code(404).send({ error: tr(localeOf(req), "API key sign-in is disabled") });
     const token = String(req.body?.token || "").trim();
     if (!token) return reply.code(400).send({ error: tr(localeOf(req), "API key required") });
@@ -712,7 +724,7 @@ async function auth(app: FastifyInstance) {
     }
   });
 
-  app.post("/api/auth/logout", async (req, reply) => {
+  app.post("/api/auth/logout", async function postApiAuthLogout(req, reply) {
     const token = req.cookies[SESSION_COOKIE];
     if (token) await query(`DELETE FROM sessions WHERE id = $1`, [hash(token)]);
     reply.clearCookie(SESSION_COOKIE, { path: "/" });
@@ -785,29 +797,8 @@ export async function syncOutlineDirectories() {
         [config.outlineUrl]
       );
       for (const { instance } of servers) {
-        if (!instance) continue;
-        const { rows: sessions } = await query(
-          `SELECT s.* FROM sessions s JOIN users u ON u.id = s.user_id
-           WHERE u.auth_kind = 'outline' AND u.disabled_at IS NULL AND s.access_token IS NOT NULL AND s.expires_at > now()
-             AND COALESCE(s.outline_url, $1) = $2
-           ORDER BY s.created_at DESC LIMIT 3`,
-          [config.outlineUrl, instance]
-        );
-        for (const session of sessions) {
-          try {
-            const call = outlineCallerFor(session);
-            const { data } = await call<{ team?: { id: string } }>("auth.info", {});
-            const team = data?.team?.id ?? null;
-            // Another workspace of the configured server than the allowed one: not this person's to list.
-            if (instance === config.outlineUrl && config.outlineTeamId && team !== config.outlineTeamId) continue;
-            done.push({ instance, ...(await syncWorkspaceUsers(call, instance, team)) });
-            break;
-          } catch (err) {
-            // This person's access failed (expired, revoked, Outline down): the next one, else the next pass.
-            // Anything else is a fault here, reported by the caller.
-            if (!(err instanceof OutlineError)) throw err;
-          }
-        }
+        const synced = instance ? await syncOutlineServer(instance) : null;
+        if (synced) done.push({ instance, ...synced });
       }
     } finally {
       await lock.query(`SELECT pg_advisory_unlock(hashtext('outline_directories'))`);
@@ -816,6 +807,32 @@ export async function syncOutlineDirectories() {
     lock.release();
   }
   return done;
+}
+
+/** One Outline server's accounts, with the first of its latest sessions that works; null when none does. */
+async function syncOutlineServer(instance: string) {
+  const { rows: sessions } = await query(
+    `SELECT s.* FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE u.auth_kind = 'outline' AND u.disabled_at IS NULL AND s.access_token IS NOT NULL AND s.expires_at > now()
+       AND COALESCE(s.outline_url, $1) = $2
+     ORDER BY s.created_at DESC LIMIT 3`,
+    [config.outlineUrl, instance]
+  );
+  for (const session of sessions) {
+    try {
+      const call = outlineCallerFor(session);
+      const { data } = await call<{ team?: { id: string } }>("auth.info", {});
+      const team = data?.team?.id ?? null;
+      // Another workspace of the configured server than the allowed one: not this person's to list.
+      if (instance === config.outlineUrl && config.outlineTeamId && team !== config.outlineTeamId) continue;
+      return await syncWorkspaceUsers(call, instance, team);
+    } catch (err) {
+      // This person's access failed (expired, revoked, Outline down): the next one, else the next pass.
+      // Anything else is a fault here, reported by the caller.
+      if (!(err instanceof OutlineError)) throw err;
+    }
+  }
+  return null;
 }
 
 export async function cleanupSessions() {

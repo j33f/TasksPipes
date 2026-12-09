@@ -142,7 +142,7 @@ export async function lockRoutes(app: FastifyInstance, deps: LockDeps) {
   }
 
   // Current state, without taking it (pages that only read).
-  app.get("/tasks/:id/lock", async (req: Req) => {
+  app.get("/tasks/:id/lock", async function getTasksLock(req: Req) {
     const uid = me(req);
     const { t } = await deps.loadTaskFor(req.params.id, uid);
     const client = typeof req.query.client === "string" && CLIENT.test(req.query.client) ? req.query.client : null;
@@ -155,7 +155,7 @@ export async function lockRoutes(app: FastifyInstance, deps: LockDeps) {
   });
 
   // Takes the task when nobody holds it, or keeps it (every 20 s).
-  app.put("/tasks/:id/lock", async (req: Req) => {
+  app.put("/tasks/:id/lock", async function putTasksLock(req: Req) {
     const uid = me(req);
     const t = await editable(req);
     const client = cleanClient(req.body?.client);
@@ -176,7 +176,7 @@ export async function lockRoutes(app: FastifyInstance, deps: LockDeps) {
   });
 
   // Releases it (the page closes the task): a claim waiting for it gets it at once. A claim of this page is withdrawn.
-  app.delete("/tasks/:id/lock", async (req: Req) => {
+  app.delete("/tasks/:id/lock", async function deleteTasksLock(req: Req) {
     const uid = me(req);
     const { t } = await deps.loadTaskFor(req.params.id, uid);
     const client = cleanClient(req.query.client);
@@ -202,7 +202,7 @@ export async function lockRoutes(app: FastifyInstance, deps: LockDeps) {
   });
 
   // Asks the one who holds it to hand it over.
-  app.post("/tasks/:id/lock/claim", async (req: Req) => {
+  app.post("/tasks/:id/lock/claim", async function postTasksLockClaim(req: Req) {
     const uid = me(req);
     const t = await editable(req);
     const client = cleanClient(req.body?.client);
@@ -233,7 +233,7 @@ export async function lockRoutes(app: FastifyInstance, deps: LockDeps) {
   });
 
   // The holder's answer: hands it over, or keeps it.
-  app.post("/tasks/:id/lock/answer", async (req: Req) => {
+  app.post("/tasks/:id/lock/answer", async function postTasksLockAnswer(req: Req) {
     const uid = me(req);
     const t = await editable(req);
     const client = cleanClient(req.body?.client);

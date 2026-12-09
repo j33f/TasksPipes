@@ -147,22 +147,31 @@ export function dailyReport(pipeId: string, tasks: Map<string, TaskInfo>, events
   for (const [id, list] of byTask(events)) {
     for (const e of list) {
       if (e.created_at < period.start || e.created_at >= period.end || e.to_pipe_id !== pipeId) continue;
-      // Entering a state from another one, or from another place.
-      const entered = (s: Status[]) => s.includes(e.to_status) && !(e.from_status && s.includes(e.from_status) && e.from_pipe_id === pipeId);
-      if (e.type === "created" || (e.from_pipe_id !== pipeId && ["accepted", "moved"].includes(e.type))) put(report.created, id, e.to_stage);
-      if (entered(ACTIVE)) put(report.started, id, e.to_stage);
-      if (entered(["done"])) put(report.done, id, e.to_stage);
-      if (entered(["blocked"])) put(report.blocked, id, e.to_stage);
-      if (entered(["abandoned"])) put(report.dropped, id, e.to_stage);
+      for (const section of sectionsEntered(e, pipeId)) put(report[section], id, e.to_stage);
     }
     const end = stateAt(list, period.end);
-    if (end?.to_pipe_id === pipeId) {
-      if (ACTIVE.includes(end.to_status)) put(report.inProgress, id, end.to_stage);
-      if (end.to_status === "blocked") put(report.stillBlocked, id, end.to_stage);
-    }
+    const standing = end?.to_pipe_id === pipeId ? standingSection(end.to_status) : null;
+    if (standing) put(report[standing], id, end!.to_stage);
   }
   return report;
 }
+
+/** The sections an event of the pipe puts its task in: arrived in the pipe, or entering a group of states. */
+function sectionsEntered(e: EventRow, pipeId: string): ("created" | "started" | "done" | "blocked" | "dropped")[] {
+  // Entering a state from another one, or from another place.
+  const entered = (s: Status[]) => s.includes(e.to_status) && !(e.from_status && s.includes(e.from_status) && e.from_pipe_id === pipeId);
+  const arrived = e.type === "created" || (e.from_pipe_id !== pipeId && ["accepted", "moved"].includes(e.type));
+  return [
+    ...(arrived ? ["created" as const] : []),
+    ...(entered(ACTIVE) ? ["started" as const] : []),
+    ...(entered(["done"]) ? ["done" as const] : []),
+    ...(entered(["blocked"]) ? ["blocked" as const] : []),
+    ...(entered(["abandoned"]) ? ["dropped" as const] : []),
+  ];
+}
+
+/** Where a task of the pipe stands at the end of the period: in progress, still blocked, or neither. */
+const standingSection = (s: Status) => (ACTIVE.includes(s) ? "inProgress" : s === "blocked" ? "stillBlocked" : null);
 
 export interface WeeklyReport {
   /** Time logged by hand during the week (worklog.ts), when there is some. */
@@ -176,28 +185,12 @@ export interface WeeklyReport {
 }
 
 export function weeklyReport(pipeId: string, tasks: Map<string, TaskInfo>, events: EventRow[], period: Period): WeeklyReport {
-  const start = period.start.getTime();
-  const end = period.end.getTime();
-  const perTask = new Map<string, { activeMs: number; blockedMs: number; done: boolean }>();
-  for (const [id, list] of byTask(events)) {
-    const acc = { activeMs: 0, blockedMs: 0, done: false };
-    for (const [i, e] of list.entries()) {
-      const from = Math.max(start, e.created_at.getTime());
-      const to = Math.min(end, list[i + 1]?.created_at.getTime() ?? end);
-      if (to > from && e.to_pipe_id === pipeId) {
-        if (ACTIVE.includes(e.to_status)) acc.activeMs += to - from;
-        if (e.to_status === "blocked") acc.blockedMs += to - from;
-      }
-      const at = e.created_at.getTime();
-      if (at >= start && at < end && e.to_pipe_id === pipeId && e.to_status === "done" && e.from_status !== "done") acc.done = true;
-    }
-    if (acc.activeMs || acc.blockedMs || acc.done) perTask.set(id, acc);
-  }
   const byType = new Map<string, WeeklyReport["byType"][number]>();
   const list: WeeklyReport["tasks"] = [];
-  for (const [id, acc] of perTask) {
+  for (const [id, history] of byTask(events)) {
+    const acc = timeIn(history, pipeId, period.start.getTime(), period.end.getTime());
     const t = tasks.get(id);
-    if (!t) continue;
+    if (!t || !(acc.activeMs || acc.blockedMs || acc.done)) continue;
     list.push({ ...t, ...acc });
     const row = byType.get(t.taskType) ?? { taskType: t.taskType, activeMs: 0, blockedMs: 0, tasks: 0, done: 0 };
     row.activeMs += acc.activeMs;
@@ -212,6 +205,22 @@ export function weeklyReport(pipeId: string, tasks: Map<string, TaskInfo>, event
     tasks: list.sort((a, b) => b.activeMs - a.activeMs).slice(0, 20),
     totalActiveMs: list.reduce((n, t) => n + t.activeMs, 0),
   };
+}
+
+/** Time a task spent active and blocked in the pipe during the period (ms), and whether it got done there. */
+function timeIn(list: EventRow[], pipeId: string, start: number, end: number) {
+  const acc = { activeMs: 0, blockedMs: 0, done: false };
+  for (const [i, e] of list.entries()) {
+    if (e.to_pipe_id !== pipeId) continue;
+    const from = Math.max(start, e.created_at.getTime());
+    const to = Math.min(end, list[i + 1]?.created_at.getTime() ?? end);
+    const spent = Math.max(0, to - from);
+    if (ACTIVE.includes(e.to_status)) acc.activeMs += spent;
+    if (e.to_status === "blocked") acc.blockedMs += spent;
+    const at = e.created_at.getTime();
+    if (at >= start && at < end && e.to_status === "done" && e.from_status !== "done") acc.done = true;
+  }
+  return acc;
 }
 
 // ---------------------------------------------------------------------------

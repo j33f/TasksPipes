@@ -25,47 +25,54 @@ const isVapidKey = (s: string, bytes: number) => /^[A-Za-z0-9_-]+$/.test(s) && B
 /** A value sent by the administration page, checked; null puts the default back. */
 export function cleanSetting(def: SettingDef, v: unknown): unknown {
   if (v === null) return null;
-  const label = { key: def.key };
-  switch (def.kind) {
-    case "bool":
-      if (typeof v !== "boolean") throw bad("Invalid value for {key}", label);
-      return v;
-    case "int": {
-      const n = Number(v);
-      if (!Number.isInteger(n) || n < 1 || n > 65535) throw bad("Invalid value for {key}", label);
-      return n;
-    }
-    case "list": {
-      const list = (Array.isArray(v) ? v : String(v).split(/[\s,]+/)).map((x) => String(x).trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
-      const pattern = def.key === "outline.allowedHosts" ? HOST : DOMAIN;
-      const wrong = list.find((x) => x.length > 253 || !pattern.test(x));
-      if (wrong) throw bad("Invalid value for {key}: {value}", { ...label, value: wrong });
-      if (list.length > 100) throw bad("Invalid value for {key}", label);
-      return [...new Set(list)];
-    }
-    case "url": {
-      const s = String(v).trim().replace(/\/+$/, "");
-      if (!s) return "";
-      let u: URL;
-      try {
-        u = new URL(s);
-      } catch {
-        throw bad("Invalid value for {key}", label);
-      }
-      if (!["http:", "https:"].includes(u.protocol) || u.username || u.password || s.length > 500) throw bad("Invalid value for {key}", label);
-      return s;
-    }
-    default: {
-      if (typeof v !== "string" || v.length > 500) throw bad("Invalid value for {key}", label);
-      const s = def.kind === "secret" ? v : v.trim();
-      if (def.choices && s && !def.choices.includes(s)) throw bad("Invalid value for {key}", label);
-      if (def.key === "smtp.from" && s && !isEmail(s.match(/<([^>]+)>\s*$/)?.[1] ?? s)) throw bad("Invalid value for {key}", label);
-      if (def.key === "push.vapidPublicKey" && s && !isVapidKey(s, 65)) throw bad("Invalid value for {key}", label);
-      if (def.key === "push.vapidPrivateKey" && s && !isVapidKey(s, 32)) throw bad("Invalid value for {key}", label);
-      return s;
-    }
-  }
+  const value = (CLEAN_KIND[def.kind] ?? cleanText)(def, v);
+  if (value === undefined) throw bad("Invalid value for {key}", { key: def.key });
+  return value;
 }
+
+/** Per kind of setting: the value to keep, or undefined when it is not valid. */
+type Cleaner = (def: SettingDef, v: unknown) => unknown;
+
+const cleanList: Cleaner = (def, v) => {
+  const list = (Array.isArray(v) ? v : String(v).split(/[\s,]+/)).map((x) => String(x).trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
+  const pattern = def.key === "outline.allowedHosts" ? HOST : DOMAIN;
+  const wrong = list.find((x) => x.length > 253 || !pattern.test(x));
+  if (wrong) throw bad("Invalid value for {key}: {value}", { key: def.key, value: wrong });
+  return list.length > 100 ? undefined : [...new Set(list)];
+};
+
+const cleanUrl: Cleaner = (_def, v) => {
+  const s = String(v).trim().replace(/\/+$/, "");
+  if (!s) return "";
+  const u = URL.parse(s);
+  const ok = u && ["http:", "https:"].includes(u.protocol) && !u.username && !u.password && s.length <= 500;
+  return ok ? s : undefined;
+};
+
+/** Settings whose text has a format of its own (an empty value always passes). */
+const TEXT_FORMATS: Record<string, (s: string) => boolean> = {
+  "smtp.from": (s) => isEmail(s.match(/<([^>]+)>\s*$/)?.[1] ?? s),
+  "push.vapidPublicKey": (s) => isVapidKey(s, 65),
+  "push.vapidPrivateKey": (s) => isVapidKey(s, 32),
+};
+
+const cleanText: Cleaner = (def, v) => {
+  if (typeof v !== "string" || v.length > 500) return undefined;
+  const s = def.kind === "secret" ? v : v.trim();
+  if (!s) return s;
+  if (def.choices && !def.choices.includes(s)) return undefined;
+  return TEXT_FORMATS[def.key] && !TEXT_FORMATS[def.key](s) ? undefined : s;
+};
+
+const CLEAN_KIND: Partial<Record<SettingDef["kind"], Cleaner>> = {
+  bool: (_def, v) => (typeof v === "boolean" ? v : undefined),
+  int: (_def, v) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : undefined;
+  },
+  list: cleanList,
+  url: cleanUrl,
+};
 
 // ---------------------------------------------------------------------------
 // Who could still sign in
@@ -74,25 +81,23 @@ type Get = <T>(key: string) => T;
 
 /** Whether an account could sign in with these settings. */
 export function canSignIn(u: Row, get: Get): boolean {
-  const outlineUrl = get<string>("outline.url");
   const oidcOn = Boolean(get<boolean>("oidc.enabled") && get<string>("oidc.issuer") && get<string>("oidc.clientId"));
   if (u.oidc_sub && oidcOn && u.oidc_issuer === get<string>("oidc.issuer")) return true;
   if (u.auth_kind === "email") return Boolean(get<string>("smtp.host") && (get<string>("smtp.from") || get<string>("smtp.user")));
   if (u.auth_kind !== "outline" || !get<boolean>("outline.enabled")) return false;
+  return canSignInWithOutline(u, get);
+}
+
+/** An Outline account: on the configured server, by API key or OAuth; on another one, by API key if still allowed. */
+function canSignInWithOutline(u: Row, get: Get): boolean {
+  const outlineUrl = get<string>("outline.url");
   const apiKey = get<boolean>("outline.apiKeyLogin");
   const server = u.outline_url ?? outlineUrl;
   if (server && server === outlineUrl) {
     return apiKey || Boolean(get<string>("outline.oauthClientId") && get<string>("outline.oauthClientSecret"));
   }
-  // Another server: with an API key, if it is still allowed.
   const hosts = get<string[]>("outline.allowedHosts");
-  const host = (() => {
-    try {
-      return new URL(server).hostname;
-    } catch {
-      return "";
-    }
-  })();
+  const host = URL.parse(server)?.hostname ?? "";
   return apiKey && (!hosts.length || hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) : host === h)));
 }
 
@@ -213,7 +218,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     oidcRedirect: `${config.appUrl}/auth/oidc/callback`,
   }));
 
-  app.put("/admin/settings", rateLimited(LIMITS.adminSettings), async (req: Req) => {
+  app.put("/admin/settings", rateLimited(LIMITS.adminSettings), async function putAdminSettings(req: Req) {
     const changes = cleanChanges(req.body?.settings);
     await assertAdminsKeepAccess(req.user!.id, changes);
     const wasOutline = config.outlineEnabled;
@@ -224,7 +229,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   });
 
   // Checks the SMTP connection, then sends a test e-mail to the administrator.
-  app.post("/admin/settings/test-mail", rateLimited(LIMITS.adminTestMail), async (req) => {
+  app.post("/admin/settings/test-mail", rateLimited(LIMITS.adminTestMail), async function postAdminSettingsTestMail(req) {
     const lang = localeOf(req);
     const to = req.user!.email;
     if (!to) throw bad("Your account has no e-mail address");
@@ -244,7 +249,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   // being edited (an empty key: the saved one).
   app.post("/admin/ai/models", rateLimited(LIMITS.adminAi), async (req: Req) => ({ models: await listModels(proposedAi(req.body?.settings)) }));
 
-  app.post("/admin/ai/test", rateLimited(LIMITS.adminAi), async (req: Req) => {
+  app.post("/admin/ai/test", rateLimited(LIMITS.adminAi), async function postAdminAiTest(req: Req) {
     const cfg = proposedAi(req.body?.settings);
     const answer = await complete(cfg, "You check that a connection works. Answer with one short sentence.", [{ role: "user", content: "Say hello." }], { maxTokens: 200, timeoutMs: 60_000 });
     return { ok: true, model: cfg.model, answer: answer.trim().slice(0, 500) };
@@ -253,7 +258,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   // A fresh VAPID key pair for push notifications, for the administrator to review and save.
   app.post("/admin/settings/vapid-keys", rateLimited(LIMITS.adminSettings), async () => generateVapidKeys());
 
-  app.get("/admin/settings/history", async () => {
+  app.get("/admin/settings/history", async function getAdminSettingsHistory() {
     const { rows } = await query(
       `SELECT h.key, h.old_value, h.new_value, h.changed_at, u.name AS by_name FROM instance_settings_history h
        LEFT JOIN users u ON u.id = h.changed_by ORDER BY h.id DESC LIMIT 100`

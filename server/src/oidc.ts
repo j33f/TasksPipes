@@ -90,14 +90,25 @@ const ALGS: Record<string, { hash: string; kty: string; dsaEncoding?: "ieee-p136
 export async function verifyIdToken(token: string, nonce: string, now = Date.now()): Promise<IdClaims> {
   const parts = token.split(".");
   if (parts.length !== 3) throw new OidcError("Invalid ID token");
-  let header: { alg?: string; kid?: string };
-  let claims: Record<string, unknown>;
+  const { header, claims } = decodeIdToken(parts);
+  await checkSignature(parts, header);
+  checkClaims(claims, (await discover()).issuer, nonce, Math.floor(now / 1000));
+  return claims as unknown as IdClaims;
+}
+
+function decodeIdToken(parts: string[]): { header: { alg?: string; kid?: string }; claims: Record<string, unknown> } {
   try {
-    header = JSON.parse(Buffer.from(parts[0], "base64url").toString());
-    claims = JSON.parse(Buffer.from(parts[1], "base64url").toString());
+    return {
+      header: JSON.parse(Buffer.from(parts[0], "base64url").toString()),
+      claims: JSON.parse(Buffer.from(parts[1], "base64url").toString()),
+    };
   } catch {
     throw new OidcError("Invalid ID token");
   }
+}
+
+/** Signed by one of the provider's keys, with an algorithm accepted here. */
+async function checkSignature(parts: string[], header: { alg?: string; kid?: string }) {
   const alg = ALGS[header.alg ?? ""];
   if (!alg) throw new OidcError("Unsupported ID token algorithm");
   const pick = (list: JsonWebKey[]) => list.find((k) => k.kty === alg.kty && (!header.kid || (k as { kid?: string }).kid === header.kid));
@@ -107,18 +118,18 @@ export async function verifyIdToken(token: string, nonce: string, now = Date.now
   const key = crypto.createPublicKey({ key: jwk, format: "jwk" });
   const ok = crypto.verify(alg.hash, Buffer.from(`${parts[0]}.${parts[1]}`), alg.dsaEncoding ? { key, dsaEncoding: alg.dsaEncoding } : key, Buffer.from(parts[2], "base64url"));
   if (!ok) throw new OidcError("Invalid ID token signature");
+}
 
-  const p = await discover();
+/** From this provider, for this client, valid now (a minute of clock skew), for this sign-in, about someone. */
+function checkClaims(claims: Record<string, unknown>, issuer: string, nonce: string, t: number) {
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   const skew = 60;
-  const t = Math.floor(now / 1000);
-  if (claims.iss !== p.issuer) throw new OidcError("ID token from another issuer");
+  if (claims.iss !== issuer) throw new OidcError("ID token from another issuer");
   if (!aud.includes(config.oidc.clientId) || (aud.length > 1 && claims.azp !== config.oidc.clientId)) throw new OidcError("ID token for another client");
   if (typeof claims.exp !== "number" || claims.exp + skew < t) throw new OidcError("Expired ID token");
   if (typeof claims.iat === "number" && claims.iat - skew > t) throw new OidcError("ID token from the future");
   if (claims.nonce !== nonce) throw new OidcError("Invalid ID token nonce");
   if (typeof claims.sub !== "string" || !claims.sub) throw new OidcError("ID token without subject");
-  return claims as unknown as IdClaims;
 }
 
 // ---------------------------------------------------------------------------
@@ -169,7 +180,7 @@ export async function oidcAccount(c: IdClaims, lang: ReturnType<typeof localeOf>
 // Routes
 
 export async function oidcRoutes(app: FastifyInstance) {
-  app.get("/auth/oidc", rateLimited(LIMITS.oidc), async (req, reply) => {
+  app.get("/auth/oidc", rateLimited(LIMITS.oidc), async function getAuthOidc(req, reply) {
     if (!config.oidc.enabled) return loginError(reply, tr(localeOf(req), "Not found"));
     const p = await discover();
     const flow = { nonce: b64u(crypto.randomBytes(16)), verifier: b64u(crypto.randomBytes(32)) };
@@ -183,7 +194,7 @@ export async function oidcRoutes(app: FastifyInstance) {
   });
 
   type Callback = FastifyRequest<{ Querystring: Record<string, string | undefined> }>;
-  app.get("/auth/oidc/callback", rateLimited(LIMITS.oidc), async (req: Callback, reply: FastifyReply) => {
+  app.get("/auth/oidc/callback", rateLimited(LIMITS.oidc), async function getAuthOidcCallback(req: Callback, reply: FastifyReply) {
     const lang = localeOf(req);
     const fail = (msg: string) => loginError(reply, msg);
     if (!config.oidc.enabled) return fail(tr(lang, "Not found"));

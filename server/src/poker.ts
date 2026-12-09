@@ -139,7 +139,7 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
   }
 
   // Whether poker is on here, and the open session if any; asking counts as being at the table.
-  app.get("/pipes/:id/poker", async (req: Req) => {
+  app.get("/pipes/:id/poker", async function getPipesPoker(req: Req) {
     const uid = me(req);
     const { p, role } = await deps.loadPipeFor(req.params.id, uid);
     const enabled = Boolean(role) && pokerEnabled(p, await spaceKind(p.space_id));
@@ -157,7 +157,7 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
   });
 
   // A session opens with the tasks to estimate, the first one first; whoever opens it leads it.
-  app.post("/pipes/:id/poker", async (req: Req) => {
+  app.post("/pipes/:id/poker", async function postPipesPoker(req: Req) {
     const uid = me(req);
     const p = await pokerPipe(req.params.id, uid);
     const ids = req.body?.taskIds;
@@ -180,7 +180,7 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
   });
 
   // A card for the task under estimation, until they are shown (picked again: changed; null: taken back).
-  app.post("/poker/:id/vote", async (req: Req) => {
+  app.post("/poker/:id/vote", async function postPokerVote(req: Req) {
     const uid = me(req);
     const { s, p } = await openSession(req.params.id, uid);
     if (!s.current_task_id) throw bad("No task is being estimated");
@@ -200,7 +200,7 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
   });
 
   // The one who leads shows the cards, starts another round, picks the task, sets the points.
-  app.post("/poker/:id/reveal", async (req: Req) => {
+  app.post("/poker/:id/reveal", async function postPokerReveal(req: Req) {
     const uid = me(req);
     const { s, p } = await openSession(req.params.id, uid);
     lead(s, uid);
@@ -209,7 +209,7 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
     return changed(s, p, uid);
   });
 
-  app.post("/poker/:id/round", async (req: Req) => {
+  app.post("/poker/:id/round", async function postPokerRound(req: Req) {
     const uid = me(req);
     const { s, p } = await openSession(req.params.id, uid);
     lead(s, uid);
@@ -217,7 +217,7 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
     return changed(s, p, uid);
   });
 
-  app.post("/poker/:id/current", async (req: Req) => {
+  app.post("/poker/:id/current", async function postPokerCurrent(req: Req) {
     const uid = me(req);
     const { s, p } = await openSession(req.params.id, uid);
     lead(s, uid);
@@ -227,7 +227,7 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
     return changed(s, p, uid);
   });
 
-  app.post("/poker/:id/estimate", async (req: Req) => {
+  app.post("/poker/:id/estimate", async function postPokerEstimate(req: Req) {
     const uid = me(req);
     const { s, p } = await openSession(req.params.id, uid);
     lead(s, uid);
@@ -252,14 +252,14 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
   });
 
   // Anyone of the team may take the lead (the one leading left), or close the session.
-  app.post("/poker/:id/lead", async (req: Req) => {
+  app.post("/poker/:id/lead", async function postPokerLead(req: Req) {
     const uid = me(req);
     const { s, p } = await openSession(req.params.id, uid);
     await query(`UPDATE poker_sessions SET facilitator_id = $2 WHERE id = $1`, [s.id, uid]);
     return changed(s, p, uid);
   });
 
-  app.post("/poker/:id/close", async (req: Req) => {
+  app.post("/poker/:id/close", async function postPokerClose(req: Req) {
     const uid = me(req);
     const { s, p } = await openSession(req.params.id, uid);
     await query(`UPDATE poker_sessions SET status = 'closed', closed_at = now() WHERE id = $1`, [s.id]);
@@ -268,7 +268,7 @@ export async function pokerRoutes(app: FastifyInstance, deps: PokerDeps) {
   });
 
   // Leaving the table.
-  app.post("/poker/:id/leave", async (req: Req) => {
+  app.post("/poker/:id/leave", async function postPokerLeave(req: Req) {
     const uid = me(req);
     const { s, p } = await openSession(req.params.id, uid);
     await query(`DELETE FROM poker_presence WHERE session_id = $1 AND user_id = $2`, [s.id, uid]);
