@@ -1,6 +1,6 @@
 /**
  * The access token a request came with, for as long as it is handled: what a person does through an application
- * (an access token, an agent over MCP) is recorded in the task's history as done "via" it (routes.ts recordEvent).
+ * (an access token, an agent over MCP) is recorded in the task's history as done "via" it (routes/shared.ts recordEvent).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { FastifyInstance } from "fastify";
