@@ -29,7 +29,7 @@ Outline through its RPC-style API.
 | `db.ts` | Connection pool, the schema (applied at every start), SQL visibility functions, start-up data fixes. |
 | `auth.ts` | Sessions, Outline sign-in (OAuth and API keys), e-mail sign-up, sign-in links and TOTP. |
 | `outline.ts` | Outline API client, validation of other Outline servers (https, no internal addresses). |
-| `routes.ts` | The JSON API under `/api`: spaces, pipes, tasks, sub-tasks, files, invitations, designer… |
+| `routes.ts`, `routes-*.ts` | The JSON API under `/api`: `routes.ts` registers it, and each domain has its own file (`routes-spaces.ts`, `routes-pipes.ts`, `routes-tasks.ts`, `routes-task-parts.ts`, `routes-invitations.ts`, `routes-designer.ts`…); `routes-shared.ts` holds what they share (checks of input, loading, presenting and recording tasks). |
 | `access.ts` | Who may see and do what on a task (`taskPermissions`), shared by the API and the notifications. |
 | `pipe-io.ts`, `csv.ts` | Export of a pipe's tasks (CSV, JSON) and their import (CSV with column mapping, Trello JSON), checked line by line; a CSV reader and writer without dependency. |
 | `api.ts` | Personal access tokens and `/api/v1`: the app's own routes, those documented answering (OpenAPI with [@fastify/swagger](https://github.com/fastify/fastify-swagger), Swagger UI). |
@@ -60,7 +60,7 @@ Outline through its RPC-style API.
 | `designer.ts` | Validation of custom pipe and task types. |
 | `models-io.ts` | Export and import of models as YAML files. |
 | `reports.ts`, `time.ts` | Time per step, daily and weekly reports (computed from the history), their e-mails and scheduled sending; local times and periods. |
-| `git.ts` | GitHub / GitLab webhooks: task keys, signatures, what events mean (the routes are in `routes.ts`). |
+| `git.ts` | GitHub / GitLab webhooks: task keys, signatures, what events mean (the routes are in `routes.ts`, as `gitWebhooks`). |
 | `fields.ts` | Validation of task field values. |
 | `locks.ts` | Editing locks of tasks for the web app: one page edits a task, the others read it; claims handed over after 30 s without an answer; access tokens and agents are not stopped. Live "lock" events. |
 | `realtime.ts` | WebSocket at `/api/events`: live updates to the pages open, and who has one open. With several instances, events and presence are shared through PostgreSQL (`NOTIFY` on `taskspipes_live`, table `live_presence`); each instance delivers to its own pages first. |
