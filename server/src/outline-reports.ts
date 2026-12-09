@@ -532,6 +532,34 @@ const CONNECT = "outline-export";
 
 const SPRINT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The weekly report's own parent (pipes with time reports): kept when not given, cleared when empty. */
+function weeklyParentOf(b: Record<string, unknown>, current: Row | null | undefined): string | null {
+  if (b.weeklyParentDocumentId === undefined) return current?.weekly_parent_doc_id ?? null;
+  return b.weeklyParentDocumentId ? docId(b.weeklyParentDocumentId) : null;
+}
+
+/** Whether these parents differ from the stored ones (by id, or by the document's address). */
+function movesTargets(current: Row, parent: string | null, weeklyParent: string | null): boolean {
+  const moved = (id: string | null, storedId: string | null, storedUrl: string | null) =>
+    id !== null && id !== storedId && !storedUrl?.endsWith(`/doc/${id}`);
+  return moved(parent, current.parent_doc_id, current.parent_doc_url) || moved(weeklyParent, current.weekly_parent_doc_id, current.weekly_parent_doc_url);
+}
+
+/** The account and the parent documents, as Outline knows them; a refused key or document is the person's error. */
+async function outlineTargets(call: OutlineCall, parent: string, weeklyParent: string | null) {
+  try {
+    const { data: who } = await call<{ user?: { name?: string } }>("auth.info");
+    const { data: doc } = await call<OutlineDocument>("documents.info", { id: parent });
+    const weeklyDoc = weeklyParent ? (await call<OutlineDocument>("documents.info", { id: weeklyParent })).data : null;
+    return { who, doc, weeklyDoc };
+  } catch (err) {
+    if (err instanceof OutlineError && [401, 403, 404].includes(err.status)) {
+      throw bad("Outline refused this key or this document: {error}", { error: err.message });
+    }
+    throw err;
+  }
+}
+
 export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineReportDeps) {
   const me = (req: FastifyRequest) => req.user!.id;
   const enabled = () => {
@@ -604,35 +632,15 @@ export async function outlineReportRoutes(app: FastifyInstance, deps: OutlineRep
     const instance: string = given ? given.instance : current!.outline_url;
     const call: OutlineCall = given ? (method, body) => outlineApi(given.token, method, body, instance) : callerFor(current!);
     const timeReport = Boolean(pipeTypeById(p.kind)?.timeReport);
-    // The weekly report's own parent (pipes with time reports): kept when not given, cleared when empty.
-    const weeklyParent = !timeReport ? null
-      : b.weeklyParentDocumentId === undefined ? (current?.weekly_parent_doc_id ?? null)
-        : b.weeklyParentDocumentId ? docId(b.weeklyParentDocumentId) : null;
+    const weeklyParent = timeReport ? weeklyParentOf(b, current) : null;
     // A setting given in the request, else the current one.
     const flag = (name: "daily" | "weekly" | "sprints") => (name in b ? b[name] === true : Boolean(current?.[name]));
     // Someone else's account only writes where its owner chose: pointing it at other documents takes one's own.
     // Checked before asking Outline, which would otherwise tell what that account can reach.
-    if (!given && current!.created_by !== userId) {
-      const moved = (id: string | null, storedId: string | null, storedUrl: string | null) =>
-        id !== null && id !== storedId && !storedUrl?.endsWith(`/doc/${id}`);
-      if (moved(parent, current!.parent_doc_id, current!.parent_doc_url)
-        || moved(weeklyParent, current!.weekly_parent_doc_id, current!.weekly_parent_doc_url)) {
-        throw bad("Give your own Outline API key to change where this pipe publishes");
-      }
+    if (!given && current!.created_by !== userId && movesTargets(current!, parent, weeklyParent)) {
+      throw bad("Give your own Outline API key to change where this pipe publishes");
     }
-    let who: { user?: { name?: string } };
-    let doc: OutlineDocument;
-    let weeklyDoc: OutlineDocument | null = null;
-    try {
-      ({ data: who } = await call<{ user?: { name?: string } }>("auth.info"));
-      ({ data: doc } = await call<OutlineDocument>("documents.info", { id: parent }));
-      if (weeklyParent) ({ data: weeklyDoc } = await call<OutlineDocument>("documents.info", { id: weeklyParent }));
-    } catch (err) {
-      if (err instanceof OutlineError && [401, 403, 404].includes(err.status)) {
-        throw bad("Outline refused this key or this document: {error}", { error: err.message });
-      }
-      throw err;
-    }
+    const { who, doc, weeklyDoc } = await outlineTargets(call, parent, weeklyParent);
     await saveSettings(p.id, {
       // A kept account is not written back: its tokens may have been refreshed meanwhile.
       ...(given ? {
