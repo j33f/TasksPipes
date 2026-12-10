@@ -108,7 +108,7 @@
     {/if}
   </div>
 
-  <div class="toolbar">
+  <div class="toolbar tools">
     {#if others.length || person}
       <select class="input narrow" aria-label={t("Whose tasks")} value={person?.id ?? ""}
         onchange={(e) => setParams({ user: (e.currentTarget as HTMLSelectElement).value || null })}>
@@ -118,17 +118,19 @@
       </select>
     {/if}
     <TaskFilter class="wide" bind:value={filter} bind:smart={smartIds} taskIds={(tasks ?? []).map((x) => x.id)} />
-    {#if labelChoices.length}
+    {#if labelChoices.length || labelFilter}
       <select class="input narrow" bind:value={labelFilter} aria-label={t("Label")}>
         <option value="">{t("Any label")}</option>
         {#each labelChoices as l (l.name)}<option value={l.name}>{l.name}</option>{/each}
       </select>
     {/if}
-    <select class="input narrow" bind:value={priorityFilter} aria-label={t("Priority")}>
-      <option value="">{t("Any priority")}</option>
-      {#each PRIORITIES as p (p.value)}<option value={String(p.value)}>{t(p.label)}</option>{/each}
-      <option value="0">{t("No priority")}</option>
-    </select>
+    {#if (tasks ?? []).some((x) => x.priority) || priorityFilter}
+      <select class="input narrow" bind:value={priorityFilter} aria-label={t("Priority")}>
+        <option value="">{t("Any priority")}</option>
+        {#each PRIORITIES as p (p.value)}<option value={String(p.value)}>{t(p.label)}</option>{/each}
+        <option value="0">{t("No priority")}</option>
+      </select>
+    {/if}
     <div class="seg" role="group" aria-label={t("Group")}>
       <button class:active={by === "state"} onclick={() => setBy("state")}>{t("By state")}</button>
       <button class:active={by === "pipe"} onclick={() => setBy("pipe")}>{t("By pipe")}</button>

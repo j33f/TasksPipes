@@ -57,7 +57,7 @@
 </script>
 
 <div class="task-filter {klass}">
-  <div class="field">
+  <div class="box">
     <input bind:this={input} class="input" class:smart={smart !== null} placeholder={t("Filter…")} aria-label={t("Filter…")}
       bind:value oninput={() => (smart = null)} {onkeydown} />
     {#if value || smart !== null}
@@ -67,7 +67,7 @@
     {/if}
   </div>
   {#if offered && value.trim()}
-    <button type="button" class="btn neutral small ask" class:on={smart !== null} disabled={asking}
+    <button type="button" class="btn neutral ask" class:on={smart !== null} disabled={asking}
       title={t("Ask the AI which tasks match, by meaning (Ctrl+Enter)")} aria-pressed={smart !== null} onclick={ask}>
       <Icon name="sparkles" size={14} />{asking ? t("Filtering…") : t("Smart filter")}
     </button>
@@ -76,9 +76,9 @@
 
 <style>
   .task-filter { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-  .field { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
-  .field .input { width: 100%; padding-right: 30px; }
-  .field .input.smart { border-color: var(--accent); }
+  .box { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+  .box .input { width: 100%; padding-right: 30px; }
+  .box .input.smart { border-color: var(--accent); }
   .clear {
     position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
     display: inline-flex; align-items: center; justify-content: center;

@@ -153,6 +153,11 @@ button { font-family: inherit; }
 .seg { display: inline-flex; border: 1px solid var(--input-border); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 13px; padding: 6px 12px; cursor: pointer; }
 .seg button.active { background: var(--background-secondary); color: var(--text); font-weight: 500; }
+/* A toolbar (above a board or a list): fields, selects, buttons and segmented controls, all one height. */
+.tools .input { height: 32px; min-height: 32px; padding: 0 10px; font-size: 14px; }
+.tools select.input { padding: 0 8px; }
+.tools .seg { height: 32px; }
+.tools .seg button { height: 100%; display: inline-flex; align-items: center; }
 .spacer { flex: 1; }
 .muted { color: var(--text-tertiary); }
 .small { font-size: 13px; }
