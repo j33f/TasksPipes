@@ -6,7 +6,7 @@ import { localeOf } from "./i18n.js";
 import { mentionable, mentionableNew } from "./mentions.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
 import { searchTasks } from "./search.js";
-import { assistSearch } from "./assistant.js";
+import { assistFilter, assistSearch } from "./assistant.js";
 import { type Person } from "./pipe-io.js";
 import { TASK_SELECT, memberRole, spaceVisible, taskVisibleSql, teamOnlyKinds } from "./access.js";
 import { CALENDAR_DAYS, CALENDAR_LIMIT, UUID, type Req, uuid, optUuid, text, status, searchPriority, presentTask, calendarOccurrences, loadTaskFor } from "./routes-shared.js";
@@ -130,6 +130,10 @@ export async function homeRoutes(app: FastifyInstance) {
   // The AI assistant answers a question about one's tasks, from those the search finds (never confidential ones).
   app.post("/search/assistant", rateLimited(LIMITS.assistant), async (req: Req) =>
     assistSearch(me(req), localeOf(req), typeof req.body?.question === "string" ? req.body.question : ""));
+
+  // A smart filter: among the tasks on screen (their ids), those the AI finds match the request (never confidential ones).
+  app.post("/search/filter", rateLimited(LIMITS.assistant), async (req: Req) =>
+    assistFilter(me(req), req.body?.request, req.body?.taskIds));
 
   app.get("/search", rateLimited(LIMITS.search), async function getSearch(req: Req) {
     const q = req.query;

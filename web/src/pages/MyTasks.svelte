@@ -6,11 +6,14 @@
   import type { Task } from "../lib/types";
   import TaskRow from "../components/TaskRow.svelte";
   import Icon from "../components/Icon.svelte";
+  import TaskFilter from "../components/TaskFilter.svelte";
   import { t } from "../lib/i18n.svelte";
   import { router, setParams } from "../lib/router.svelte";
 
   let tasks = $state<Task[] | null>(null);
   let filter = $state("");
+  // The tasks the AI kept for the filter typed (null: the text is matched as is).
+  let smartIds = $state<string[] | null>(null);
 
   let labelFilter = $state("");
   let priorityFilter = $state("");
@@ -64,7 +67,7 @@
   const shown = $derived(
     (tasks ?? []).filter((task) => {
       const q = filter.trim().toLowerCase();
-      return (!q || `${task.title} ${task.pipe?.name} ${task.space.name}`.toLowerCase().includes(q)) &&
+      return (smartIds ? smartIds.includes(task.id) : !q || `${task.title} ${task.pipe?.name} ${task.space.name}`.toLowerCase().includes(q)) &&
         matches(task, { labels: labelFilter ? [labelFilter] : [], priority: priorityFilter === "" ? undefined : (Number(priorityFilter) as 0) });
     })
   );
@@ -114,7 +117,7 @@
         {#if person && !others.some((u) => u.id === person.id)}<option value={person.id}>{person.name}</option>{/if}
       </select>
     {/if}
-    <input class="input" placeholder={t("Filter…")} bind:value={filter} />
+    <TaskFilter class="wide" bind:value={filter} bind:smart={smartIds} taskIds={(tasks ?? []).map((x) => x.id)} />
     {#if labelChoices.length}
       <select class="input narrow" bind:value={labelFilter} aria-label={t("Label")}>
         <option value="">{t("Any label")}</option>
@@ -161,6 +164,7 @@
   .toolbar { flex-wrap: wrap; }
   .toolbar .input { max-width: 320px; }
   .toolbar .narrow { width: auto; }
+  .toolbar :global(.task-filter.wide) { flex: 0 1 380px; }
   .hint-inline { font-weight: 400; }
   .section { margin-top: 24px; }
 </style>

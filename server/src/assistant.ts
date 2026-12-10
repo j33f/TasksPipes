@@ -5,7 +5,7 @@
  * next to what is there and applies what they keep. Confidential tasks never reach the AI.
  */
 import { aiConfig, complete, type AiMessage } from "./ai.js";
-import { isConfidential } from "./access.js";
+import { TASK_SELECT, isConfidential, taskVisibleSql, teamOnlyKinds } from "./access.js";
 import { query, type Row } from "./db.js";
 import { bad, forbidden } from "./errors.js";
 import { cleanFieldValue } from "./fields.js";
@@ -265,3 +265,50 @@ export async function assistSearch(userId: string, lang: Locale, question: strin
     tasks: [...new Set(named)],
   };
 }
+
+const FILTER = `You help a person filter the tasks they are looking at, in a task manager. Their request and the tasks are given
+as JSON (each task has a number "n"). Keep the tasks that match the request by meaning, not only by words: synonyms,
+other languages, the subject, the kind of work, who owns it, how urgent or late it is, its labels or its state.
+Answer with one JSON object and nothing else: {"tasks": [the "n" of the tasks that match]} ({"tasks": []} when none does).`;
+
+/** At most this many tasks are sent to the AI by a smart filter. */
+export const FILTER_MAX = 300;
+
+/**
+ * A smart filter: among the tasks the person is looking at (their ids), those the AI finds match the request, in the
+ * order given. Only tasks the person sees are read; confidential ones never reach the AI (counted in `skipped`).
+ */
+export async function assistFilter(userId: string, request: unknown, ids: unknown) {
+  const q = typeof request === "string" ? request.trim().slice(0, 500) : "";
+  if (!q) throw bad("Write what you are looking for first");
+  const cfg = aiConfig();
+  if (!cfg?.model) throw bad("No AI assistant is set up on this instance");
+  const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((x): x is string => typeof x === "string" && UUID_RE.test(x)))].slice(0, FILTER_MAX);
+  if (!wanted.length) return { ids: [], skipped: 0 };
+  const { rows } = await query(
+    `${TASK_SELECT} WHERE t.id = ANY($1::uuid[]) AND ${taskVisibleSql("$2", "$3")}`,
+    [wanted, userId, teamOnlyKinds()]
+  );
+  const open = rows.filter((t) => !isConfidential(t));
+  const skipped = rows.length - open.length;
+  if (!open.length) return { ids: [], skipped };
+  const order = new Map(wanted.map((id, i) => [id, i]));
+  open.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  const facts = open.map((t, i) => ({
+    n: i + 1,
+    title: t.title,
+    type: taskTypeById(t.task_type)?.label ?? t.task_type,
+    state: t.status,
+    pipe: t.pipe_name ?? null,
+    owner: t.assignee_name ?? null,
+    ...(t.priority ? { priority: ["", "urgent", "high", "normal", "low"][t.priority] } : {}),
+    ...(t.due_date ? { due: t.due_date } : {}),
+    ...(Array.isArray(t.labels) && t.labels.length ? { labels: t.labels.map((l: { name: string }) => l.name) } : {}),
+    ...(t.description ? { description: String(t.description).slice(0, 400) } : {}),
+  }));
+  const answer = parseAnswer(await complete(cfg, FILTER, [{ role: "user", content: JSON.stringify({ request: q, tasks: facts }) }], { maxTokens: 4000 }));
+  const picked = new Set((Array.isArray(answer.tasks) ? answer.tasks : []).map(Number));
+  return { ids: open.filter((_, i) => picked.has(i + 1)).map((t) => t.id as string), skipped };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

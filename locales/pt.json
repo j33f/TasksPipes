@@ -1482,7 +1482,12 @@
     "E-mail sign-in allowed": "Início de sessão por e-mail permitido",
     "and by e-mail: {email}": "e por e-mail: {email}",
     "Remove e-mail sign-in {email}": "Remover o início de sessão por e-mail {email}",
-    "Allow e-mail sign-in": "Permitir início de sessão por e-mail"
+    "Allow e-mail sign-in": "Permitir início de sessão por e-mail",
+    "Clear the filter": "Limpar o filtro",
+    "Smart filter": "Filtro inteligente",
+    "Filtering…": "A filtrar…",
+    "Ask the AI which tasks match, by meaning (Ctrl+Enter)": "Perguntar à IA que tarefas correspondem, pelo sentido (Ctrl+Enter)",
+    "{n} confidential tasks were left out: the AI never sees them.": "Foram deixadas de fora {n} tarefas confidenciais: a IA nunca as vê."
   },
   "server": {
     "{label} is required": "{label}: obrigatório",
@@ -2020,7 +2025,8 @@
     "The account {asking} asks to be merged with yours. Everything of one account then moves to the other, which you sign in to both ways.": "A conta {asking} pede para ser fundida com a sua. Tudo o que está numa conta passa então para a outra, onde entra das duas formas.",
     "Do it only if both accounts are yours. If you did not ask for it, ignore this e-mail. The link is valid for {minutes} minutes.": "Faça-o só se as duas contas forem suas. Se não o pediu, ignore este e-mail. A ligação é válida durante {minutes} minutos.",
     "Review the merge": "Rever a fusão",
-    "Sign in with Outline to use its documents: this session was opened by e-mail.": "Inicie sessão com o Outline para usar os seus documentos: esta sessão foi aberta por e-mail."
+    "Sign in with Outline to use its documents: this session was opened by e-mail.": "Inicie sessão com o Outline para usar os seus documentos: esta sessão foi aberta por e-mail.",
+    "Write what you are looking for first": "Escreva primeiro o que procura"
   },
   "catalog": {
     "Prêt à démarrer": "Pronta para começar",
