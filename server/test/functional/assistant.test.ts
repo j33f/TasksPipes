@@ -137,6 +137,27 @@ describe("the AI assistant on a task", () => {
     expect((await alice.post("/api/search/assistant", { question: " " })).body.error).toBe("Ask a question first");
   });
 
+  it("filters the tasks on screen by meaning, only those one sees and never confidential ones", async () => {
+    const coffee = (await alice.post("/api/tasks", { title: "Buy coffee beans", pipeId: board, priority: 1 })).body.id;
+    const tax = (await alice.post("/api/tasks", { title: "File the VAT return", pipeId: board, description: "Before the 15th." })).body.id;
+    const learner = (await alice.post("/api/tasks", { title: "Learner money file", pipeId: (await alice.get(`/api/tasks/${secret}`)).body.pipe.id })).body.id;
+    answer = JSON.stringify({ tasks: [2, 99] });
+    const res = await alice.post("/api/search/filter", { request: "money matters", taskIds: [coffee, tax, learner, "nope"] });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toEqual({ ids: [tax], skipped: 1 });
+    const sent = JSON.parse(prompts.at(-1).messages[1].content);
+    expect(sent.request).toBe("money matters");
+    expect(sent.tasks).toEqual([
+      expect.objectContaining({ n: 1, title: "Buy coffee beans", priority: "urgent" }),
+      expect.objectContaining({ n: 2, title: "File the VAT return", description: "Before the 15th." }),
+    ]);
+    // Carol sees none of them: the AI is not asked.
+    const before = prompts.length;
+    expect((await carol.post("/api/search/filter", { request: "money", taskIds: [coffee, tax] })).body).toEqual({ ids: [], skipped: 0 });
+    expect(prompts.length).toBe(before);
+    expect((await alice.post("/api/search/filter", { request: " ", taskIds: [coffee] })).body.error).toBe("Write what you are looking for first");
+  });
+
   it("may propose another type among the pipe's, and tells the AI which", async () => {
     const id = (await alice.post("/api/tasks", { title: "Crash on save", pipeId: board, taskType: "user_story" })).body.id;
     answer = JSON.stringify({ taskType: "bug", notes: "It is a defect." });
