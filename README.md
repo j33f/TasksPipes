@@ -75,7 +75,8 @@ follows Outline's look and feel.
   proposes a clearer title, a complete description and field values from the task and its comments, following rules
   each model can set; it asks its questions on what is missing (with likely answers, free text, or a short
   discussion) and completes the task with your answers; you keep what you want. In the search, it answers a question
-  about your tasks from those you can see. It never sees confidential pipes.
+  about your tasks from those you can see; in a pipe or *My tasks*, its smart filter keeps the tasks that match what
+  you typed by meaning. It never sees confidential pipes.
 - **Claude Code channel** — what happens to the tasks you hand to your AI agent (a task handed to it, a comment on
   one) is pushed into your Claude Code session, which can answer with a comment; see [docs/MCP.md](docs/MCP.md).
 - **Your data, your account** — download everything about you as a zip, delete your e-mail account (the history

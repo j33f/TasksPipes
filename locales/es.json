@@ -1482,7 +1482,12 @@
     "E-mail sign-in allowed": "Inicio de sesión por correo permitido",
     "and by e-mail: {email}": "y por correo: {email}",
     "Remove e-mail sign-in {email}": "Quitar el inicio de sesión por correo {email}",
-    "Allow e-mail sign-in": "Permitir inicio de sesión por correo"
+    "Allow e-mail sign-in": "Permitir inicio de sesión por correo",
+    "Clear the filter": "Borrar el filtro",
+    "Smart filter": "Filtro inteligente",
+    "Filtering…": "Filtrando…",
+    "Ask the AI which tasks match, by meaning (Ctrl+Enter)": "Preguntar a la IA qué tareas corresponden, por el sentido (Ctrl+Intro)",
+    "{n} confidential tasks were left out: the AI never sees them.": "Se han dejado de lado {n} tareas confidenciales: la IA nunca las ve."
   },
   "server": {
     "{label} is required": "{label}: obligatorio",
@@ -2020,7 +2025,8 @@
     "The account {asking} asks to be merged with yours. Everything of one account then moves to the other, which you sign in to both ways.": "La cuenta {asking} pide fusionarse con la tuya. Todo lo de una cuenta pasa entonces a la otra, en la que entras de las dos maneras.",
     "Do it only if both accounts are yours. If you did not ask for it, ignore this e-mail. The link is valid for {minutes} minutes.": "Hazlo solo si las dos cuentas son tuyas. Si no lo pediste, ignora este correo. El enlace es válido {minutes} minutos.",
     "Review the merge": "Revisar la fusión",
-    "Sign in with Outline to use its documents: this session was opened by e-mail.": "Inicia sesión con Outline para usar sus documentos: esta sesión se abrió por correo."
+    "Sign in with Outline to use its documents: this session was opened by e-mail.": "Inicia sesión con Outline para usar sus documentos: esta sesión se abrió por correo.",
+    "Write what you are looking for first": "Escriba primero lo que busca"
   },
   "catalog": {
     "Prêt à démarrer": "Lista para empezar",

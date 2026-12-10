@@ -14,6 +14,7 @@
   import Icon from "../components/Icon.svelte";
   import Funnel from "@lucide/svelte/icons/funnel";
   import Markdown from "../components/Markdown.svelte";
+  import TaskFilter from "../components/TaskFilter.svelte";
   import TaskCard from "../components/TaskCard.svelte";
   import PipeModal from "../components/PipeModal.svelte";
   import ReportModal from "../components/ReportModal.svelte";
@@ -45,6 +46,8 @@
   /** Column in which to create a task ("" = the first one). */
   let newTaskStage = $state<string | null>(null);
   let filter = $state("");
+  // The tasks the AI kept for the filter typed (null: the text is matched as is).
+  let smartIds = $state<string[] | null>(null);
   let mineOnly = $state(false);
   // Filters by label, priority, owner and type, chosen among what the pipe's tasks have.
   let labelFilter = $state("");
@@ -100,6 +103,8 @@
   };
   let chosenView = $state<PipeView>(readView());
   // Pipes in sprints: their sprints, and the one the board shows (the one under way by default).
+  // The AI never sees a confidential or team-only pipe: no smart filter there.
+  const confidentialPipe = $derived(Boolean(app.pipeType(pipe?.kind)?.confidential || app.pipeType(pipe?.kind)?.teamOnly));
   const inSprints = $derived(Boolean(app.pipeType(pipe?.kind)?.sprints && pipe?.sprints));
   const pipeView = $derived<PipeView>((chosenView === "planning" || chosenView === "timeline") && !inSprints ? "board" : chosenView);
   let sprintChoice = $state<string | null>(null);
@@ -115,6 +120,7 @@
       chosenView = "board";
       sprintChoice = "all";
       filter = "";
+      smartIds = null;
       mineOnly = false;
       labelFilter = priorityFilter = ownerFilter = typeFilter = pointsFilter = "";
     });
@@ -161,7 +167,7 @@
   const visible = $derived(
     (pipe?.tasks ?? []).filter(
       (x) =>
-        (!filter.trim() || x.title.toLowerCase().includes(filter.trim().toLowerCase())) &&
+        (smartIds ? smartIds.includes(x.id) : !filter.trim() || x.title.toLowerCase().includes(filter.trim().toLowerCase())) &&
         (!mineOnly || x.assignee?.id === app.me?.user.id) &&
         (shownSprintId === "all" || (shownSprintId === "backlog" ? !x.sprintId : x.sprintId === shownSprintId)) &&
         matches(x, filters)
@@ -333,7 +339,7 @@
           </select>
         {/if}
         {#if pipeView === "board"}
-        <input class="input filter" placeholder={t("Filter…")} bind:value={filter} />
+        <TaskFilter class="filter" bind:value={filter} bind:smart={smartIds} taskIds={pipe.tasks.map((x) => x.id)} canAsk={!confidentialPipe} />
         <!-- On a phone the filters fold into one button (they took four lines before the board). -->
         <button class="btn neutral filters-toggle" class:active-toggle={activeFilters > 0} aria-expanded={filtersOpen} aria-controls="pipe-filters"
           onclick={() => (filtersOpen = !filtersOpen)}>
@@ -524,7 +530,7 @@
   @media (max-width: 600px) { .page-header h1 { font-size: 22px; } }
   .title-input:focus { background: none; box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }
   .description { margin-top: 6px; color: var(--text-secondary); max-width: 760px; }
-  .filter { width: 180px; min-height: 32px; height: 32px; font-size: 14px; }
+  :global(.task-filter.filter .input) { width: 180px; min-height: 32px; height: 32px; font-size: 14px; }
   /* Wide screens: the filters sit in the toolbar, as if the panel were not there. */
   .filters { display: contents; }
   .filters-toggle { display: none; }
@@ -533,7 +539,8 @@
     background: var(--accent); color: #fff; text-align: center;
   }
   @media (max-width: 700px) {
-    .filter { flex: 1 1 140px; width: auto; }
+    :global(.task-filter.filter) { flex: 1 1 140px; }
+    :global(.task-filter.filter .input) { width: 100%; }
     .filters-toggle { display: inline-flex; }
     .filters { display: none; }
     .filters.open { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }

@@ -179,6 +179,11 @@ those types keep working. This is a personal choice: others still see every type
   only in the e-mail), the pipe export (in hours) and one's data export.
 - **Filters**: a pipe filters its tasks by text, label, priority, points, owner and task type; *My tasks* by label and
   priority, and groups them by priority too; the search filters by label (by name, across spaces) and priority.
+  The text filter has a broom on its right that clears it (Escape too). When the instance has an AI, **Smart filter**
+  (or Ctrl/⌘ + Enter in the field) asks it which of the tasks on screen match what was typed by meaning (synonyms,
+  subject, owner, urgency, labels…), and only those stay shown; typing again or the broom drops it. Tasks of
+  confidential or team-only pipes are never sent to the AI (the button is not offered in such a pipe; in *My tasks*
+  they are left out and the page says how many).
 - **Dependencies**: a task can wait for other tasks (*Dependencies › Add a task it waits for*), from any space or
   pipe, among the tasks you can open; loops are refused. While one of them is not done (or dropped), the task shows
   *Blocked* on its card and in its page, which also lists the tasks it blocks. Moving a blocked task on (started,
