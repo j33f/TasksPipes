@@ -72,6 +72,12 @@
   // Points are shown (column totals, filter) once a task of the pipe has some.
   const pointChoices = $derived([...new Set((pipe?.tasks ?? []).flatMap((x) => (x.points === null ? [] : [x.points])))].sort((a, b) => a - b));
   const typeChoices = $derived(app.taskTypesFor(pipe?.kind).filter((tt) => (pipe?.tasks ?? []).some((x) => x.taskType === tt.id)));
+  // A filter is offered only when it can sort something out (or while it is on, so that it can be turned off).
+  const hasPriorities = $derived((pipe?.tasks ?? []).some((x) => x.priority));
+  const isTeam = $derived(pipe?.space.kind === "team");
+  const hasMine = $derived((pipe?.tasks ?? []).some((x) => x.assignee?.id === app.me?.user.id));
+  const ownerLanes = $derived(isTeam && ownerChoices.length > 0);
+  const typeLanes = $derived(typeChoices.length > 1);
 
   // Drag & drop state
   let draggedId = $state<string | null>(null);
@@ -174,7 +180,9 @@
     )
   );
   const boardColumns = $derived(app.columnsFor(pipe?.kind));
-  const lanes = $derived(boardLanes(visible, pipe?.space.kind === "team" ? lanesBy : lanesBy === "owner" ? "none" : lanesBy));
+  // Swimlanes the pipe cannot use (no owner, a single task type) fall back to none; the choice stays remembered.
+  const shownLanes = $derived<LanesBy>((lanesBy === "owner" && ownerLanes) || (lanesBy === "type" && typeLanes) ? lanesBy : "none");
+  const lanes = $derived(boardLanes(visible, shownLanes));
   // Tasks per lane and column.
   const cells = $derived(
     Object.fromEntries(lanes.map((l) => [l.id, Object.fromEntries(boardColumns.map((c) => [c.id, visible.filter((x) => x.stage === c.id && l.has(x))]))])) as
@@ -321,7 +329,7 @@
           <div class="subtitle">{t("Open pipe of {name}: you can add tasks and comment; only its members move them forward.", { name: pipe.space.name })}</div>
         {/if}
       </div>
-      <div class="row wrap">
+      <div class="row wrap tools">
         <div class="seg" role="group" aria-label={t("View")}>
           <button class:active={pipeView === "board"} onclick={() => setPipeView("board")}>{t("Board")}</button>
           {#if inSprints}<button class:active={pipeView === "planning"} onclick={() => setPipeView("planning")}>{t("Planning")}</button>{/if}
@@ -346,47 +354,51 @@
           <Funnel size={16} strokeWidth={1.8} />{t("Filters")}{#if activeFilters} <span class="count">{activeFilters}</span>{/if}
         </button>
         <div id="pipe-filters" class="filters" class:open={filtersOpen}>
-          {#if labelChoices.length}
+          {#if labelChoices.length || labelFilter}
             <select class="input filter-select" bind:value={labelFilter} aria-label={t("Label")}>
               <option value="">{t("Any label")}</option>
               {#each labelChoices as l (l.name)}<option value={l.name}>{l.name}</option>{/each}
             </select>
           {/if}
-          <select class="input filter-select" bind:value={priorityFilter} aria-label={t("Priority")}>
-            <option value="">{t("Any priority")}</option>
-            {#each PRIORITIES as p (p.value)}<option value={String(p.value)}>{t(p.label)}</option>{/each}
-            <option value="0">{t("No priority")}</option>
-          </select>
-          {#if pointChoices.length}
+          {#if hasPriorities || priorityFilter}
+            <select class="input filter-select" bind:value={priorityFilter} aria-label={t("Priority")}>
+              <option value="">{t("Any priority")}</option>
+              {#each PRIORITIES as p (p.value)}<option value={String(p.value)}>{t(p.label)}</option>{/each}
+              <option value="0">{t("No priority")}</option>
+            </select>
+          {/if}
+          {#if pointChoices.length || pointsFilter}
             <select class="input filter-select" bind:value={pointsFilter} aria-label={t("Points")}>
               <option value="">{t("Any points")}</option>
               {#each pointChoices as n (n)}<option value={String(n)}>{pointsText(n)}</option>{/each}
               <option value="none">{t("No points")}</option>
             </select>
           {/if}
-          {#if pipe.space.kind === "team" && ownerChoices.length}
+          {#if isTeam && (ownerChoices.length || ownerFilter)}
             <select class="input filter-select" bind:value={ownerFilter} aria-label={t("Owner")}>
               <option value="">{t("Any owner")}</option>
               {#each ownerChoices as u (u.id)}<option value={u.id}>{u.name}</option>{/each}
               <option value="none">{t("Unassigned")}</option>
             </select>
           {/if}
-          {#if typeChoices.length > 1}
+          {#if typeChoices.length > 1 || typeFilter}
             <select class="input filter-select" bind:value={typeFilter} aria-label={t("Task type")}>
               <option value="">{t("Any task type")}</option>
               {#each typeChoices as tt (tt.id)}<option value={tt.id}>{tt.label}</option>{/each}
             </select>
           {/if}
-          {#if pipe.space.kind === "team"}
+          {#if isTeam && (hasMine || mineOnly)}
             <button class="btn neutral" class:active-toggle={mineOnly} onclick={() => (mineOnly = !mineOnly)}>
               <Icon name="user" size={16} />{t("Mine")}
             </button>
           {/if}
-          <select class="input filter-select" value={lanesBy} aria-label={t("Swimlanes")} onchange={(e) => setLanes((e.currentTarget as HTMLSelectElement).value as LanesBy)}>
-            <option value="none">{t("No swimlanes")}</option>
-            {#if pipe.space.kind === "team"}<option value="owner">{t("Swimlanes by owner")}</option>{/if}
-            <option value="type">{t("Swimlanes by task type")}</option>
-          </select>
+          {#if ownerLanes || typeLanes}
+            <select class="input filter-select" value={shownLanes} aria-label={t("Swimlanes")} onchange={(e) => setLanes((e.currentTarget as HTMLSelectElement).value as LanesBy)}>
+              <option value="none">{t("No swimlanes")}</option>
+              {#if ownerLanes}<option value="owner">{t("Swimlanes by owner")}</option>{/if}
+              {#if typeLanes}<option value="type">{t("Swimlanes by task type")}</option>{/if}
+            </select>
+          {/if}
         </div>
         {/if}
         <button class="btn neutral icon" class:active-toggle={app.isPinned(pipe.id)}
@@ -530,7 +542,7 @@
   @media (max-width: 600px) { .page-header h1 { font-size: 22px; } }
   .title-input:focus { background: none; box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }
   .description { margin-top: 6px; color: var(--text-secondary); max-width: 760px; }
-  :global(.task-filter.filter .input) { width: 180px; min-height: 32px; height: 32px; font-size: 14px; }
+  :global(.task-filter.filter .input) { width: 180px; }
   /* Wide screens: the filters sit in the toolbar, as if the panel were not there. */
   .filters { display: contents; }
   .filters-toggle { display: none; }
@@ -546,7 +558,7 @@
     .filters.open { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
     .filters.open > :global(*) { flex: 1 1 calc(50% - 4px); min-width: 0; }
   }
-  .filter-select { width: auto; min-height: 32px; height: 32px; padding: 2px 8px; font-size: 14px; }
+  .filter-select { width: auto; }
   .active-toggle { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
   .board { overflow: auto; flex: 1; min-height: 0; padding-bottom: 8px; }
   .board-row { display: grid; grid-template-columns: repeat(var(--columns), 272px); gap: 12px; width: max-content; }

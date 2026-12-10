@@ -179,6 +179,8 @@ those types keep working. This is a personal choice: others still see every type
   only in the e-mail), the pipe export (in hours) and one's data export.
 - **Filters**: a pipe filters its tasks by text, label, priority, points, owner and task type; *My tasks* by label and
   priority, and groups them by priority too; the search filters by label (by name, across spaces) and priority.
+  A filter is offered only when it can sort something out: labels, priorities, points, owners or task types that some
+  task has (several types), *Mine* once a task is yours, swimlanes once the pipe has owners or several types.
   The text filter has a broom on its right that clears it (Escape too). When the instance has an AI, **Smart filter**
   (or Ctrl/⌘ + Enter in the field) asks it which of the tasks on screen match what was typed by meaning (synonyms,
   subject, owner, urgency, labels…), and only those stay shown; typing again or the broom drops it. Tasks of

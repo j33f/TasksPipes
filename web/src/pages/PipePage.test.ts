@@ -26,6 +26,7 @@ beforeEach(() => {
   localStorage.clear();
   app.pipeTypes = [kanban];
   app.taskTypes = [{ id: "task", label: "Task" }, { id: "bug", label: "Bug" }] as TaskType[];
+  app.me = { user: { id: "u1", name: "Ann" }, features: { invitations: true, notifications: true } } as typeof app.me;
   calls = [];
   vi.stubGlobal("confirm", () => true);
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -36,13 +37,14 @@ beforeEach(() => {
         space: { id: "s", name: "Team", kind: "team", userId: null, avatarUrl: null, color: null }, myRole: "member", canManage: true, canAddTasks: true, links: [],
         tasks: [task("t1", "doing", ann), task("t2", "doing", bob, "bug"), task("t3", "doing", null), task("t4", "todo", ann)],
       }
-      : { ok: true };
+      : url === "/api/sidebar" ? { mine: [], pinned: [], teams: [] } : { ok: true };
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   }));
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  app.me = null;
 });
 
 describe("pipe board", () => {
@@ -61,6 +63,17 @@ describe("pipe board", () => {
     await fireEvent.click(within(panel).getByRole("button", { name: /Mine/ }));
     expect(toggle.textContent).toMatch(/Filters\s*2/);
     expect(screen.queryByText("Task t1")).toBeNull();
+  });
+
+  it("offers only the filters that can sort something out", async () => {
+    render(PipePage, { id: "p" });
+    await screen.findByText("Task t1");
+    const panel = document.getElementById("pipe-filters")!;
+    // No task has a priority, points or a label: no such selector.
+    for (const name of ["Priority", "Points", "Label"]) expect(within(panel).queryByLabelText(name)).toBeNull();
+    // Owners, two task types and tasks of one's own: those are offered, swimlanes too.
+    for (const name of ["Owner", "Task type", "Swimlanes"]) expect(within(panel).getByLabelText(name)).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: /Mine/ })).toBeTruthy();
   });
 
   it("warns when a column holds more tasks than its limit", async () => {
