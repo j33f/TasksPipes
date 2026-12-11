@@ -26,6 +26,7 @@ follows Outline's look and feel.
 - **Pipes** — kanban boards with their own columns, personal or shared with a team, private or open to everyone; drag a personal pipe onto a team to share it, tasks included.
 - **Incoming buckets** — send a task to someone or to a team; they accept it into a pipe or refuse it with a reason.
 - **My tasks** and **Next action** — everything assigned to you across pipes, and a GTD view suggesting what to start next.
+- **Overview** — for a team or your own space: how each pipe is going (open, overdue, blocked, progress) and each person's workload week by week.
 - **Task types and fields** — course design, sales opportunity, user story, bug… with dates, amounts, files and Outline documents.
 - **Software teams** — UX research, UI design, product documentation, translation, development and QA pipes, with
   [GitHub and GitLab integration](docs/GIT-INTEGRATION.md): pull/merge requests naming a task move it to review,

@@ -163,6 +163,15 @@ export const V1_ROUTES: Record<string, Doc> = {
   "GET /users": { tag: "People", summary: "People one can see", response: list("People") },
   "GET /spaces": { tag: "Spaces", summary: "Spaces one can reach: personal spaces and teams", response: list("Spaces") },
   "GET /spaces/:id": { tag: "Spaces", summary: "A space, its members, pipes and incoming", params: idParams, response: object("Space") },
+  "GET /spaces/:id/portfolio": {
+    tag: "Spaces", summary: "The overview of a space one is a member of: each pipe's progress, and each person's open tasks week by week",
+    params: idParams,
+    querystring: { type: "object", properties: {
+      pipes: { type: "string", description: "Comma-separated pipe ids of the space (default: all its pipes in use)" },
+      exclude: { type: "string", description: "Comma-separated pipe ids to leave out (when pipes is not given)" },
+    } },
+    response: object("Pipes (all, chosen), stats of the chosen pipes, workload: weeks (Mondays) and people"),
+  },
   "POST /spaces/:id/pipes": {
     tag: "Pipes", summary: "Create a pipe in a space one is a member of, of a pipe type (kind, see GET /catalog)", params: idParams,
     body: { type: "object", required: ["name"], properties: {
