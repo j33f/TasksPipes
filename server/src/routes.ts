@@ -38,6 +38,8 @@ import { accountSettingsRoutes } from "./routes-account.js";
 import { invitationRoutes } from "./routes-invitations.js";
 import { homeRoutes } from "./routes-home.js";
 import { spaceRoutes } from "./routes-spaces.js";
+import { chatAccountRoutes } from "./routes-chat.js";
+import { setting } from "./settings-store.js";
 import { pipeRoutes } from "./routes-pipes.js";
 import { designerRoutes } from "./routes-designer.js";
 import { pipeIoRoutes } from "./routes-pipe-io.js";
@@ -74,6 +76,7 @@ export async function apiRoutes(app: FastifyInstance) {
   await app.register(accountRoutes, { present: presentTask, events: getEvents });
   await app.register(passkeyRoutes);
   await app.register(mergeRoutes);
+  await app.register(chatAccountRoutes);
   await app.register(sprintRoutes, {
     loadPipeFor,
     recordSprintChange: async (db, taskId, actorId, details) => {
@@ -117,6 +120,8 @@ export async function apiRoutes(app: FastifyInstance) {
         mcp: config.mcpEnabled,
         // The AI assistant (ai.ts): an AI is connected with a model chosen.
         ai: aiReady(),
+        // Chat commands (chat-commands.ts): a Slack app or Mattermost commands are set up.
+        chat: Boolean(setting<string>("chat.slackSigningSecret") || setting<string>("chat.mattermostTokens")),
       },
       // An AI agent that works: tasks can be handed to it ("me (MCP)").
       hasAgent: await hasAgent(me(req)),

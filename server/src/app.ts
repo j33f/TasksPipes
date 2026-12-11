@@ -11,6 +11,7 @@ import { authPlugin, loginError } from "./auth.js";
 import { passkeySignInRoutes } from "./passkeys.js";
 import { oidcRoutes } from "./oidc.js";
 import { apiRoutes, gitWebhooks } from "./routes.js";
+import { chatIntegrationRoutes } from "./routes-chat.js";
 import { publicApi } from "./api.js";
 import { mcpRoutes } from "./mcp.js";
 import { oauthRoutes } from "./oauth.js";
@@ -68,6 +69,8 @@ export async function buildApp({ logger = true, web = true }: AppOptions = {}) {
   await oauthRoutes(app);
   await app.register(apiRoutes, { prefix: "/api" });
   await app.register(gitWebhooks);
+  // Slack and Mattermost calling the chat commands.
+  await app.register(chatIntegrationRoutes);
 
   // Liveness: the process answers. Reaches nothing else, so that a database outage does not get every instance
   // restarted (Kubernetes liveness probes); readiness is /health. /livez and /healthz, their names until 0.47.2,

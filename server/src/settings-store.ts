@@ -11,7 +11,7 @@ export interface SettingDef {
   key: string;
   env: string;
   kind: SettingKind;
-  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "push" | "updates" | "mcp" | "ai";
+  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "push" | "updates" | "mcp" | "ai" | "chat";
   default: string | number | boolean | string[] | null;
   /** The values a string may take (empty always allowed). */
   choices?: string[];
@@ -71,6 +71,12 @@ export const SETTINGS: SettingDef[] = [
   { key: "ai.model", env: "AI_MODEL", kind: "string", section: "ai", default: "" },
   { key: "ai.effort", env: "AI_EFFORT", kind: "string", section: "ai", default: "", choices: ["low", "medium", "high"] },
   { key: "ai.allowPrivate", env: "AI_ALLOW_PRIVATE", kind: "bool", section: "ai", default: false },
+
+  // Chat commands (chat-commands.ts): a Slack app (its signing secret, and its bot token for previews and forms) and
+  // Mattermost slash commands (their tokens, comma-separated: one per command). Empty: off.
+  { key: "chat.slackSigningSecret", env: "SLACK_SIGNING_SECRET", kind: "secret", section: "chat", default: "" },
+  { key: "chat.slackBotToken", env: "SLACK_BOT_TOKEN", kind: "secret", section: "chat", default: "" },
+  { key: "chat.mattermostTokens", env: "MATTERMOST_COMMAND_TOKENS", kind: "secret", section: "chat", default: "" },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find((d) => d.key === key);

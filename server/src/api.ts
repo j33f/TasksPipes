@@ -351,8 +351,14 @@ export async function agentChoice(userId: string, askedScopes: unknown, askedSpa
   return { scopes, scope, spaceIds };
 }
 
-/** A call made by the MCP endpoint itself (mcp.ts), not by a client. */
-function internalCall(req: FastifyRequest) {
+/**
+ * Chat commands (chat-commands.ts) act for the person linked to the chat account through the app's own routes:
+ * app.inject with the internal secret and this header, naming the person. Never accepted from outside the process.
+ */
+export const INTERNAL_USER_HEADER = "x-taskspipes-as-user";
+
+/** A call made by the server itself (MCP endpoint, chat commands), not by a client. */
+export function internalCall(req: FastifyRequest) {
   const h = req.headers[INTERNAL_HEADER];
   return typeof h === "string" && h.length === INTERNAL_SECRET.length && crypto.timingSafeEqual(Buffer.from(h), Buffer.from(INTERNAL_SECRET));
 }
