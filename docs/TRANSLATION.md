@@ -2,7 +2,7 @@
 
 > This guide is also online at [doc.taskspipes.com](https://doc.taskspipes.com) (and the project at [taskspipes.com](https://taskspipes.com)).
 
-TasksPipes is available in English, French, Spanish and Portuguese (Brazil and Portugal). The language follows the
+TasksPipes is available in English, French, Spanish, German, Italian and Portuguese (Brazil and Portugal). The language follows the
 browser, unless chosen in **Settings** (account menu).
 
 ## How it works
