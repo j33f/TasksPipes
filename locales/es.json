@@ -1487,7 +1487,10 @@
     "Smart filter": "Filtro inteligente",
     "Filtering…": "Filtrando…",
     "Ask the AI which tasks match, by meaning (Ctrl+Enter)": "Preguntar a la IA qué tareas corresponden, por el sentido (Ctrl+Intro)",
-    "{n} confidential tasks were left out: the AI never sees them.": "Se han dejado de lado {n} tareas confidenciales: la IA nunca las ve."
+    "{n} confidential tasks were left out: the AI never sees them.": "Se han dejado de lado {n} tareas confidenciales: la IA nunca las ve.",
+    "{n} task with no date is not on the timeline.": "{n} tarea sin fecha no está en el cronograma.",
+    "{n} tasks with no date are not on the timeline.": "{n} tareas sin fecha no están en el cronograma.",
+    "No task to show here yet: give tasks a start or due date.": "Todavía no hay ninguna tarea que mostrar: dé a las tareas una fecha de inicio o de vencimiento."
   },
   "server": {
     "{label} is required": "{label}: obligatorio",

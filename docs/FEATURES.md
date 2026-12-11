@@ -77,6 +77,10 @@ and accept or refuse it. A confidential task cannot leave its space.
   as owner, owners who are not members of the team are unassigned, and labels become the team's labels of the same
   name (created when missing). A pipe goes to teams only, never to a personal space. Also over the API
   (`POST /api/v1/pipes/{id}/move`) and for AI agents (`move_pipe`).
+- **Timeline**: every pipe's page has a **Timeline** view beside *Board* and *Agenda*: each task with dates is a bar
+  from its start date to its due date (a single day when it has only one), with arrows to the tasks it waits for, in
+  red when it starts before they end. Members drag a bar to move it, or its ends to change its dates; tasks with no
+  date are counted under it. Pipes in sprints add their sprints to it ([see Sprints](#sprints)).
 - **Linked documents**: a pipe holds links to its documents (specification, brief, mock-ups, repository…), shown
   under its description. Its members add them by choosing where the document lives, among the sources fitting the
   pipe type — GitHub, GitLab and Figma first for development, Figma, Miro and Canva for design, Outline, Google Docs,
@@ -580,7 +584,7 @@ It shows up to 62 days and 1,000 tasks at a time.
 
 - **Create from a day**: clicking an empty day (or the **+** that appears on it) opens the new-task form with that day
   already set as the due date — in the pipe, on a pipe's agenda, or to a space's incoming on the global calendar.
-- **Pipe agenda**: every pipe's page has a **Board / Agenda** switch; the agenda is the same calendar, scoped to that
+- **Pipe agenda**: every pipe's page has a **Board / Agenda** switch (and *Timeline*); the agenda is the same calendar, scoped to that
   pipe, so you can see and reschedule its tasks on the days they are due.
 - **Future occurrences**: a scheduled [repeat](#tasks) (*at fixed dates*) shows its upcoming occurrences as faint
   ghosts, before the tasks are actually made, so the calendar reads ahead. A ghost cannot be dragged and opens the
