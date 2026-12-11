@@ -8,8 +8,10 @@ const req = (headers: Record<string, string>) => ({ headers }) as unknown as Fas
 describe("localeOf", () => {
   it("prefers the page's language, then the browser's, then the default", () => {
     expect(localeOf(req({ "x-locale": "fr", "accept-language": "en" }))).toBe("fr");
-    expect(localeOf(req({ "accept-language": "de-DE,fr;q=0.8,en;q=0.5" }))).toBe("fr");
-    expect(localeOf(req({ "accept-language": "de" }))).toBe("en");
+    expect(localeOf(req({ "accept-language": "nl-NL,fr;q=0.8,en;q=0.5" }))).toBe("fr");
+    expect(localeOf(req({ "accept-language": "nl" }))).toBe("en");
+    expect(localeOf(req({ "accept-language": "de-AT,en;q=0.5" }))).toBe("de");
+    expect(localeOf(req({ "accept-language": "it" }))).toBe("it");
     expect(localeOf(req({ "x-locale": "xx" }))).toBe("en");
     expect(localeOf(req({ "accept-language": "fr-CA;q=0.9" }))).toBe("fr");
   });
