@@ -1140,6 +1140,19 @@ DO $$ BEGIN
       CHECK (disabled_reason IN ('unused_invitation', 'admin', 'outline_suspended', 'scim'));
   END IF;
 END $$;
+-- Chat accounts (Slack, Mattermost) linked to a person, for the chat commands (chat-commands.ts).
+CREATE TABLE IF NOT EXISTS chat_accounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider text NOT NULL CHECK (provider IN ('slack', 'mattermost')),
+  workspace text NOT NULL,
+  external_id text NOT NULL,
+  external_name text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz,
+  UNIQUE (provider, workspace, external_id)
+);
+CREATE INDEX IF NOT EXISTS chat_accounts_user_idx ON chat_accounts(user_id);
 `;
 
 /**

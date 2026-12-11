@@ -9,7 +9,7 @@ import { absoluteOutlineUrl, normalizeOutlineUrl, outlineApi, outlineToken, Outl
 import { isEmail, mailEnabled, sendLinkMail } from "./mail.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
 import { closeUserConnections } from "./realtime.js";
-import { V1, tokenUser } from "./api.js";
+import { INTERNAL_USER_HEADER, V1, internalCall, tokenUser } from "./api.js";
 import { verifyTotp } from "./totp.js";
 import { decrypt, encrypt, hash } from "./crypto-box.js";
 import { emailDomainAllowed } from "./settings.js";
@@ -529,6 +529,17 @@ async function auth(app: FastifyInstance) {
         req.apiToken = { id: t.id, scope: t.scope, kind: t.kind, name: t.token_name, scopes: t.scopes ?? [], spaceIds: t.space_ids ?? null };
       }
       if (t !== undefined) return;
+    }
+    // A chat command acting for the person linked to the chat account (chat-commands.ts), from inside the process.
+    const asUser = req.headers[INTERNAL_USER_HEADER];
+    if (typeof asUser === "string" && path.startsWith("/api/") && !path.startsWith(`${V1}/`) && internalCall(req)) {
+      const u = await one(
+        `SELECT id, name, email, avatar_url, auth_kind, totp_secret IS NOT NULL AS totp, locale, theme FROM users
+         WHERE id = $1::uuid AND disabled_at IS NULL`,
+        [asUser]
+      ).catch(() => null);
+      if (u) req.user = { id: u.id, name: u.name, email: u.email, avatarUrl: u.avatar_url, kind: u.auth_kind, totp: u.totp, locale: u.locale, theme: u.theme };
+      return;
     }
     const token = req.cookies[SESSION_COOKIE];
     if (!token) return;

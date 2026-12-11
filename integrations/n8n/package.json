@@ -1,0 +1,43 @@
+{
+  "name": "n8n-nodes-taskspipes",
+  "version": "0.1.0",
+  "description": "n8n nodes for TasksPipes: create, change, move and comment tasks, and start workflows on a pipe's events",
+  "keywords": [
+    "n8n-community-node-package",
+    "taskspipes",
+    "tasks",
+    "kanban"
+  ],
+  "license": "BUSL-1.1",
+  "homepage": "https://doc.taskspipes.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/j33f/TasksPipes.git",
+    "directory": "integrations/n8n"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/copy-icons.mjs",
+    "test": "npm run build && node --test test/"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/TasksPipesApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/TasksPipes/TasksPipes.node.js",
+      "dist/nodes/TasksPipesTrigger/TasksPipesTrigger.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "n8n-workflow": "^3.5.3",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}

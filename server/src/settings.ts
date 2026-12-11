@@ -220,6 +220,13 @@ export async function settingsRoutes(app: FastifyInstance) {
     // What to give the identity provider for SAML sign-in and SCIM provisioning.
     saml: { metadata: samlUrls().entityId, acs: samlUrls().acs },
     scimUrl: `${config.appUrl}/scim/v2`,
+    // Where the Slack app and the Mattermost slash commands send their requests (chat-commands.ts).
+    chatUrls: {
+      slackCommands: `${config.appUrl}/integrations/slack/commands`,
+      slackInteractions: `${config.appUrl}/integrations/slack/interactions`,
+      slackEvents: `${config.appUrl}/integrations/slack/events`,
+      mattermostCommands: `${config.appUrl}/integrations/mattermost/commands`,
+    },
   }));
 
   app.put("/admin/settings", rateLimited(LIMITS.adminSettings), async function putAdminSettings(req: Req) {

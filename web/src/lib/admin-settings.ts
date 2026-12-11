@@ -3,7 +3,7 @@
 /** One setting of the instance, as the server shows it (a secret's value never comes back). */
 export interface Setting {
   key: string;
-  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "saml" | "scim" | "push" | "updates" | "mcp" | "ai";
+  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "saml" | "scim" | "push" | "updates" | "mcp" | "ai" | "chat";
   kind: "string" | "url" | "bool" | "int" | "list" | "secret";
   locked: boolean;
   env: string;
@@ -61,6 +61,9 @@ export const LABELS: Record<string, [string, string?]> = {
   "ai.model": ["Model", "Find the models below, or type its name"],
   "ai.effort": ["Effort", "How much the model thinks before answering, when it can"],
   "ai.allowPrivate": ["Allow a server on an internal address or in plain http", "e.g. Ollama on this machine"],
+  "chat.slackSigningSecret": ["Slack signing secret", "Basic Information › App Credentials of the Slack app"],
+  "chat.slackBotToken": ["Slack bot token", "xoxb-…, OAuth & Permissions of the Slack app: for link previews and the form to create a task"],
+  "chat.mattermostTokens": ["Mattermost command tokens", "The token of each /taskspipes slash command, comma-separated"],
 };
 
 /** Names of the values that are brands: shown as they are. */
@@ -97,6 +100,10 @@ export const SECTIONS: { id: Setting["section"]; title: string; intro: string }[
   {
     id: "ai", title: "AI assistant",
     intro: "One AI for the whole instance, reached with the OpenAI or the Anthropic API. It never sees confidential pipes.",
+  },
+  {
+    id: "chat", title: "Slack and Mattermost",
+    intro: "Create and follow tasks from the chat with the /taskspipes command. Set up the Slack app or the Mattermost command with these addresses.",
   },
   {
     id: "mcp", title: "AI agents (MCP)",

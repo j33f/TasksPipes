@@ -6,7 +6,11 @@
 
 
   let settings = $state<Setting[]>([]);
-  let redirects = $state<{ oauthRedirect: string; oidcRedirect: string; saml?: { metadata: string; acs: string }; scimUrl?: string } | null>(null);
+  let redirects = $state<{
+    oauthRedirect: string; oidcRedirect: string;
+    saml?: { metadata: string; acs: string }; scimUrl?: string;
+    chatUrls?: { slackCommands: string; slackInteractions: string; slackEvents: string; mattermostCommands: string };
+  } | null>(null);
   /** Values being edited, by key (lists as text, one per line). */
   let draft = $state<Record<string, unknown>>({});
   let busy = $state<string | null>(null);
@@ -153,6 +157,14 @@
         </dl>
       {/if}
       {#if section.id === "scim" && redirects?.scimUrl}<code class="redirect">{redirects.scimUrl}</code>{/if}
+      {#if section.id === "chat" && redirects?.chatUrls}
+        <dl class="chat-urls small">
+          <dt>{t("Slack slash command")}</dt><dd><code>{redirects.chatUrls.slackCommands}</code></dd>
+          <dt>{t("Slack interactivity")}</dt><dd><code>{redirects.chatUrls.slackInteractions}</code></dd>
+          <dt>{t("Slack events (link_shared)")}</dt><dd><code>{redirects.chatUrls.slackEvents}</code></dd>
+          <dt>{t("Mattermost slash command")}</dt><dd><code>{redirects.chatUrls.mattermostCommands}</code></dd>
+        </dl>
+      {/if}
       {#each list.filter((x) => SHOWN_WHEN[x.key]?.(draft) ?? true) as s (s.key)}
         {@const [label, hint] = LABELS[s.key] ?? [s.key]}
         <div class="field">
@@ -221,4 +233,7 @@
   .sso-urls { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin: 4px 0 8px; font-size: 13px; }
   .sso-urls dt { color: var(--text-secondary); }
   .sso-urls dd { margin: 0; word-break: break-all; }
+  .chat-urls { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 4px 0 8px; }
+  .chat-urls dt { color: var(--text-secondary); }
+  .chat-urls dd { margin: 0; word-break: break-all; }
 </style>

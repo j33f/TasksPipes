@@ -403,6 +403,10 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   handed to it, a comment on one — and lets Claude answer with a comment. Without Claude Code, **the instance's AI
   can answer for the agent** (an option of each person): a comment — an answer, or its questions — when a task is
   handed to the agent or someone comments on one. See [MCP.md](MCP.md).
+- **n8n** — the `n8n-nodes-taskspipes` community node (in `integrations/n8n`): a *TasksPipes* node creates, changes,
+  moves, comments, finds and lists tasks, and reads spaces, their overview and pipes; a *TasksPipes Trigger* starts a
+  workflow on a pipe's events, making its webhook when the workflow is activated (and deleting it when deactivated),
+  and checks every delivery's signature. It connects with an access token (read and write).
 - **Webhooks** (*a pipe's page › Webhooks*, members of its space) — task events of the pipe are POSTed as JSON to an
   https address: task created, moved (column or pipe), given an owner, commented, done — and, in pipes in sprints, a
   sprint started (its points committed) or closed (its report: points done, carried over, the velocity it leads to).
@@ -425,6 +429,26 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   message with a link to the task (*Alice moved TP-12 “Quote” to Done*), comments quoted up to 300 characters, in the
   language of the webhook (its creator's by default, changeable); Discord messages never ping anyone. Same events,
   retries, delivery log and address checks as JSON webhooks.
+
+## Chat commands (Slack and Mattermost)
+
+Once an administrator has set up the Slack app or the Mattermost command ([see the hosting guide](HOSTING.md#slack-and-mattermost)),
+people work on their tasks from the chat with **`/taskspipes`**:
+
+- `/taskspipes new <title>` — a task in their *Personal* pipe;
+- `/taskspipes mine` — their tasks to do, the most urgent first (ten at most);
+- `/taskspipes TP-123` — a task: its column, owner and due date, with a link;
+- `/taskspipes done TP-123` — finishes it (its pipe's done column), as does the **Mark as done** button under a task;
+- `/taskspipes unlink` — unlinks the chat account; `/taskspipes` alone explains the commands.
+
+The first time, the command gives a link: opened signed in to TasksPipes, it **links the chat account** to the
+person (after a click), who then acts in the chat with their own rights, as in the app. Linked accounts are listed,
+and can be unlinked, in *Settings › Slack and Mattermost*. Answers are seen by the person only.
+
+On Slack, a **message shortcut** (*Create a task* in a message's menu) opens a form: title and description taken
+from the message, and the pipe (any pipe one is a member of). **Links to tasks** posted in a channel get a preview
+(title, column, owner, due date) when the person who posted them is linked and may see the task. Confidential tasks
+show only their number in the chat, and get no preview.
 
 ## Incoming buckets
 

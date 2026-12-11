@@ -156,6 +156,22 @@ describe("pipes over the API", () => {
   });
 });
 
+describe("webhooks over the API", () => {
+  it("are made and deleted by tools such as n8n, with a write token", async () => {
+    const body = { url: "https://127.0.0.1/n8n-hook", events: ["task.created", "task.done"] };
+    expect((await api(read, "POST", `/api/v1/pipes/${alicePipe}/webhooks`, body)).status).toBe(403);
+    const made = await api(write, "POST", `/api/v1/pipes/${alicePipe}/webhooks`, body);
+    expect(made.status).toBe(200);
+    expect(made.body).toMatchObject({ url: "https://127.0.0.1/n8n-hook", events: ["task.created", "task.done"], format: "json", secret: expect.any(String) });
+    // The list (with every webhook's secret) stays in the app.
+    expect((await api(write, "GET", `/api/v1/pipes/${alicePipe}/webhooks`)).status).toBe(404);
+    expect((await alice.get(`/api/pipes/${alicePipe}/webhooks`)).body.map((h: { id: string }) => h.id)).toContain(made.body.id);
+    expect((await api(carolToken, "POST", `/api/v1/pipes/${alicePipe}/webhooks`, body)).status).toBe(404);
+    expect((await api(carolToken, "DELETE", `/api/v1/webhooks/${made.body.id}`)).status).toBe(404);
+    expect((await api(write, "DELETE", `/api/v1/webhooks/${made.body.id}`)).status).toBe(200);
+  });
+});
+
 describe("API documentation", () => {
   it("is an OpenAPI document of the /api/v1 routes, and a Swagger UI page", async () => {
     const doc = (await app.inject({ method: "GET", url: "/api/v1/openapi.json" })).json();

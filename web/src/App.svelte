@@ -34,6 +34,7 @@
   import Admin from "./pages/Admin.svelte";
   import AccountDelete from "./pages/AccountDelete.svelte";
   import AccountMerge from "./pages/AccountMerge.svelte";
+  import ChatLink from "./pages/ChatLink.svelte";
 
   let navOpen = $state(false);
 
@@ -96,6 +97,9 @@
    * never anywhere else, so that a crafted sign-in link cannot send people to another site.
    */
   const CONSENT = /^\/oauth\/consent\?request=[A-Za-z0-9_-]+$/;
+  // …or the page linking a chat account (a link the /taskspipes command gives).
+  const CHAT_LINK = /^\/chat\/link\?t=[A-Za-z0-9_.-]+$/;
+  const mayReturnTo = (next: string) => CONSENT.test(next) || CHAT_LINK.test(next);
   // Also kept in the tab: signing in with Outline or the company's provider leaves the page and comes back to "/".
   const NEXT_KEY = "tp:oauth-next";
   const remember = (next: string) => {
@@ -109,21 +113,21 @@
     try {
       const next = sessionStorage.getItem(NEXT_KEY) ?? "";
       sessionStorage.removeItem(NEXT_KEY);
-      return CONSENT.test(next) ? next : null;
+      return mayReturnTo(next) ? next : null;
     } catch {
       return null;
     }
   };
   const returnTo = () => {
     const next = router.params.get("next") ?? "";
-    return CONSENT.test(next) ? next : recall() ?? "/";
+    return mayReturnTo(next) ? next : recall() ?? "/";
   };
 
   // Logged out users are sent to the login page, logged in users away from it.
   $effect(() => {
     // Pages of e-mailed links work signed in or not.
     if (["/login/magic", "/account/delete", "/account/merge"].includes(router.path)) return;
-    if (app.me === null && router.path === "/oauth/consent") {
+    if (app.me === null && (router.path === "/oauth/consent" || router.path === "/chat/link")) {
       remember(router.path + router.search);
       navigate(`/login?next=${encodeURIComponent(router.path + router.search)}`, { replace: true });
       return;
@@ -191,6 +195,8 @@
   {#if app.me !== undefined}<MagicLogin />{/if}
 {:else if router.path === "/oauth/consent"}
   {#if app.me}<OAuthConsent />{/if}
+{:else if router.path === "/chat/link"}
+  {#if app.me}<ChatLink />{/if}
 {:else if router.path === "/account/delete"}
   {#if app.me !== undefined}<AccountDelete />{/if}
 {:else if router.path === "/account/merge"}
