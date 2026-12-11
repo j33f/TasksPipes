@@ -43,6 +43,19 @@ linked and kept, with its tasks and teams. `OIDC_ALLOWED_DOMAINS` can limit the 
 factor still asks for it. People signing in this way see others once connected (invitations), as e-mail accounts do.
 Such an account is disabled by an administrator, not deleted from the app.
 
+**Company sign-in (SAML 2.0)** — the same with a SAML identity provider (Okta, Entra ID, Google Workspace, ADFS,
+Keycloak…), started from the sign-in page (*Continue with …*). Each answer must be signed by the provider's
+certificate, be meant for this instance and for the sign-in this very browser started, and is accepted once. The
+person is the provider's NameID (persistent or e-mail); the address it gives links an existing e-mail account.
+`SAML_ALLOWED_DOMAINS` can limit the addresses.
+
+**Provisioning (SCIM 2.0)** — the company's identity provider can manage accounts and teams at `/scim/v2`, with a
+token set by an administrator: it **creates** people (e-mail accounts, no e-mail sent: they sign in with the company
+sign-in, which finds their account by its address), changes their name, and **deactivates** them (sessions closed,
+sign-in refused; tasks and history stay; active again lifts it, but never a disable made by an administrator).
+Its **groups become teams**, whose members it sets; the first member is made admin when a team has none. A group
+deleted there deletes its team when the team holds no task; otherwise the team stays, no longer managed.
+
 ## Spaces
 
 Everyone has a **personal space**; the personal spaces of the people you can see are visible too. **Team spaces** are
@@ -417,6 +430,26 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   language of the webhook (its creator's by default, changeable); Discord messages never ping anyone. Same events,
   retries, delivery log and address checks as JSON webhooks.
 
+## Chat commands (Slack and Mattermost)
+
+Once an administrator has set up the Slack app or the Mattermost command ([see the hosting guide](HOSTING.md#slack-and-mattermost)),
+people work on their tasks from the chat with **`/taskspipes`**:
+
+- `/taskspipes new <title>` — a task in their *Personal* pipe;
+- `/taskspipes mine` — their tasks to do, the most urgent first (ten at most);
+- `/taskspipes TP-123` — a task: its column, owner and due date, with a link;
+- `/taskspipes done TP-123` — finishes it (its pipe's done column), as does the **Mark as done** button under a task;
+- `/taskspipes unlink` — unlinks the chat account; `/taskspipes` alone explains the commands.
+
+The first time, the command gives a link: opened signed in to TasksPipes, it **links the chat account** to the
+person (after a click), who then acts in the chat with their own rights, as in the app. Linked accounts are listed,
+and can be unlinked, in *Settings › Slack and Mattermost*. Answers are seen by the person only.
+
+On Slack, a **message shortcut** (*Create a task* in a message's menu) opens a form: title and description taken
+from the message, and the pipe (any pipe one is a member of). **Links to tasks** posted in a channel get a preview
+(title, column, owner, due date) when the person who posted them is linked and may see the task. Confidential tasks
+show only their number in the chat, and get no preview.
+
 ## Incoming buckets
 
 Every person and team has an incoming bucket that receives tasks sent by others. A member **accepts** a task into a
@@ -702,6 +735,9 @@ Its **Settings** tab manages the instance while it runs, without a restart:
 - **accounts without Outline**: sign-up with an e-mail address, invitations by e-mail, and the **e-mail domains**
   allowed to sign up or be invited;
 - **company sign-in (OpenID Connect)**: on or off, issuer, client, secret, button label, scopes, domains;
+- **company sign-in (SAML 2.0)**: on or off, the provider's sign-in URL, entity ID and certificate, button label,
+  domains, with the addresses to give the provider;
+- **provisioning (SCIM 2.0)**: the token, with the URL to give the provider;
 - **updates**: check for new versions (on by default);
 - **AI assistant**: one AI for the whole instance — a well-known provider (Anthropic, OpenAI, Mistral AI, OpenRouter,
   Ollama) or any server speaking the OpenAI or the Anthropic API, its address, its API key (kept encrypted), the

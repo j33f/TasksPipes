@@ -41,6 +41,8 @@ follows Outline's look and feel.
   invite the colleagues who have not signed in yet, and send them tasks or build teams with them once they have.
 - **Any Outline server** — sign in with the instance's Outline server in one click (OAuth), or type the address of
   yours; it is then remembered in your browser, and you can switch between several servers.
+- **Company sign-in and provisioning** — OpenID Connect or SAML 2.0 (Okta, Entra ID, Google Workspace…), and SCIM 2.0
+  so that the identity provider creates and deactivates accounts and makes teams of its groups.
 - **Without Outline too** — anyone can create an account with just an e-mail address and a display name, sign in
   with links sent by e-mail (optionally with two-factor authentication) and set a profile picture.
 - **Invitations and connections** — invite people by e-mail (trainers, clients, partners…): a new person gets a
@@ -54,6 +56,8 @@ follows Outline's look and feel.
   *My dashboard* and *My tasks*; summed up on demand by the instance's AI, or by your AI agent over MCP.
 - **Notifications by e-mail** — tasks sent to you, given to you or refused, comments and due dates, at once, in a
   daily digest or not at all, as each person chooses.
+- **Slack and Mattermost** — `/taskspipes` in the chat creates, lists and finishes your tasks; on Slack, a message
+  becomes a task in two clicks and links to tasks get a preview.
 - **Notifications in the app** — a bell with the unread count; a click goes to the task, shown in yellow on its
   board; swipe or ✓ to mark as read; the news of your teams included.
 - **Recurring tasks** — every day, chosen weekdays, a day or the first Monday of the month, the last business day,
