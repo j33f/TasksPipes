@@ -9,18 +9,19 @@
   import Icon from "./Icon.svelte";
 
   /**
-   * The timeline of a pipe in sprints: all its sprints (a band each, their tasks below; the closed ones folded), one
-   * sprint, or the backlog. Bars go from a task's start to its due date (dashed where the sprint gives the date),
+   * The timeline of a pipe. In sprints: all its sprints (a band each, their tasks below; the closed ones folded), one
+   * sprint, or the backlog; in any other pipe, its dated tasks. Bars go from a task's start to its due date (dashed where the sprint gives the date),
    * releases are milestones, arrows join a task to the ones it waits for (red when it starts before they end).
    * Members drag a bar to move it, or its ends to change its dates (not on phones: the task's page sets them there).
    */
-  let { pipe, sprintId }: { pipe: PipeDetail; sprintId: string } = $props();
+  let { pipe, sprintId = "all" }: { pipe: PipeDetail; sprintId?: string } = $props();
 
   const ROW = 30;
   const HEAD = 42;
   const today = localDay();
   const workDays = $derived(pipe.sprintSettings?.workDays ?? [1, 2, 3, 4, 5]);
-  const sprints = $derived([...(pipe.sprints ?? [])].sort((a, b) => a.number - b.number));
+  const inSprints = $derived(Boolean(app.pipeType(pipe.kind)?.sprints && pipe.sprints));
+  const sprints = $derived(inSprints ? [...(pipe.sprints ?? [])].sort((a, b) => a.number - b.number) : []);
   const sprintOf = (task: Task) => sprints.find((s) => s.id === task.sprintId) ?? null;
 
   let deps = $state<{ taskId: string; waitsFor: string }[]>([]);
@@ -47,7 +48,7 @@
   const byStart = (a: Task, b: Task) => (spanOf(a)!.start).localeCompare(spanOf(b)!.start) || a.position - b.position;
   const lines = $derived.by((): Line[] => {
     const tasks = (list: Task[]) => list.filter((x) => spanOf(x)).sort(byStart).map((task): Line => ({ kind: "task", task, span: spanOf(task)! }));
-    if (sprintId !== "all") return tasks(shown);
+    if (sprintId !== "all" || !inSprints) return tasks(shown);
     const out: Line[] = [];
     for (const s of sprints) {
       out.push({ kind: "sprint", sprint: s });
@@ -154,7 +155,7 @@
     <span><i style="background:var(--link)"></i>{t("In progress")}</span>
     <span><i style="background:var(--danger, #ed2651)"></i>{t("Blocked")}</span>
     <span><i style="background:var(--tl-done)"></i>{t("Done")}</span>
-    <span><i class="inferred"></i>{t("Dates of the sprint")}</span>
+    {#if inSprints}<span><i class="inferred"></i>{t("Dates of the sprint")}</span>{/if}
     <span><i class="diamond"></i>{t("Release")}</span>
     {#if canDrag}<span class="muted">{t("Drag a bar to move it, its ends to change its dates.")}</span>{/if}
   </div>
@@ -244,8 +245,12 @@
       {/if}
     </div>
   </div>
-  {#if undated}<p class="muted small">{tn(undated, "{n} task with no date and no sprint is not on the timeline.", "{n} tasks with no date and no sprint are not on the timeline.")}</p>{/if}
-  {#if !lines.length}<p class="muted">{t("No task to show here yet: give tasks a sprint or dates.")}</p>{/if}
+  {#if undated}
+    <p class="muted small">{inSprints
+      ? tn(undated, "{n} task with no date and no sprint is not on the timeline.", "{n} tasks with no date and no sprint are not on the timeline.")
+      : tn(undated, "{n} task with no date is not on the timeline.", "{n} tasks with no date are not on the timeline.")}</p>
+  {/if}
+  {#if !lines.length}<p class="muted">{inSprints ? t("No task to show here yet: give tasks a sprint or dates.") : t("No task to show here yet: give tasks a start or due date.")}</p>{/if}
 </div>
 
 <style>

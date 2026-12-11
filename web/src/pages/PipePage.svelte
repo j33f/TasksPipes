@@ -112,7 +112,7 @@
   // The AI never sees a confidential or team-only pipe: no smart filter there.
   const confidentialPipe = $derived(Boolean(app.pipeType(pipe?.kind)?.confidential || app.pipeType(pipe?.kind)?.teamOnly));
   const inSprints = $derived(Boolean(app.pipeType(pipe?.kind)?.sprints && pipe?.sprints));
-  const pipeView = $derived<PipeView>((chosenView === "planning" || chosenView === "timeline") && !inSprints ? "board" : chosenView);
+  const pipeView = $derived<PipeView>(chosenView === "planning" && !inSprints ? "board" : chosenView);
   let sprintChoice = $state<string | null>(null);
   const shownSprintId = $derived(inSprints ? (sprintChoice ?? activeSprint(pipe?.sprints)?.id ?? "all") : "all");
   const shownSprint = $derived(pipe?.sprints?.find((s) => s.id === shownSprintId) ?? null);
@@ -333,7 +333,7 @@
         <div class="seg" role="group" aria-label={t("View")}>
           <button class:active={pipeView === "board"} onclick={() => setPipeView("board")}>{t("Board")}</button>
           {#if inSprints}<button class:active={pipeView === "planning"} onclick={() => setPipeView("planning")}>{t("Planning")}</button>{/if}
-          {#if inSprints}<button class:active={pipeView === "timeline"} onclick={() => setPipeView("timeline")}>{t("Timeline")}</button>{/if}
+          <button class:active={pipeView === "timeline"} onclick={() => setPipeView("timeline")}>{t("Timeline")}</button>
           <button class:active={pipeView === "calendar"} onclick={() => setPipeView("calendar")}>{t("Agenda")}</button>
         </div>
         {#if (pipeView === "board" || pipeView === "timeline") && inSprints}
@@ -438,7 +438,7 @@
     {/if}
     {#if pipeView === "planning" && inSprints}
       <SprintPlanning {pipe} onpoker={() => (poker = true)} />
-    {:else if pipeView === "timeline" && inSprints}
+    {:else if pipeView === "timeline"}
       <Timeline {pipe} sprintId={shownSprintId} />
     {:else if pipeView === "board"}
     <div class="board" style="--columns:{boardColumns.length}">
