@@ -42,7 +42,8 @@ const iso = (d: unknown) => (d ? new Date(d as string).toISOString() : undefined
 /** The bearer token, compared in constant time. */
 function authorized(req: FastifyRequest) {
   const token = setting<string>("scim.token");
-  const given = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""))?.[1]?.trim() ?? "";
+  const header = String(req.headers.authorization ?? "");
+  const given = header.slice(0, 7).toLowerCase() === "bearer " ? header.slice(7).trim() : "";
   const a = crypto.createHash("sha256").update(token).digest();
   const b = crypto.createHash("sha256").update(given).digest();
   return Boolean(token && given) && crypto.timingSafeEqual(a, b);
