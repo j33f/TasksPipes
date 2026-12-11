@@ -382,6 +382,10 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   handed to it, a comment on one — and lets Claude answer with a comment. Without Claude Code, **the instance's AI
   can answer for the agent** (an option of each person): a comment — an answer, or its questions — when a task is
   handed to the agent or someone comments on one. See [MCP.md](MCP.md).
+- **n8n** — the `n8n-nodes-taskspipes` community node (in `integrations/n8n`): a *TasksPipes* node creates, changes,
+  moves, comments, finds and lists tasks, and reads spaces, their overview and pipes; a *TasksPipes Trigger* starts a
+  workflow on a pipe's events, making its webhook when the workflow is activated (and deleting it when deactivated),
+  and checks every delivery's signature. It connects with an access token (read and write).
 - **Webhooks** (*a pipe's page › Webhooks*, members of its space) — task events of the pipe are POSTed as JSON to an
   https address: task created, moved (column or pipe), given an owner, commented, done — and, in pipes in sprints, a
   sprint started (its points committed) or closed (its report: points done, carried over, the velocity it leads to).

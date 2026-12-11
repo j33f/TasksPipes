@@ -62,7 +62,7 @@ follows Outline's look and feel.
 - **Import and export** — a pipe's tasks as CSV or JSON, fields included; import a CSV file (columns matched,
   previewed, checked line by line) or a Trello board.
 - **API and webhooks** — personal access tokens for a documented API (`/api/v1`, OpenAPI and Swagger UI), and
-  signed webhooks sending a pipe's task events to your tools.
+  signed webhooks sending a pipe's task events to your tools; an [n8n node](integrations/n8n) (actions and a trigger).
 - **AI agents (MCP)** — let an AI assistant (Claude, Cursor…) work on your tasks over MCP, with your rights and only
   what you allow: reading, and if you wish changing everything you could on tasks (sub-tasks, owner, labels,
   dependencies…), commenting, logging time, sending tasks, creating pipes, making models (pipe and task types),
