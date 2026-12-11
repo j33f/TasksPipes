@@ -216,6 +216,13 @@ export async function settingsRoutes(app: FastifyInstance) {
     settings: presentSettings(),
     oauthRedirect: `${config.appUrl}/auth/outline/callback`,
     oidcRedirect: `${config.appUrl}/auth/oidc/callback`,
+    // Where the Slack app and the Mattermost slash commands send their requests (chat-commands.ts).
+    chatUrls: {
+      slackCommands: `${config.appUrl}/integrations/slack/commands`,
+      slackInteractions: `${config.appUrl}/integrations/slack/interactions`,
+      slackEvents: `${config.appUrl}/integrations/slack/events`,
+      mattermostCommands: `${config.appUrl}/integrations/mattermost/commands`,
+    },
   }));
 
   app.put("/admin/settings", rateLimited(LIMITS.adminSettings), async function putAdminSettings(req: Req) {

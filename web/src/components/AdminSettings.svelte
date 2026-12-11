@@ -6,7 +6,10 @@
 
 
   let settings = $state<Setting[]>([]);
-  let redirects = $state<{ oauthRedirect: string; oidcRedirect: string } | null>(null);
+  let redirects = $state<{
+    oauthRedirect: string; oidcRedirect: string;
+    chatUrls?: { slackCommands: string; slackInteractions: string; slackEvents: string; mattermostCommands: string };
+  } | null>(null);
   /** Values being edited, by key (lists as text, one per line). */
   let draft = $state<Record<string, unknown>>({});
   let busy = $state<string | null>(null);
@@ -146,6 +149,14 @@
       <p class="small muted">{t(section.intro)}</p>
       {#if section.id === "outlineOauth" && redirects}<code class="redirect">{redirects.oauthRedirect}</code>{/if}
       {#if section.id === "oidc" && redirects}<code class="redirect">{redirects.oidcRedirect}</code>{/if}
+      {#if section.id === "chat" && redirects?.chatUrls}
+        <dl class="chat-urls small">
+          <dt>{t("Slack slash command")}</dt><dd><code>{redirects.chatUrls.slackCommands}</code></dd>
+          <dt>{t("Slack interactivity")}</dt><dd><code>{redirects.chatUrls.slackInteractions}</code></dd>
+          <dt>{t("Slack events (link_shared)")}</dt><dd><code>{redirects.chatUrls.slackEvents}</code></dd>
+          <dt>{t("Mattermost slash command")}</dt><dd><code>{redirects.chatUrls.mattermostCommands}</code></dd>
+        </dl>
+      {/if}
       {#each list.filter((x) => SHOWN_WHEN[x.key]?.(draft) ?? true) as s (s.key)}
         {@const [label, hint] = LABELS[s.key] ?? [s.key]}
         <div class="field">
@@ -211,4 +222,7 @@
   .row { display: flex; gap: 8px; align-items: center; }
   .row .input { flex: 1; }
   .redirect { display: block; font-size: 13px; margin: 4px 0 8px; word-break: break-all; }
+  .chat-urls { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 4px 0 8px; }
+  .chat-urls dt { color: var(--text-secondary); }
+  .chat-urls dd { margin: 0; word-break: break-all; }
 </style>

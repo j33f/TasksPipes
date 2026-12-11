@@ -53,6 +53,8 @@ follows Outline's look and feel.
   *My dashboard* and *My tasks*; summed up on demand by the instance's AI, or by your AI agent over MCP.
 - **Notifications by e-mail** — tasks sent to you, given to you or refused, comments and due dates, at once, in a
   daily digest or not at all, as each person chooses.
+- **Slack and Mattermost** — `/taskspipes` in the chat creates, lists and finishes your tasks; on Slack, a message
+  becomes a task in two clicks and links to tasks get a preview.
 - **Notifications in the app** — a bell with the unread count; a click goes to the task, shown in yellow on its
   board; swipe or ✓ to mark as read; the news of your teams included.
 - **Recurring tasks** — every day, chosen weekdays, a day or the first Monday of the month, the last business day,

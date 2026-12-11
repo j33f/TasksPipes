@@ -405,6 +405,26 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   language of the webhook (its creator's by default, changeable); Discord messages never ping anyone. Same events,
   retries, delivery log and address checks as JSON webhooks.
 
+## Chat commands (Slack and Mattermost)
+
+Once an administrator has set up the Slack app or the Mattermost command ([see the hosting guide](HOSTING.md#slack-and-mattermost)),
+people work on their tasks from the chat with **`/taskspipes`**:
+
+- `/taskspipes new <title>` — a task in their *Personal* pipe;
+- `/taskspipes mine` — their tasks to do, the most urgent first (ten at most);
+- `/taskspipes TP-123` — a task: its column, owner and due date, with a link;
+- `/taskspipes done TP-123` — finishes it (its pipe's done column), as does the **Mark as done** button under a task;
+- `/taskspipes unlink` — unlinks the chat account; `/taskspipes` alone explains the commands.
+
+The first time, the command gives a link: opened signed in to TasksPipes, it **links the chat account** to the
+person (after a click), who then acts in the chat with their own rights, as in the app. Linked accounts are listed,
+and can be unlinked, in *Settings › Slack and Mattermost*. Answers are seen by the person only.
+
+On Slack, a **message shortcut** (*Create a task* in a message's menu) opens a form: title and description taken
+from the message, and the pipe (any pipe one is a member of). **Links to tasks** posted in a channel get a preview
+(title, column, owner, due date) when the person who posted them is linked and may see the task. Confidential tasks
+show only their number in the chat, and get no preview.
+
 ## Incoming buckets
 
 Every person and team has an incoming bucket that receives tasks sent by others. A member **accepts** a task into a
