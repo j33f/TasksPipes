@@ -9,10 +9,12 @@ import { absoluteOutlineUrl, normalizeOutlineUrl, outlineApi, outlineToken, Outl
 import { isEmail, mailEnabled, sendLinkMail } from "./mail.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
 import { closeUserConnections } from "./realtime.js";
-import { V1, tokenUser } from "./api.js";
+import { INTERNAL_USER_HEADER, V1, internalCall, tokenUser } from "./api.js";
 import { verifyTotp } from "./totp.js";
 import { decrypt, encrypt, hash } from "./crypto-box.js";
 import { emailDomainAllowed } from "./settings.js";
+import { samlEnabled } from "./saml.js";
+import { setting } from "./settings-store.js";
 
 export { decrypt, encrypt, hash };
 import { localeOf, tr, type Locale } from "./i18n.js";
@@ -528,6 +530,17 @@ async function auth(app: FastifyInstance) {
       }
       if (t !== undefined) return;
     }
+    // A chat command acting for the person linked to the chat account (chat-commands.ts), from inside the process.
+    const asUser = req.headers[INTERNAL_USER_HEADER];
+    if (typeof asUser === "string" && path.startsWith("/api/") && !path.startsWith(`${V1}/`) && internalCall(req)) {
+      const u = await one(
+        `SELECT id, name, email, avatar_url, auth_kind, totp_secret IS NOT NULL AS totp, locale, theme FROM users
+         WHERE id = $1::uuid AND disabled_at IS NULL`,
+        [asUser]
+      ).catch(() => null);
+      if (u) req.user = { id: u.id, name: u.name, email: u.email, avatarUrl: u.avatar_url, kind: u.auth_kind, totp: u.totp, locale: u.locale, theme: u.theme };
+      return;
+    }
     const token = req.cookies[SESSION_COOKIE];
     if (!token) return;
     const session = await one(
@@ -557,6 +570,8 @@ async function auth(app: FastifyInstance) {
       signup: config.allowEmailSignup && mailEnabled(),
       // Company sign-in (OpenID Connect): the button's label.
       oidc: config.oidc.enabled ? { name: config.oidc.name } : null,
+      // The same with SAML.
+      saml: samlEnabled() ? { name: setting<string>("saml.name") } : null,
     };
   });
 

@@ -70,4 +70,18 @@ describe("the timeline", () => {
     expect(screen.queryByText("Task c")).toBeNull();
     expect(screen.queryByRole("button", { name: /Sprint 2/ })).toBeNull();
   });
+
+  it("shows the dated tasks of a pipe that does not work in sprints, without sprint groups", () => {
+    app.pipeTypes = [...app.pipeTypes, { ...scrum, id: "general", sprints: undefined }];
+    const plain = {
+      ...pipe, kind: "general", sprints: undefined, sprintSettings: undefined,
+      tasks: [task("x", { startDate: "2026-11-17", dueDate: "2026-11-20" }), task("y", { dueDate: "2026-11-25" }), task("z", {})],
+    } as unknown as PipeDetail;
+    render(Timeline, { pipe: plain });
+    expect(screen.getByRole("button", { name: /^Task x, / })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Task y, / })).toBeTruthy();
+    expect(screen.queryByText("Backlog")).toBeNull();
+    expect(screen.queryByText("Dates of the sprint")).toBeNull();
+    expect(screen.getByText("1 task with no date is not on the timeline.")).toBeTruthy();
+  });
 });

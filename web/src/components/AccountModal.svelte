@@ -13,6 +13,7 @@
   import MyReportSection from "./MyReportSection.svelte";
   import AgentsSection from "./AgentsSection.svelte";
   import PasskeysSection from "./PasskeysSection.svelte";
+  import ChatAccountsSection from "./ChatAccountsSection.svelte";
   import SignInSection from "./SignInSection.svelte";
   import { LOCALES, prefs, t, type Locale, type Theme } from "../lib/i18n.svelte";
 
@@ -365,6 +366,7 @@
   <MyReportSection />
   <TokensSection />
   {#if app.me?.features.mcp}<AgentsSection />{/if}
+  {#if app.me?.features.chat}<ChatAccountsSection />{/if}
   <SignInSection />
   <DataSection />
 </Modal>

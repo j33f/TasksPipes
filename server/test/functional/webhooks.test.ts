@@ -105,7 +105,7 @@ describe("outgoing webhooks", () => {
     const teams = (await alice.post(`/api/pipes/${pipe}/webhooks`, { url, events: ["task.created"], format: "teams", locale: "fr" })).body;
     expect(teams.locale).toBe("fr");
     expect((await alice.post(`/api/pipes/${pipe}/webhooks`, { url, events: ["task.created"], format: "irc" })).body.error).toBe("Invalid format");
-    expect((await alice.patch(`/api/webhooks/${slack.id}`, { locale: "de" })).body.error).toBe("Invalid language");
+    expect((await alice.patch(`/api/webhooks/${slack.id}`, { locale: "nl" })).body.error).toBe("Invalid language");
     const id = (await alice.post("/api/tasks", { title: "Chat task", pipeId: pipe })).body.id;
     await alice.post(`/api/tasks/${id}/comments`, { body: "Ship it" });
     expect(await runWebhooks()).toBe(3);

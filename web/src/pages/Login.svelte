@@ -6,7 +6,7 @@
   import Icon from "../components/Icon.svelte";
   import { LOCALES, prefs, t, type Locale } from "../lib/i18n.svelte";
 
-  let cfg = $state<{ oauth: boolean; apiKey: boolean; outlineUrl: string | null; mail: boolean; signup: boolean; oidc: { name: string } | null } | null>(null);
+  let cfg = $state<{ oauth: boolean; apiKey: boolean; outlineUrl: string | null; mail: boolean; signup: boolean; oidc: { name: string } | null; saml?: { name: string } | null } | null>(null);
 
   // Outline servers typed here, remembered in this browser. With OAuth set up, the instance's server is used without
   // asking; the others stay a click away for API key sign-in.
@@ -130,8 +130,9 @@
 
     {#if error}<div class="callout danger">{error}</div>{/if}
 
-    {#if cfg?.oidc}
-      <a class="btn full" href="/auth/oidc">{t("Continue with {provider}", { provider: cfg.oidc.name })}</a>
+    {#if cfg?.oidc || cfg?.saml}
+      {#if cfg.oidc}<a class="btn full" href="/auth/oidc">{t("Continue with {provider}", { provider: cfg.oidc.name })}</a>{/if}
+      {#if cfg.saml}<a class="btn full" href="/auth/saml">{t("Continue with {provider}", { provider: cfg.saml.name })}</a>{/if}
       <div class="divider-text">{t("or")}</div>
     {/if}
 

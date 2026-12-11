@@ -51,7 +51,7 @@ export interface Me {
   /** Administrator of the instance (ADMIN_EMAILS): the administration page is offered. */
   admin?: boolean;
   /** What this instance allows. */
-  features: { invitations: boolean; notifications: boolean; outline?: boolean; mcp?: boolean; outlineConnect?: boolean; ai?: boolean };
+  features: { invitations: boolean; notifications: boolean; outline?: boolean; mcp?: boolean; outlineConnect?: boolean; ai?: boolean; chat?: boolean };
   /** E-mail notification choices, when e-mail is set up on the instance. */
   notificationPrefs?: NotificationPrefs;
   /** One has an AI agent that works: tasks can be handed to it. */
@@ -710,7 +710,7 @@ export interface AdminUser {
   outlineUrl: string | null;
   lastLoginAt: string | null;
   createdAt: string;
-  disabled: { at: string; reason: "admin" | "unused_invitation" | "outline_suspended"; by: string | null } | null;
+  disabled: { at: string; reason: "admin" | "unused_invitation" | "outline_suspended" | "scim"; by: string | null } | null;
   admin: boolean;
   /** Addresses it also signs in with by e-mailed link (an Outline account given e-mail sign-in, merged accounts). */
   signInEmails: string[];

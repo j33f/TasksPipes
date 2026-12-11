@@ -43,6 +43,19 @@ linked and kept, with its tasks and teams. `OIDC_ALLOWED_DOMAINS` can limit the 
 factor still asks for it. People signing in this way see others once connected (invitations), as e-mail accounts do.
 Such an account is disabled by an administrator, not deleted from the app.
 
+**Company sign-in (SAML 2.0)** — the same with a SAML identity provider (Okta, Entra ID, Google Workspace, ADFS,
+Keycloak…), started from the sign-in page (*Continue with …*). Each answer must be signed by the provider's
+certificate, be meant for this instance and for the sign-in this very browser started, and is accepted once. The
+person is the provider's NameID (persistent or e-mail); the address it gives links an existing e-mail account.
+`SAML_ALLOWED_DOMAINS` can limit the addresses.
+
+**Provisioning (SCIM 2.0)** — the company's identity provider can manage accounts and teams at `/scim/v2`, with a
+token set by an administrator: it **creates** people (e-mail accounts, no e-mail sent: they sign in with the company
+sign-in, which finds their account by its address), changes their name, and **deactivates** them (sessions closed,
+sign-in refused; tasks and history stay; active again lifts it, but never a disable made by an administrator).
+Its **groups become teams**, whose members it sets; the first member is made admin when a team has none. A group
+deleted there deletes its team when the team holds no task; otherwise the team stays, no longer managed.
+
 ## Spaces
 
 Everyone has a **personal space**; the personal spaces of the people you can see are visible too. **Team spaces** are
@@ -52,6 +65,14 @@ at least one admin.
 A team's **icon and colour** work as a pipe's: an icon (from the same choices) or an emoji, shown on the team's colour, or
 the first letter of its name without one; the colour is one of Outline's palette or any other. Its admins change them
 from the avatar at the top of the team's page, or in its settings.
+
+**Overview** (a tab of a space's page, for its members): how each pipe is going and how much work each person holds.
+- *Pipes*: for each pipe, its tasks still open, overdue, blocked, due within 7 days and done in the last 90 days, a
+  progress bar, the points left and the next due date.
+- *Workload*: for each member (busiest first, then the tasks with no owner), the open tasks overdue, due this week and
+  each of the five next ones (shaded by how many), due later and with no due date, with their estimated time.
+- The pipes counted are chosen by ticking them, remembered in the browser. Also over the API
+  (`GET /api/v1/spaces/{id}/portfolio`) and for AI agents (`get_portfolio`, without confidential pipes).
 
 ## Pipes
 
@@ -77,6 +98,10 @@ and accept or refuse it. A confidential task cannot leave its space.
   as owner, owners who are not members of the team are unassigned, and labels become the team's labels of the same
   name (created when missing). A pipe goes to teams only, never to a personal space. Also over the API
   (`POST /api/v1/pipes/{id}/move`) and for AI agents (`move_pipe`).
+- **Timeline**: every pipe's page has a **Timeline** view beside *Board* and *Agenda*: each task with dates is a bar
+  from its start date to its due date (a single day when it has only one), with arrows to the tasks it waits for, in
+  red when it starts before they end. Members drag a bar to move it, or its ends to change its dates; tasks with no
+  date are counted under it. Pipes in sprints add their sprints to it ([see Sprints](#sprints)).
 - **Linked documents**: a pipe holds links to its documents (specification, brief, mock-ups, repository…), shown
   under its description. Its members add them by choosing where the document lives, among the sources fitting the
   pipe type — GitHub, GitLab and Figma first for development, Figma, Miro and Canva for design, Outline, Google Docs,
@@ -378,6 +403,10 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   handed to it, a comment on one — and lets Claude answer with a comment. Without Claude Code, **the instance's AI
   can answer for the agent** (an option of each person): a comment — an answer, or its questions — when a task is
   handed to the agent or someone comments on one. See [MCP.md](MCP.md).
+- **n8n** — the `n8n-nodes-taskspipes` community node (in `integrations/n8n`): a *TasksPipes* node creates, changes,
+  moves, comments, finds and lists tasks, and reads spaces, their overview and pipes; a *TasksPipes Trigger* starts a
+  workflow on a pipe's events, making its webhook when the workflow is activated (and deleting it when deactivated),
+  and checks every delivery's signature. It connects with an access token (read and write).
 - **Webhooks** (*a pipe's page › Webhooks*, members of its space) — task events of the pipe are POSTed as JSON to an
   https address: task created, moved (column or pipe), given an owner, commented, done — and, in pipes in sprints, a
   sprint started (its points committed) or closed (its report: points done, carried over, the velocity it leads to).
@@ -400,6 +429,26 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   message with a link to the task (*Alice moved TP-12 “Quote” to Done*), comments quoted up to 300 characters, in the
   language of the webhook (its creator's by default, changeable); Discord messages never ping anyone. Same events,
   retries, delivery log and address checks as JSON webhooks.
+
+## Chat commands (Slack and Mattermost)
+
+Once an administrator has set up the Slack app or the Mattermost command ([see the hosting guide](HOSTING.md#slack-and-mattermost)),
+people work on their tasks from the chat with **`/taskspipes`**:
+
+- `/taskspipes new <title>` — a task in their *Personal* pipe;
+- `/taskspipes mine` — their tasks to do, the most urgent first (ten at most);
+- `/taskspipes TP-123` — a task: its column, owner and due date, with a link;
+- `/taskspipes done TP-123` — finishes it (its pipe's done column), as does the **Mark as done** button under a task;
+- `/taskspipes unlink` — unlinks the chat account; `/taskspipes` alone explains the commands.
+
+The first time, the command gives a link: opened signed in to TasksPipes, it **links the chat account** to the
+person (after a click), who then acts in the chat with their own rights, as in the app. Linked accounts are listed,
+and can be unlinked, in *Settings › Slack and Mattermost*. Answers are seen by the person only.
+
+On Slack, a **message shortcut** (*Create a task* in a message's menu) opens a form: title and description taken
+from the message, and the pipe (any pipe one is a member of). **Links to tasks** posted in a channel get a preview
+(title, column, owner, due date) when the person who posted them is linked and may see the task. Confidential tasks
+show only their number in the chat, and get no preview.
 
 ## Incoming buckets
 
@@ -580,7 +629,7 @@ It shows up to 62 days and 1,000 tasks at a time.
 
 - **Create from a day**: clicking an empty day (or the **+** that appears on it) opens the new-task form with that day
   already set as the due date — in the pipe, on a pipe's agenda, or to a space's incoming on the global calendar.
-- **Pipe agenda**: every pipe's page has a **Board / Agenda** switch; the agenda is the same calendar, scoped to that
+- **Pipe agenda**: every pipe's page has a **Board / Agenda** switch (and *Timeline*); the agenda is the same calendar, scoped to that
   pipe, so you can see and reschedule its tasks on the days they are due.
 - **Future occurrences**: a scheduled [repeat](#tasks) (*at fixed dates*) shows its upcoming occurrences as faint
   ghosts, before the tasks are actually made, so the calendar reads ahead. A ghost cannot be dragged and opens the
@@ -640,7 +689,7 @@ Invitations can be turned off for the whole instance (`ALLOW_EMAIL_INVITATIONS=f
 Your name at the bottom of the sidebar opens a menu, like Outline's:
 
 - **Invite people** — invite someone by e-mail (when invitations are on);
-- **Settings** — language (English, French, Spanish or Portuguese of Brazil or Portugal — one file per language, see [TRANSLATION.md](TRANSLATION.md) — following the browser unless chosen; e-mails, reports and AI summaries sent without the browser at hand come in the chosen language, else in the browser's last seen in the app, else in the instance's), theme (automatic, light or
+- **Settings** — language (English, French, Spanish, German, Italian or Portuguese of Brazil or Portugal — one file per language, see [TRANSLATION.md](TRANSLATION.md) — following the browser unless chosen; e-mails, reports and AI summaries sent without the browser at hand come in the chosen language, else in the browser's last seen in the app, else in the instance's), theme (automatic, light or
   dark), name and picture of e-mail accounts, two-factor authentication, invitations and requests to connect;
 - **Calendar** — your calendar subscription link;
 - **About** — the version, a link to the source code on GitHub and the license;
@@ -686,6 +735,9 @@ Its **Settings** tab manages the instance while it runs, without a restart:
 - **accounts without Outline**: sign-up with an e-mail address, invitations by e-mail, and the **e-mail domains**
   allowed to sign up or be invited;
 - **company sign-in (OpenID Connect)**: on or off, issuer, client, secret, button label, scopes, domains;
+- **company sign-in (SAML 2.0)**: on or off, the provider's sign-in URL, entity ID and certificate, button label,
+  domains, with the addresses to give the provider;
+- **provisioning (SCIM 2.0)**: the token, with the URL to give the provider;
 - **updates**: check for new versions (on by default);
 - **AI assistant**: one AI for the whole instance — a well-known provider (Anthropic, OpenAI, Mistral AI, OpenRouter,
   Ollama) or any server speaking the OpenAI or the Anthropic API, its address, its API key (kept encrypted), the

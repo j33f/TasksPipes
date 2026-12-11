@@ -13,7 +13,7 @@
   <a href="http://www.typescriptlang.org" rel="nofollow"><img src="https://img.shields.io/badge/%3C%2F%3E-TypeScript-%230074c1.svg" alt="TypeScript"></a>
   <a href="https://svelte.dev" rel="nofollow"><img src="https://img.shields.io/badge/Svelte-5-%23ff3e00.svg" alt="Svelte 5"></a>
   <a href="https://fastify.dev" rel="nofollow"><img src="https://img.shields.io/badge/Fastify-5-%23202020.svg" alt="Fastify 5"></a>
-  <a href="docs/TRANSLATION.md"><img src="https://img.shields.io/badge/i18n-English%20%7C%20French%20%7C%20Spanish%20%7C%20Portuguese-%233ad984.svg" alt="English, French, Spanish and Portuguese"></a>
+  <a href="docs/TRANSLATION.md"><img src="https://img.shields.io/badge/i18n-English%20%7C%20French%20%7C%20Spanish%20%7C%20German%20%7C%20Italian%20%7C%20Portuguese-%233ad984.svg" alt="English, French, Spanish, German, Italian and Portuguese"></a>
   <a href="https://github.com/j33f/TasksPipes/actions/workflows/ci.yml"><img src="https://github.com/j33f/TasksPipes/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://doc.taskspipes.com"><img src="https://img.shields.io/badge/docs-doc.taskspipes.com-%23111319.svg" alt="Documentation"></a>
   <a href="https://codecov.io/gh/j33f/TasksPipes"><img src="https://codecov.io/gh/j33f/TasksPipes/graph/badge.svg" alt="Coverage"></a>
@@ -23,9 +23,10 @@ This is the source code of **TasksPipes**, a multi-user task manager built aroun
 people sign in with their Outline account, link Outline documents to their tasks, and work in an interface that
 follows Outline's look and feel.
 
-- **Pipes** — kanban boards with their own columns, personal or shared with a team, private or open to everyone; drag a personal pipe onto a team to share it, tasks included.
+- **Pipes** — kanban boards with their own columns, personal or shared with a team, private or open to everyone; drag a personal pipe onto a team to share it, tasks included; each also has an agenda and a timeline (Gantt) of its dated tasks.
 - **Incoming buckets** — send a task to someone or to a team; they accept it into a pipe or refuse it with a reason.
 - **My tasks** and **Next action** — everything assigned to you across pipes, and a GTD view suggesting what to start next.
+- **Overview** — for a team or your own space: how each pipe is going (open, overdue, blocked, progress) and each person's workload week by week.
 - **Task types and fields** — course design, sales opportunity, user story, bug… with dates, amounts, files and Outline documents.
 - **Software teams** — UX research, UI design, product documentation, translation, development and QA pipes, with
   [GitHub and GitLab integration](docs/GIT-INTEGRATION.md): pull/merge requests naming a task move it to review,
@@ -40,6 +41,8 @@ follows Outline's look and feel.
   invite the colleagues who have not signed in yet, and send them tasks or build teams with them once they have.
 - **Any Outline server** — sign in with the instance's Outline server in one click (OAuth), or type the address of
   yours; it is then remembered in your browser, and you can switch between several servers.
+- **Company sign-in and provisioning** — OpenID Connect or SAML 2.0 (Okta, Entra ID, Google Workspace…), and SCIM 2.0
+  so that the identity provider creates and deactivates accounts and makes teams of its groups.
 - **Without Outline too** — anyone can create an account with just an e-mail address and a display name, sign in
   with links sent by e-mail (optionally with two-factor authentication) and set a profile picture.
 - **Invitations and connections** — invite people by e-mail (trainers, clients, partners…): a new person gets a
@@ -53,6 +56,8 @@ follows Outline's look and feel.
   *My dashboard* and *My tasks*; summed up on demand by the instance's AI, or by your AI agent over MCP.
 - **Notifications by e-mail** — tasks sent to you, given to you or refused, comments and due dates, at once, in a
   daily digest or not at all, as each person chooses.
+- **Slack and Mattermost** — `/taskspipes` in the chat creates, lists and finishes your tasks; on Slack, a message
+  becomes a task in two clicks and links to tasks get a preview.
 - **Notifications in the app** — a bell with the unread count; a click goes to the task, shown in yellow on its
   board; swipe or ✓ to mark as read; the news of your teams included.
 - **Recurring tasks** — every day, chosen weekdays, a day or the first Monday of the month, the last business day,
@@ -62,7 +67,7 @@ follows Outline's look and feel.
 - **Import and export** — a pipe's tasks as CSV or JSON, fields included; import a CSV file (columns matched,
   previewed, checked line by line) or a Trello board.
 - **API and webhooks** — personal access tokens for a documented API (`/api/v1`, OpenAPI and Swagger UI), and
-  signed webhooks sending a pipe's task events to your tools.
+  signed webhooks sending a pipe's task events to your tools; an [n8n node](integrations/n8n) (actions and a trigger).
 - **AI agents (MCP)** — let an AI assistant (Claude, Cursor…) work on your tasks over MCP, with your rights and only
   what you allow: reading, and if you wish changing everything you could on tasks (sub-tasks, owner, labels,
   dependencies…), commenting, logging time, sending tasks, creating pipes, making models (pipe and task types),
@@ -81,7 +86,7 @@ follows Outline's look and feel.
   one) is pushed into your Claude Code session, which can answer with a comment; see [docs/MCP.md](docs/MCP.md).
 - **Your data, your account** — download everything about you as a zip, delete your e-mail account (the history
   keeps a “Deleted account”), and administrators of the instance can disable accounts.
-- **Sub-tasks, history, live updates (one person edits a task at a time, others can claim it), a right-click menu on tasks**, English, French, Spanish and Portuguese (Brazil and Portugal; a language is one file), light and dark themes.
+- **Sub-tasks, history, live updates (one person edits a task at a time, others can claim it), a right-click menu on tasks**, English, French, Spanish, German, Italian and Portuguese (Brazil and Portugal; a language is one file), light and dark themes.
 
 TasksPipes was designed for an adult training centre, and its built-in pipe and task types follow that world:
 course design, admissions, exams, Qualiopi quality, funding… But nothing ties it to training: the general,

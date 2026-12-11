@@ -11,7 +11,7 @@ export interface SettingDef {
   key: string;
   env: string;
   kind: SettingKind;
-  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "push" | "updates" | "mcp" | "ai";
+  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "saml" | "scim" | "push" | "updates" | "mcp" | "ai" | "chat";
   default: string | number | boolean | string[] | null;
   /** The values a string may take (empty always allowed). */
   choices?: string[];
@@ -53,6 +53,16 @@ export const SETTINGS: SettingDef[] = [
   { key: "oidc.scopes", env: "OIDC_SCOPES", kind: "string", section: "oidc", default: "openid email profile" },
   { key: "oidc.allowedDomains", env: "OIDC_ALLOWED_DOMAINS", kind: "list", section: "oidc", default: [] },
 
+  // Company sign-in with SAML 2.0 (saml.ts): on once the provider's sign-in URL and certificate are set.
+  { key: "saml.enabled", env: "SAML_ENABLED", kind: "bool", section: "saml", default: true },
+  { key: "saml.entryPoint", env: "SAML_ENTRY_POINT", kind: "url", section: "saml", default: "" },
+  { key: "saml.idpIssuer", env: "SAML_IDP_ISSUER", kind: "string", section: "saml", default: "" },
+  { key: "saml.idpCert", env: "SAML_IDP_CERT", kind: "string", section: "saml", default: "" },
+  { key: "saml.name", env: "SAML_NAME", kind: "string", section: "saml", default: "SSO" },
+  { key: "saml.allowedDomains", env: "SAML_ALLOWED_DOMAINS", kind: "list", section: "saml", default: [] },
+  // Provisioning over SCIM 2.0 (scim.ts): on once a token is set, the identity provider's bearer token.
+  { key: "scim.token", env: "SCIM_TOKEN", kind: "secret", section: "scim", default: "" },
+
   // Web Push (push.ts). Empty keys: one is derived from APP_SECRET. The subject is a contact for push services.
   { key: "push.vapidPublicKey", env: "VAPID_PUBLIC_KEY", kind: "string", section: "push", default: "" },
   { key: "push.vapidPrivateKey", env: "VAPID_PRIVATE_KEY", kind: "secret", section: "push", default: "" },
@@ -71,6 +81,12 @@ export const SETTINGS: SettingDef[] = [
   { key: "ai.model", env: "AI_MODEL", kind: "string", section: "ai", default: "" },
   { key: "ai.effort", env: "AI_EFFORT", kind: "string", section: "ai", default: "", choices: ["low", "medium", "high"] },
   { key: "ai.allowPrivate", env: "AI_ALLOW_PRIVATE", kind: "bool", section: "ai", default: false },
+
+  // Chat commands (chat-commands.ts): a Slack app (its signing secret, and its bot token for previews and forms) and
+  // Mattermost slash commands (their tokens, comma-separated: one per command). Empty: off.
+  { key: "chat.slackSigningSecret", env: "SLACK_SIGNING_SECRET", kind: "secret", section: "chat", default: "" },
+  { key: "chat.slackBotToken", env: "SLACK_BOT_TOKEN", kind: "secret", section: "chat", default: "" },
+  { key: "chat.mattermostTokens", env: "MATTERMOST_COMMAND_TOKENS", kind: "secret", section: "chat", default: "" },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find((d) => d.key === key);
