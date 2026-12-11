@@ -53,6 +53,14 @@ A team's **icon and colour** work as a pipe's: an icon (from the same choices) o
 the first letter of its name without one; the colour is one of Outline's palette or any other. Its admins change them
 from the avatar at the top of the team's page, or in its settings.
 
+**Overview** (a tab of a space's page, for its members): how each pipe is going and how much work each person holds.
+- *Pipes*: for each pipe, its tasks still open, overdue, blocked, due within 7 days and done in the last 90 days, a
+  progress bar, the points left and the next due date.
+- *Workload*: for each member (busiest first, then the tasks with no owner), the open tasks overdue, due this week and
+  each of the five next ones (shaded by how many), due later and with no due date, with their estimated time.
+- The pipes counted are chosen by ticking them, remembered in the browser. Also over the API
+  (`GET /api/v1/spaces/{id}/portfolio`) and for AI agents (`get_portfolio`, without confidential pipes).
+
 ## Pipes
 
 Pipes are extended kanban boards with drag and drop. Each column belongs to a generic state — *Backlog, Ready to
