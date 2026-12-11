@@ -318,6 +318,18 @@ export const V1_ROUTES: Record<string, Doc> = {
     params: { type: "object", required: ["kind", "id"], properties: { ...catalogKindParams.properties, id: { type: "string" } } },
     response: ok,
   },
+  // Webhooks, so that tools (n8n, scripts) can subscribe to a pipe's events themselves. Not listed: the list holds
+  // the secrets of the others' webhooks, which a token must not read.
+  "POST /pipes/:id/webhooks": {
+    tag: "Webhooks", summary: "Send a pipe's events to an https address: signed with the secret returned (X-TasksPipes-Signature)", params: idParams,
+    body: { type: "object", required: ["url", "events"], properties: {
+      url: { type: "string" },
+      events: { type: "array", items: { type: "string", enum: ["task.created", "task.moved", "task.assigned", "task.commented", "task.done", "sprint.started", "sprint.closed"] } },
+      format: { type: "string", enum: ["json", "slack", "mattermost", "teams", "discord"], description: "json (default), or a chat's incoming webhook" },
+    } },
+    response: object("The webhook, with its secret"),
+  },
+  "DELETE /webhooks/:id": { tag: "Webhooks", summary: "Delete a webhook", params: idParams, response: ok },
 };
 
 /**
