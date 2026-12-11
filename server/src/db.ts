@@ -1119,6 +1119,27 @@ CREATE TABLE IF NOT EXISTS ai_reply_cursor (
   id int PRIMARY KEY CHECK (id = 1),
   event_id bigint NOT NULL
 );
+-- SAML sign-in (saml.ts): the IDs of the requests sent to the identity provider, each used once by its answer, and
+-- those of the assertions received (a copy played again is refused), until they expire. Accounts signing in this way
+-- are company accounts (auth_kind 'oidc'), their issuer being 'saml:<the provider's entity ID>' and sub their NameID.
+CREATE TABLE IF NOT EXISTS saml_cache (
+  key text PRIMARY KEY,
+  value text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+-- Provisioning by the company's identity provider over SCIM 2.0 (scim.ts): its id for a person, and teams made from
+-- its groups (scim_managed: their members are the group's). A person removed there is disabled here ('scim').
+ALTER TABLE users ADD COLUMN IF NOT EXISTS scim_external_id text;
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS scim_external_id text;
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS scim_managed boolean NOT NULL DEFAULT false;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_disabled_reason_check'
+                 AND pg_get_constraintdef(oid) LIKE '%scim%') THEN
+    ALTER TABLE users DROP CONSTRAINT IF EXISTS users_disabled_reason_check;
+    ALTER TABLE users ADD CONSTRAINT users_disabled_reason_check
+      CHECK (disabled_reason IN ('unused_invitation', 'admin', 'outline_suspended', 'scim'));
+  END IF;
+END $$;
 -- Chat accounts (Slack, Mattermost) linked to a person, for the chat commands (chat-commands.ts).
 CREATE TABLE IF NOT EXISTS chat_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

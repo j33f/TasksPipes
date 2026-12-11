@@ -141,10 +141,10 @@ export const domainAllowed = (email: string | undefined) =>
 
 /**
  * The account of the provider's person: already known, else the e-mail account with the address the provider
- * vouches for (linked to it), else a new one. Returns its id, and whether it is disabled.
+ * vouches for (linked to it), else a new one. Returns its id, and whether it is disabled. SAML sign-in (saml.ts)
+ * uses it too, with its own issuer.
  */
-export async function oidcAccount(c: IdClaims, lang: ReturnType<typeof localeOf>) {
-  const issuer = config.oidc.issuer;
+export async function oidcAccount(c: IdClaims, lang: ReturnType<typeof localeOf>, issuer = config.oidc.issuer) {
   const email = typeof c.email === "string" && c.email.includes("@") ? c.email.trim().toLowerCase().slice(0, 320) : null;
   const verified = c.email_verified === true && Boolean(email);
   const name = String(c.name || c.preferred_username || email || "").trim().slice(0, 200) || tr(lang, "Unnamed");

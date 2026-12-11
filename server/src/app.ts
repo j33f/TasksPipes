@@ -10,6 +10,8 @@ import { pool } from "./db.js";
 import { authPlugin, loginError } from "./auth.js";
 import { passkeySignInRoutes } from "./passkeys.js";
 import { oidcRoutes } from "./oidc.js";
+import { samlRoutes } from "./saml.js";
+import { scimRoutes } from "./scim.js";
 import { apiRoutes, gitWebhooks } from "./routes.js";
 import { chatIntegrationRoutes } from "./routes-chat.js";
 import { publicApi } from "./api.js";
@@ -56,6 +58,9 @@ export async function buildApp({ logger = true, web = true }: AppOptions = {}) {
   // The passkey step of sign-in (passkeys.ts), mounted here rather than by auth.ts: passkeys.ts relies on auth.ts.
   await passkeySignInRoutes(app);
   await app.register(oidcRoutes);
+  await app.register(samlRoutes);
+  // Provisioning by the company's identity provider (SCIM 2.0), with its own token.
+  await app.register(scimRoutes, { prefix: "/scim/v2" });
   await app.register(realtime);
   await app.register(calendarRoutes);
   await app.register(notificationRoutes);

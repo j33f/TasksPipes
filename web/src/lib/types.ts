@@ -710,7 +710,7 @@ export interface AdminUser {
   outlineUrl: string | null;
   lastLoginAt: string | null;
   createdAt: string;
-  disabled: { at: string; reason: "admin" | "unused_invitation" | "outline_suspended"; by: string | null } | null;
+  disabled: { at: string; reason: "admin" | "unused_invitation" | "outline_suspended" | "scim"; by: string | null } | null;
   admin: boolean;
   /** Addresses it also signs in with by e-mailed link (an Outline account given e-mail sign-in, merged accounts). */
   signInEmails: string[];

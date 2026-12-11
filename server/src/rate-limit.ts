@@ -175,6 +175,8 @@ export const LIMITS = {
   apiKey: { name: "api-key", max: 20, timeWindow: 15 * MIN },
   oauth: { name: "oauth", max: 30, timeWindow: 15 * MIN },
   oidc: { name: "oidc", max: 30, timeWindow: 15 * MIN },
+  saml: { name: "saml", max: 30, timeWindow: 15 * MIN },
+  scim: { name: "scim", max: 600, timeWindow: MIN },
   adminSettings: { name: "admin-settings", max: 60, timeWindow: 60 * MIN, keyGenerator: perPerson },
   adminTestMail: { name: "admin-test-mail", max: 10, timeWindow: 60 * MIN, keyGenerator: perPerson },
   // The AI assistant on a task (assistant.ts): each call costs the instance.
