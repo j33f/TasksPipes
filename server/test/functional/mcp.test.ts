@@ -176,6 +176,17 @@ describe("a read-only agent", () => {
     expect((await tool(token, "get_pipe", { pipeId: secretPipe })).error).toBe("Pipe not found");
   });
 
+  it("reads the overview of a space, without its confidential pipes", async () => {
+    const me = (await alice.get("/api/me")).body;
+    const r = await tool(token, "get_portfolio", { spaceId: me.personalSpaceId });
+    const ids = r.pipes.map((p: { id: string }) => p.id);
+    expect(ids).toContain(personalPipe);
+    expect(ids).not.toContain(secretPipe);
+    expect(r.workload.weeks).toHaveLength(6);
+    // Asking for the confidential pipe gives nothing.
+    expect(await tool(token, "get_portfolio", { spaceId: me.personalSpaceId, pipeIds: [secretPipe] })).toEqual({ info: "No pipe to show in this space." });
+  });
+
   it("reads the person's daily report, to sum it up, without its confidential pipes", async () => {
     const report = await tool(token, "daily_report");
     expect(report.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);

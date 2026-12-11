@@ -163,6 +163,15 @@ export const V1_ROUTES: Record<string, Doc> = {
   "GET /users": { tag: "People", summary: "People one can see", response: list("People") },
   "GET /spaces": { tag: "Spaces", summary: "Spaces one can reach: personal spaces and teams", response: list("Spaces") },
   "GET /spaces/:id": { tag: "Spaces", summary: "A space, its members, pipes and incoming", params: idParams, response: object("Space") },
+  "GET /spaces/:id/portfolio": {
+    tag: "Spaces", summary: "The overview of a space one is a member of: each pipe's progress, and each person's open tasks week by week",
+    params: idParams,
+    querystring: { type: "object", properties: {
+      pipes: { type: "string", description: "Comma-separated pipe ids of the space (default: all its pipes in use)" },
+      exclude: { type: "string", description: "Comma-separated pipe ids to leave out (when pipes is not given)" },
+    } },
+    response: object("Pipes (all, chosen), stats of the chosen pipes, workload: weeks (Mondays) and people"),
+  },
   "POST /spaces/:id/pipes": {
     tag: "Pipes", summary: "Create a pipe in a space one is a member of, of a pipe type (kind, see GET /catalog)", params: idParams,
     body: { type: "object", required: ["name"], properties: {
@@ -309,6 +318,18 @@ export const V1_ROUTES: Record<string, Doc> = {
     params: { type: "object", required: ["kind", "id"], properties: { ...catalogKindParams.properties, id: { type: "string" } } },
     response: ok,
   },
+  // Webhooks, so that tools (n8n, scripts) can subscribe to a pipe's events themselves. Not listed: the list holds
+  // the secrets of the others' webhooks, which a token must not read.
+  "POST /pipes/:id/webhooks": {
+    tag: "Webhooks", summary: "Send a pipe's events to an https address: signed with the secret returned (X-TasksPipes-Signature)", params: idParams,
+    body: { type: "object", required: ["url", "events"], properties: {
+      url: { type: "string" },
+      events: { type: "array", items: { type: "string", enum: ["task.created", "task.moved", "task.assigned", "task.commented", "task.done", "sprint.started", "sprint.closed"] } },
+      format: { type: "string", enum: ["json", "slack", "mattermost", "teams", "discord"], description: "json (default), or a chat's incoming webhook" },
+    } },
+    response: object("The webhook, with its secret"),
+  },
+  "DELETE /webhooks/:id": { tag: "Webhooks", summary: "Delete a webhook", params: idParams, response: ok },
 };
 
 /**

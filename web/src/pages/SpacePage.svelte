@@ -13,6 +13,7 @@
   import PipeModal from "../components/PipeModal.svelte";
   import PipeIcon from "../components/PipeIcon.svelte";
   import TeamModal from "../components/TeamModal.svelte";
+  import PortfolioView from "../components/PortfolioView.svelte";
   import LabelsModal from "../components/LabelsModal.svelte";
   import NewTaskModal from "../components/NewTaskModal.svelte";
   import AcceptDialog from "../components/AcceptDialog.svelte";
@@ -50,7 +51,10 @@
       app.toast(errorMessage(err), "error");
     }
   }
-  const tab = $derived(isMember && router.params.get("tab") === "incoming" ? "incoming" : "pipes");
+  const tab = $derived.by(() => {
+    const v = router.params.get("tab");
+    return isMember && (v === "incoming" || v === "overview") ? v : "pipes";
+  });
   const showNewPipe = $derived(router.params.get("newPipe") === "1");
   const meId = $derived(app.me?.user.id);
   const activePipes = $derived(space?.pipes.filter((p) => !p.archived) ?? []);
@@ -133,6 +137,9 @@
           <Icon name="inbox" size={18} />Incoming
           {#if space.incoming?.length}<span class="count">{space.incoming.length}</span>{/if}
         </button>
+        <button class="tab" class:active={tab === "overview"} onclick={() => setParams({ tab: "overview" }, { replace: true })}>
+          <Icon name="chart" size={18} />{t("Overview")}
+        </button>
       </div>
     {:else}
       <div class="section-title" style="margin-top:24px"><Icon name="globe" />{t("Open pipes")}</div>
@@ -178,6 +185,8 @@
           {showArchived ? t("Hide archived pipes") : t("Show archived pipes ({n})", { n: archivedPipes.length })}
         </button>
       {/if}
+    {:else if tab === "overview"}
+      <PortfolioView spaceId={space.id} />
     {:else}
       <div class="list incoming-list">
         {#each space.incoming ?? [] as item (item.id)}

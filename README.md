@@ -26,6 +26,7 @@ follows Outline's look and feel.
 - **Pipes** — kanban boards with their own columns, personal or shared with a team, private or open to everyone; drag a personal pipe onto a team to share it, tasks included; each also has an agenda and a timeline (Gantt) of its dated tasks.
 - **Incoming buckets** — send a task to someone or to a team; they accept it into a pipe or refuse it with a reason.
 - **My tasks** and **Next action** — everything assigned to you across pipes, and a GTD view suggesting what to start next.
+- **Overview** — for a team or your own space: how each pipe is going (open, overdue, blocked, progress) and each person's workload week by week.
 - **Task types and fields** — course design, sales opportunity, user story, bug… with dates, amounts, files and Outline documents.
 - **Software teams** — UX research, UI design, product documentation, translation, development and QA pipes, with
   [GitHub and GitLab integration](docs/GIT-INTEGRATION.md): pull/merge requests naming a task move it to review,
@@ -64,7 +65,7 @@ follows Outline's look and feel.
 - **Import and export** — a pipe's tasks as CSV or JSON, fields included; import a CSV file (columns matched,
   previewed, checked line by line) or a Trello board.
 - **API and webhooks** — personal access tokens for a documented API (`/api/v1`, OpenAPI and Swagger UI), and
-  signed webhooks sending a pipe's task events to your tools.
+  signed webhooks sending a pipe's task events to your tools; an [n8n node](integrations/n8n) (actions and a trigger).
 - **AI agents (MCP)** — let an AI assistant (Claude, Cursor…) work on your tasks over MCP, with your rights and only
   what you allow: reading, and if you wish changing everything you could on tasks (sub-tasks, owner, labels,
   dependencies…), commenting, logging time, sending tasks, creating pipes, making models (pipe and task types),

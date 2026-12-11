@@ -53,6 +53,14 @@ A team's **icon and colour** work as a pipe's: an icon (from the same choices) o
 the first letter of its name without one; the colour is one of Outline's palette or any other. Its admins change them
 from the avatar at the top of the team's page, or in its settings.
 
+**Overview** (a tab of a space's page, for its members): how each pipe is going and how much work each person holds.
+- *Pipes*: for each pipe, its tasks still open, overdue, blocked, due within 7 days and done in the last 90 days, a
+  progress bar, the points left and the next due date.
+- *Workload*: for each member (busiest first, then the tasks with no owner), the open tasks overdue, due this week and
+  each of the five next ones (shaded by how many), due later and with no due date, with their estimated time.
+- The pipes counted are chosen by ticking them, remembered in the browser. Also over the API
+  (`GET /api/v1/spaces/{id}/portfolio`) and for AI agents (`get_portfolio`, without confidential pipes).
+
 ## Pipes
 
 Pipes are extended kanban boards with drag and drop. Each column belongs to a generic state — *Backlog, Ready to
@@ -382,6 +390,10 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   handed to it, a comment on one — and lets Claude answer with a comment. Without Claude Code, **the instance's AI
   can answer for the agent** (an option of each person): a comment — an answer, or its questions — when a task is
   handed to the agent or someone comments on one. See [MCP.md](MCP.md).
+- **n8n** — the `n8n-nodes-taskspipes` community node (in `integrations/n8n`): a *TasksPipes* node creates, changes,
+  moves, comments, finds and lists tasks, and reads spaces, their overview and pipes; a *TasksPipes Trigger* starts a
+  workflow on a pipe's events, making its webhook when the workflow is activated (and deleting it when deactivated),
+  and checks every delivery's signature. It connects with an access token (read and write).
 - **Webhooks** (*a pipe's page › Webhooks*, members of its space) — task events of the pipe are POSTed as JSON to an
   https address: task created, moved (column or pipe), given an owner, commented, done — and, in pipes in sprints, a
   sprint started (its points committed) or closed (its report: points done, carried over, the velocity it leads to).

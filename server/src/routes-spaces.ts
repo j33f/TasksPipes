@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { one, query, tx } from "./db.js";
 import { bad, notFound } from "./errors.js";
 import { SPACE_NAME, TASK_SELECT } from "./access.js";
+import { spacePortfolio } from "./portfolio.js";
 import { type Req, uuid, optUuid, text, color, icon, getSpace, presentTask, presentPipe, PIPE_COUNTS, ensureUser, assertSignedInOnce, requireTeamAdmin, assertAdminRemains } from "./routes-shared.js";
 
 export async function spaceRoutes(app: FastifyInstance) {
@@ -110,6 +111,14 @@ export async function spaceRoutes(app: FastifyInstance) {
       pipes: pipes.rows.map(presentPipe),
       incoming: incoming ? incoming.rows.map(presentTask) : null,
     };
+  });
+
+  // The overview of a space: its pipes' progress and its members' workload (members only).
+  app.get<{ Params: { id: string }; Querystring: { pipes?: string; exclude?: string } }>("/spaces/:id/portfolio", async function getSpacesPortfolio(req) {
+    const s = await getSpace(uuid(req.params.id, "Space"), me(req));
+    if (!s?.my_role) throw notFound("Space not found");
+    const ids = (v?: string) => (v ? String(v).split(",").slice(0, 200).map((x) => uuid(x.trim(), "Pipe")) : null);
+    return spacePortfolio(s.id, { pipeIds: ids(req.query.pipes), exclude: ids(req.query.exclude) });
   });
 
   app.patch("/spaces/:id", async function patchSpaces(req: Req) {

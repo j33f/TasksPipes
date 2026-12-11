@@ -464,13 +464,32 @@ function buildServer(app: FastifyInstance, c: Caller) {
         call(app, c, "GET", `/spaces/${spaceId}`),
         call(app, c, "GET", `/spaces/${spaceId}/labels`).catch(() => []),
       ]);
-      const pipes = (s.pipes ?? []).filter((p: Json) => !p.archivedAt && !secretPipe(p.kind));
+      const pipes = (s.pipes ?? []).filter((p: Json) => !p.archived && !secretPipe(p.kind));
       return {
         id: s.id, name: s.name, kind: s.kind,
         pipes: pipes.map((p: Json) => ({ id: p.id, name: p.name, kind: p.kind })),
         members: (s.members ?? []).filter((m: Json) => !m.disabled).map((m: Json) => ({ id: m.id, name: m.name, role: m.role })),
         labels: (labels ?? []).map((l: Json) => ({ id: l.id, name: l.name })),
       };
+    })
+  );
+
+  server.registerTool(
+    "get_portfolio",
+    {
+      title: "Get the overview of a space",
+      description: "The overview of a space you are a member of: for each pipe, its tasks open, overdue, blocked, due within 7 days and done (last 90 days), its points and next due date; and the workload of each member (and of nobody): open tasks and estimated minutes overdue, due each week from the current one (weeks: their Mondays), later, and with no due date. pipeIds: only those pipes of the space.",
+      inputSchema: z.object({ spaceId: id, pipeIds: z.array(id).max(200).optional() }),
+      annotations: read,
+    },
+    run(async function getPortfolioTool({ spaceId, pipeIds }) {
+      if (!allowedSpace(c, spaceId)) throw new ToolError("Space not found");
+      const s = await call(app, c, "GET", `/spaces/${spaceId}`);
+      const open = (s.pipes ?? []).filter((p: Json) => !p.archived && !secretPipe(p.kind)).map((p: Json) => p.id as string);
+      const ids = pipeIds?.length ? pipeIds.filter((x: string) => open.includes(x)) : open;
+      if (!ids.length) return { info: "No pipe to show in this space." };
+      const r = await call(app, c, "GET", `/spaces/${spaceId}/portfolio?pipes=${ids.join(",")}`);
+      return { today: r.today, pipes: r.stats, workload: r.workload };
     })
   );
 

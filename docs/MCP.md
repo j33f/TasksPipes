@@ -82,6 +82,7 @@ agent is told to ask you for it rather than claim it was done.
 | `docs_contents`, `read_docs` | The documentation of the version running (how TasksPipes works), by section or by a few words | — |
 | `list_spaces`, `get_space` | Your spaces, their pipes, members and labels | — |
 | `get_pipe` | A pipe: its columns (with their status), the task types it offers and their fields, its tasks | — |
+| `get_portfolio` | The overview of a space: each pipe's open, overdue, blocked and done tasks, and each member's workload week by week | — |
 | `get_sprints` | The sprints of a pipe in sprints, its velocity, the points left and the end they point to | — |
 | `my_tasks` | Your tasks still to do | — |
 | `agent_tasks` | The tasks you handed to the agent ("<your name> (MCP)"), still to do | — |
