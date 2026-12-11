@@ -5,6 +5,7 @@
  * administrator making it, or every administrator, unable to sign in is refused. Every change is recorded.
  */
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { samlUrls } from "./saml.js";
 import { config } from "./config.js";
 import { loadSettings, query, tx, type Row } from "./db.js";
 import { bad } from "./errors.js";
@@ -216,6 +217,9 @@ export async function settingsRoutes(app: FastifyInstance) {
     settings: presentSettings(),
     oauthRedirect: `${config.appUrl}/auth/outline/callback`,
     oidcRedirect: `${config.appUrl}/auth/oidc/callback`,
+    // What to give the identity provider for SAML sign-in and SCIM provisioning.
+    saml: { metadata: samlUrls().entityId, acs: samlUrls().acs },
+    scimUrl: `${config.appUrl}/scim/v2`,
   }));
 
   app.put("/admin/settings", rateLimited(LIMITS.adminSettings), async function putAdminSettings(req: Req) {

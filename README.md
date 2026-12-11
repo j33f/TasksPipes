@@ -41,6 +41,8 @@ follows Outline's look and feel.
   invite the colleagues who have not signed in yet, and send them tasks or build teams with them once they have.
 - **Any Outline server** — sign in with the instance's Outline server in one click (OAuth), or type the address of
   yours; it is then remembered in your browser, and you can switch between several servers.
+- **Company sign-in and provisioning** — OpenID Connect or SAML 2.0 (Okta, Entra ID, Google Workspace…), and SCIM 2.0
+  so that the identity provider creates and deactivates accounts and makes teams of its groups.
 - **Without Outline too** — anyone can create an account with just an e-mail address and a display name, sign in
   with links sent by e-mail (optionally with two-factor authentication) and set a profile picture.
 - **Invitations and connections** — invite people by e-mail (trainers, clients, partners…): a new person gets a

@@ -13,6 +13,8 @@ import { V1, tokenUser } from "./api.js";
 import { verifyTotp } from "./totp.js";
 import { decrypt, encrypt, hash } from "./crypto-box.js";
 import { emailDomainAllowed } from "./settings.js";
+import { samlEnabled } from "./saml.js";
+import { setting } from "./settings-store.js";
 
 export { decrypt, encrypt, hash };
 import { localeOf, tr, type Locale } from "./i18n.js";
@@ -557,6 +559,8 @@ async function auth(app: FastifyInstance) {
       signup: config.allowEmailSignup && mailEnabled(),
       // Company sign-in (OpenID Connect): the button's label.
       oidc: config.oidc.enabled ? { name: config.oidc.name } : null,
+      // The same with SAML.
+      saml: samlEnabled() ? { name: setting<string>("saml.name") } : null,
     };
   });
 

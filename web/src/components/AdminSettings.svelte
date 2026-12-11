@@ -6,7 +6,7 @@
 
 
   let settings = $state<Setting[]>([]);
-  let redirects = $state<{ oauthRedirect: string; oidcRedirect: string } | null>(null);
+  let redirects = $state<{ oauthRedirect: string; oidcRedirect: string; saml?: { metadata: string; acs: string }; scimUrl?: string } | null>(null);
   /** Values being edited, by key (lists as text, one per line). */
   let draft = $state<Record<string, unknown>>({});
   let busy = $state<string | null>(null);
@@ -17,7 +17,7 @@
 
   async function load() {
     try {
-      const r = await api.get<{ settings: Setting[]; oauthRedirect: string; oidcRedirect: string }>("/admin/settings");
+      const r = await api.get<{ settings: Setting[]; oauthRedirect: string; oidcRedirect: string; saml?: { metadata: string; acs: string }; scimUrl?: string }>("/admin/settings");
       settings = r.settings;
       redirects = r;
       draft = toDraft(r.settings);
@@ -146,6 +146,13 @@
       <p class="small muted">{t(section.intro)}</p>
       {#if section.id === "outlineOauth" && redirects}<code class="redirect">{redirects.oauthRedirect}</code>{/if}
       {#if section.id === "oidc" && redirects}<code class="redirect">{redirects.oidcRedirect}</code>{/if}
+      {#if section.id === "saml" && redirects?.saml}
+        <dl class="sso-urls">
+          <dt>{t("Entity ID and metadata")}</dt><dd><code>{redirects.saml.metadata}</code></dd>
+          <dt>{t("Reply URL (ACS)")}</dt><dd><code>{redirects.saml.acs}</code></dd>
+        </dl>
+      {/if}
+      {#if section.id === "scim" && redirects?.scimUrl}<code class="redirect">{redirects.scimUrl}</code>{/if}
       {#each list.filter((x) => SHOWN_WHEN[x.key]?.(draft) ?? true) as s (s.key)}
         {@const [label, hint] = LABELS[s.key] ?? [s.key]}
         <div class="field">
@@ -211,4 +218,7 @@
   .row { display: flex; gap: 8px; align-items: center; }
   .row .input { flex: 1; }
   .redirect { display: block; font-size: 13px; margin: 4px 0 8px; word-break: break-all; }
+  .sso-urls { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin: 4px 0 8px; font-size: 13px; }
+  .sso-urls dt { color: var(--text-secondary); }
+  .sso-urls dd { margin: 0; word-break: break-all; }
 </style>

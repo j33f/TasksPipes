@@ -3,7 +3,7 @@
 /** One setting of the instance, as the server shows it (a secret's value never comes back). */
 export interface Setting {
   key: string;
-  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "push" | "updates" | "mcp" | "ai";
+  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "saml" | "scim" | "push" | "updates" | "mcp" | "ai";
   kind: "string" | "url" | "bool" | "int" | "list" | "secret";
   locked: boolean;
   env: string;
@@ -42,6 +42,13 @@ export const LABELS: Record<string, [string, string?]> = {
   "oidc.name": ["Button label", "Shown as “Continue with …”"],
   "oidc.scopes": ["Scopes"],
   "oidc.allowedDomains": ["E-mail domains allowed (optional)", "One per line; empty: every domain"],
+  "saml.enabled": ["SAML sign-in is on"],
+  "saml.entryPoint": ["Sign-in URL of the identity provider", "Its SAML 2.0 single sign-on URL (HTTP-Redirect)"],
+  "saml.idpIssuer": ["Entity ID of the identity provider (optional)", "Checked when set"],
+  "saml.idpCert": ["Signing certificate of the identity provider", "Paste it whole (PEM or base64); several separated by commas"],
+  "saml.name": ["Button label", "Shown as “Continue with …”"],
+  "saml.allowedDomains": ["E-mail domains allowed (optional)", "One per line; empty: every domain"],
+  "scim.token": ["SCIM token", "The bearer token the identity provider sends; empty: provisioning off"],
   "push.vapidPublicKey": ["Public key (VAPID)", "base64url; generate a pair below, or leave empty to derive one from the app's secret"],
   "push.vapidPrivateKey": ["Private key (VAPID)"],
   "push.vapidSubject": ["Contact for push services", "A mailto: or https: address; defaults to the app's address"],
@@ -77,6 +84,14 @@ export const SECTIONS: { id: Setting["section"]; title: string; intro: string }[
   { id: "outlineOauth", title: "Outline OAuth", intro: "Sign-in with Outline in one click: create an application in Outline › Settings › Applications with this redirect URL." },
   { id: "signin", title: "Accounts without Outline", intro: "Accounts that sign in with links sent by e-mail." },
   { id: "oidc", title: "Company sign-in (OpenID Connect)", intro: "Any OpenID Connect provider (Keycloak, Okta, Entra ID…): register a confidential client with this redirect URL." },
+  {
+    id: "saml", title: "Company sign-in (SAML 2.0)",
+    intro: "Okta, Entra ID, Google Workspace, ADFS… Give the identity provider these addresses (or the metadata), with a persistent or e-mail NameID and the email and displayName attributes.",
+  },
+  {
+    id: "scim", title: "Provisioning (SCIM 2.0)",
+    intro: "The identity provider creates and deactivates accounts, and makes teams of its groups. Give it this URL and a long random token (openssl rand -hex 32).",
+  },
   { id: "push", title: "Push notifications", intro: "Notifications on people's devices, next to e-mail. Without a key pair, one is derived from the app's secret." },
   { id: "updates", title: "Updates", intro: "New versions of TasksPipes, published on GitHub." },
   {

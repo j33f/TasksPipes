@@ -108,7 +108,7 @@ The e-mail, Outline and sign-in settings below can also be managed in the app, b
 (*Administration › Settings*). A variable set here (and not empty) wins and shows locked there; leave it out to manage
 the setting in the app. Those settings are: `SMTP_*`, `MAIL_FROM`, `OUTLINE_ENABLED`, `OUTLINE_URL`, `OUTLINE_API_URL`,
 `OUTLINE_ALLOWED_HOSTS`, `OUTLINE_ALLOW_PRIVATE`, `OUTLINE_TEAM_ID`, `ALLOW_API_KEY_LOGIN`, `OUTLINE_OAUTH_*`,
-`ALLOW_EMAIL_SIGNUP`, `ALLOW_EMAIL_INVITATIONS`, `EMAIL_DOMAINS` and `OIDC_*`.
+`ALLOW_EMAIL_SIGNUP`, `ALLOW_EMAIL_INVITATIONS`, `EMAIL_DOMAINS`, `OIDC_*`, `SAML_*` and `SCIM_TOKEN`.
 
 | Variable | Purpose |
 | --- | --- |
@@ -126,6 +126,10 @@ the setting in the app. Those settings are: `SMTP_*`, `MAIL_FROM`, `OUTLINE_ENAB
 | `OIDC_SCOPES` | Scopes asked. Default: `openid email profile`. |
 | `OIDC_ALLOWED_DOMAINS` | Comma-separated e-mail domains allowed to sign in this way (all by default). |
 | `OIDC_ENABLED` | `false` turns company sign-in off while keeping its settings. |
+| `SAML_ENTRY_POINT`, `SAML_IDP_CERT` | Company sign-in with SAML 2.0: the provider's single sign-on URL and its signing certificate (PEM or base64, several separated by commas). Off without them. See [Company sign-in with SAML](#company-sign-in-with-saml). |
+| `SAML_IDP_ISSUER` | Optional: the provider's entity ID, checked in its answers. |
+| `SAML_NAME`, `SAML_ALLOWED_DOMAINS`, `SAML_ENABLED` | Button label (default `SSO`), e-mail domains allowed (all by default), `false` to turn it off while keeping its settings. |
+| `SCIM_TOKEN` | Turns [SCIM provisioning](#provisioning-with-scim) on: the bearer token the identity provider sends (`openssl rand -hex 32`). |
 | `ALLOW_API_KEY_LOGIN` | `true` (default) lets people sign in with a personal Outline API key. |
 | `OUTLINE_TEAM_ID` | Optional: only accept accounts of one workspace of the server set in `OUTLINE_URL`. |
 | `OUTLINE_ALLOWED_HOSTS` | Outline servers people may type on the sign-in page (comma-separated, `*.example.com` allowed). Empty: any public https server. |
@@ -220,6 +224,30 @@ is checked again when each connection opens, so a name that resolves elsewhere b
 rebinding) is refused too. Redirects are not followed. Use
 `OUTLINE_ALLOWED_HOSTS` to accept only some servers.
 
+## Company sign-in with SAML
+
+In the identity provider, create a SAML 2.0 application (*custom SAML app*, *enterprise application*…):
+
+- **Entity ID / audience**: `APP_URL/auth/saml/metadata` (the metadata is served there too, for providers that read it);
+- **Reply URL / ACS**: `APP_URL/auth/saml/acs` (HTTP-POST);
+- **NameID**: persistent, or the e-mail address (a transient one is refused: it changes at each sign-in);
+- **attributes**: `email` and `displayName` (or `firstName` and `lastName`); the usual names of Entra ID, Google and
+  ADFS are understood too;
+- sign the assertion (the response may be signed too), with SHA-256.
+
+Then set its single sign-on URL and signing certificate in *Administration › Settings › Company sign-in (SAML 2.0)*
+(or `SAML_ENTRY_POINT` and `SAML_IDP_CERT`). Sign-in is started from TasksPipes only (no tile in the provider's
+portal opening TasksPipes signed in): the answer must be for the request this browser made. With an `https://`
+`APP_URL`, the request rides in a `SameSite=None` cookie, so that it comes back with the provider's POST.
+
+## Provisioning with SCIM
+
+Set a token (`openssl rand -hex 32`) in *Administration › Settings › Provisioning (SCIM 2.0)* or `SCIM_TOKEN`, then
+in the identity provider's provisioning: base URL `APP_URL/scim/v2`, authentication *bearer token* (HTTP header),
+the token. Users (create, update, deactivate) and groups (push groups) are supported; `userName` is the e-mail
+address. Filters are `eq` on `userName`, `externalId`, `emails.value`, `displayName` or `id`; no bulk, sort or ETags.
+At most 600 requests a minute per address.
+
 ## E-mail accounts and invitations
 
 People without an Outline account sign in with one-time links sent by e-mail and can turn on two-factor
@@ -275,6 +303,8 @@ of the app, they share it. If Redis cannot be reached, requests go through and a
 | --- | --- | --- |
 | Sign-in with an API key, a sign-in link, a two-factor code or a passkey; asking for a sign-in link | 20 per 15 minutes each | address |
 | Outline OAuth sign-in | 30 per 15 minutes | address |
+| SAML sign-in (start, answer) | 30 per 15 minutes | address |
+| SCIM provisioning (`/scim/v2`) | 600 per minute | address |
 | Sign-up | 10 per hour | address |
 | Unsubscribe links | 20 per minute | address |
 | Two-factor settings (TOTP set up, on or off; passkey added or removed) | 10 per 15 minutes | person |
