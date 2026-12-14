@@ -1,0 +1,10 @@
+{
+  "url": "/tasks/{{parameters.taskId}}/comments",
+  "method": "POST",
+  "body": {
+    "body": "{{parameters.body}}"
+  },
+  "response": {
+    "output": "{{body}}"
+  }
+}

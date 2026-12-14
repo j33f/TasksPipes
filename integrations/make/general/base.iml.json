@@ -1,0 +1,17 @@
+{
+  "baseUrl": "{{replace(connection.url; \"/\\/+$/\"; \"\")}}/api/v1",
+  "headers": {
+    "Authorization": "Bearer {{connection.token}}",
+    "Accept": "application/json"
+  },
+  "response": {
+    "error": {
+      "message": "[{{statusCode}}] {{ifempty(body.error; 'TasksPipes did not answer as expected')}}"
+    }
+  },
+  "log": {
+    "sanitize": [
+      "request.headers.authorization"
+    ]
+  }
+}

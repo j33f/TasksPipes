@@ -1,0 +1,11 @@
+{
+  "url": "/me/tasks",
+  "method": "GET",
+  "response": {
+    "iterate": "{{body}}",
+    "output": {
+      "label": "{{item.key}} {{item.title}}",
+      "value": "{{item.id}}"
+    }
+  }
+}

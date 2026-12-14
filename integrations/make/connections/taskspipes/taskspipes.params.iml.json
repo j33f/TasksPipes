@@ -1,0 +1,16 @@
+[
+  {
+    "name": "url",
+    "type": "url",
+    "label": "TasksPipes address",
+    "required": true,
+    "help": "The address of your TasksPipes, e.g. `https://tasks.example.com`."
+  },
+  {
+    "name": "token",
+    "type": "password",
+    "label": "Access token",
+    "required": true,
+    "help": "Made in TasksPipes, *Settings › Access tokens*, with **Read and write** access."
+  }
+]

@@ -1,0 +1,15 @@
+[
+  {
+    "name": "taskId",
+    "type": "text",
+    "label": "Task ID",
+    "required": true
+  },
+  {
+    "name": "body",
+    "type": "text",
+    "label": "Comment",
+    "multiline": true,
+    "required": true
+  }
+]

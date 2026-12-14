@@ -12,3 +12,6 @@ backups/
 
 # Archify diagrams and code analysis (local)
 .archify/
+
+# Zapier CLI link to the registered integration (integrations/zapier)
+.zapierapprc

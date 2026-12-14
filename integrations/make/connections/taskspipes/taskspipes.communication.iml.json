@@ -1,0 +1,20 @@
+{
+  "url": "{{replace(parameters.url; \"/\\/+$/\"; \"\")}}/api/v1/me",
+  "headers": {
+    "Authorization": "Bearer {{parameters.token}}"
+  },
+  "response": {
+    "metadata": {
+      "type": "text",
+      "value": "{{body.user.name}}"
+    },
+    "error": {
+      "message": "[{{statusCode}}] {{ifempty(body.error; 'Wrong address or token')}}"
+    }
+  },
+  "log": {
+    "sanitize": [
+      "request.headers.authorization"
+    ]
+  }
+}

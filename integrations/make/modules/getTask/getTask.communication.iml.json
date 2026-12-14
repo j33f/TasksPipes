@@ -1,0 +1,7 @@
+{
+  "url": "/tasks/{{parameters.taskId}}",
+  "method": "GET",
+  "response": {
+    "output": "{{body}}"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "taskspipes-make",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TasksPipes for Make: the custom app's definition (makecomapp.json and its code files)",
+  "license": "BUSL-1.1",
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

@@ -1,0 +1,29 @@
+[
+  {
+    "url": "/spaces",
+    "method": "GET",
+    "response": {
+      "temp": {
+        "spaces": "{{body}}"
+      }
+    }
+  },
+  {
+    "repeat": {
+      "condition": "{{repeat.index < length(temp.spaces)}}",
+      "limit": 100
+    },
+    "url": "/spaces/{{get(temp.spaces; repeat.index + 1).id}}",
+    "method": "GET",
+    "response": {
+      "iterate": {
+        "container": "{{body.pipes}}",
+        "condition": "{{!item.archived}}"
+      },
+      "output": {
+        "label": "{{body.name}} › {{item.name}}",
+        "value": "{{item.id}}"
+      }
+    }
+  }
+]

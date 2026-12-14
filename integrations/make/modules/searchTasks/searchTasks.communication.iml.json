@@ -1,0 +1,13 @@
+{
+  "url": "/search",
+  "method": "GET",
+  "qs": {
+    "q": "{{parameters.q}}",
+    "status": "{{parameters.status}}"
+  },
+  "response": {
+    "iterate": "{{body}}",
+    "output": "{{item}}",
+    "limit": "{{parameters.limit}}"
+  }
+}

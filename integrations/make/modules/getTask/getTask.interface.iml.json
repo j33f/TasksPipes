@@ -1,0 +1,67 @@
+[
+  {
+    "name": "id",
+    "type": "text",
+    "label": "ID"
+  },
+  {
+    "name": "key",
+    "type": "text",
+    "label": "Key (TP-123)"
+  },
+  {
+    "name": "number",
+    "type": "uinteger",
+    "label": "Number"
+  },
+  {
+    "name": "title",
+    "type": "text",
+    "label": "Title"
+  },
+  {
+    "name": "description",
+    "type": "text",
+    "label": "Description"
+  },
+  {
+    "name": "status",
+    "type": "text",
+    "label": "Status"
+  },
+  {
+    "name": "stage",
+    "type": "text",
+    "label": "Column ID"
+  },
+  {
+    "name": "pipeId",
+    "type": "text",
+    "label": "Pipe ID"
+  },
+  {
+    "name": "startDate",
+    "type": "date",
+    "label": "Start date"
+  },
+  {
+    "name": "dueDate",
+    "type": "date",
+    "label": "Due date"
+  },
+  {
+    "name": "priority",
+    "type": "uinteger",
+    "label": "Priority"
+  },
+  {
+    "name": "points",
+    "type": "uinteger",
+    "label": "Points"
+  },
+  {
+    "name": "url",
+    "type": "url",
+    "label": "Link"
+  }
+]

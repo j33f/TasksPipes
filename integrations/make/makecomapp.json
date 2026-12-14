@@ -1,0 +1,178 @@
+{
+  "fileVersion": 1,
+  "generalCodeFiles": {
+    "base": "general/base.iml.json",
+    "common": "general/common.json",
+    "readme": "general/readme.md",
+    "groups": "general/groups.json"
+  },
+  "components": {
+    "connection": {
+      "taskspipes": {
+        "label": "TasksPipes",
+        "connectionType": "basic",
+        "codeFiles": {
+          "communication": "connections/taskspipes/taskspipes.communication.iml.json",
+          "params": "connections/taskspipes/taskspipes.params.iml.json"
+        }
+      }
+    },
+    "webhook": {
+      "pipeEvent": {
+        "label": "Pipe events",
+        "webhookType": "dedicated-attached",
+        "connection": "taskspipes",
+        "codeFiles": {
+          "communication": "webhooks/pipeEvent/pipeEvent.communication.iml.json",
+          "params": "webhooks/pipeEvent/pipeEvent.params.iml.json",
+          "attach": "webhooks/pipeEvent/pipeEvent.attach.iml.json",
+          "detach": "webhooks/pipeEvent/pipeEvent.detach.iml.json",
+          "update": "webhooks/pipeEvent/pipeEvent.update.iml.json"
+        }
+      }
+    },
+    "module": {
+      "watchPipeEvents": {
+        "label": "Watch Pipe Events",
+        "description": "Triggers at once when a task of a pipe is created, moved, given, commented or done, or a sprint starts or closes.",
+        "moduleType": "instant_trigger",
+        "connection": "taskspipes",
+        "webhook": "pipeEvent",
+        "codeFiles": {
+          "communication": "modules/watchPipeEvents/watchPipeEvents.communication.iml.json",
+          "static-params": "modules/watchPipeEvents/watchPipeEvents.static-params.iml.json",
+          "mappable-params": "modules/watchPipeEvents/watchPipeEvents.mappable-params.iml.json",
+          "interface": "modules/watchPipeEvents/watchPipeEvents.interface.iml.json",
+          "samples": "modules/watchPipeEvents/watchPipeEvents.samples.iml.json",
+          "scope": "modules/watchPipeEvents/watchPipeEvents.scope.iml.json"
+        }
+      },
+      "watchMyTasks": {
+        "label": "Watch My Tasks to Do",
+        "description": "Triggers when a task appears among your tasks to do.",
+        "moduleType": "trigger",
+        "connection": "taskspipes",
+        "codeFiles": {
+          "communication": "modules/watchMyTasks/watchMyTasks.communication.iml.json",
+          "static-params": "modules/watchMyTasks/watchMyTasks.static-params.iml.json",
+          "mappable-params": "modules/watchMyTasks/watchMyTasks.mappable-params.iml.json",
+          "interface": "modules/watchMyTasks/watchMyTasks.interface.iml.json",
+          "samples": "modules/watchMyTasks/watchMyTasks.samples.iml.json",
+          "scope": "modules/watchMyTasks/watchMyTasks.scope.iml.json",
+          "epoch": "modules/watchMyTasks/watchMyTasks.epoch.iml.json"
+        }
+      },
+      "createTask": {
+        "label": "Create a Task",
+        "description": "Creates a task in a pipe.",
+        "moduleType": "action",
+        "connection": "taskspipes",
+        "actionCrud": "create",
+        "codeFiles": {
+          "communication": "modules/createTask/createTask.communication.iml.json",
+          "static-params": "modules/createTask/createTask.static-params.iml.json",
+          "mappable-params": "modules/createTask/createTask.mappable-params.iml.json",
+          "interface": "modules/createTask/createTask.interface.iml.json",
+          "samples": "modules/createTask/createTask.samples.iml.json",
+          "scope": "modules/createTask/createTask.scope.iml.json"
+        }
+      },
+      "updateTask": {
+        "label": "Update a Task",
+        "description": "Changes a task's title, status, dates, priority, owner or other fields.",
+        "moduleType": "action",
+        "connection": "taskspipes",
+        "actionCrud": "update",
+        "codeFiles": {
+          "communication": "modules/updateTask/updateTask.communication.iml.json",
+          "static-params": "modules/updateTask/updateTask.static-params.iml.json",
+          "mappable-params": "modules/updateTask/updateTask.mappable-params.iml.json",
+          "interface": "modules/updateTask/updateTask.interface.iml.json",
+          "samples": "modules/updateTask/updateTask.samples.iml.json",
+          "scope": "modules/updateTask/updateTask.scope.iml.json"
+        }
+      },
+      "moveTask": {
+        "label": "Move a Task",
+        "description": "Moves a task to another pipe, in its first column or the one given.",
+        "moduleType": "action",
+        "connection": "taskspipes",
+        "actionCrud": "update",
+        "codeFiles": {
+          "communication": "modules/moveTask/moveTask.communication.iml.json",
+          "static-params": "modules/moveTask/moveTask.static-params.iml.json",
+          "mappable-params": "modules/moveTask/moveTask.mappable-params.iml.json",
+          "interface": "modules/moveTask/moveTask.interface.iml.json",
+          "samples": "modules/moveTask/moveTask.samples.iml.json",
+          "scope": "modules/moveTask/moveTask.scope.iml.json"
+        }
+      },
+      "addComment": {
+        "label": "Add a Comment",
+        "description": "Adds a comment to a task.",
+        "moduleType": "action",
+        "connection": "taskspipes",
+        "actionCrud": "create",
+        "codeFiles": {
+          "communication": "modules/addComment/addComment.communication.iml.json",
+          "static-params": "modules/addComment/addComment.static-params.iml.json",
+          "mappable-params": "modules/addComment/addComment.mappable-params.iml.json",
+          "interface": "modules/addComment/addComment.interface.iml.json",
+          "samples": "modules/addComment/addComment.samples.iml.json",
+          "scope": "modules/addComment/addComment.scope.iml.json"
+        }
+      },
+      "getTask": {
+        "label": "Get a Task",
+        "description": "Gets a task by its ID.",
+        "moduleType": "action",
+        "connection": "taskspipes",
+        "actionCrud": "read",
+        "codeFiles": {
+          "communication": "modules/getTask/getTask.communication.iml.json",
+          "static-params": "modules/getTask/getTask.static-params.iml.json",
+          "mappable-params": "modules/getTask/getTask.mappable-params.iml.json",
+          "interface": "modules/getTask/getTask.interface.iml.json",
+          "samples": "modules/getTask/getTask.samples.iml.json",
+          "scope": "modules/getTask/getTask.scope.iml.json"
+        }
+      },
+      "searchTasks": {
+        "label": "Search Tasks",
+        "description": "Finds tasks by words, field values or number (TP-123).",
+        "moduleType": "search",
+        "connection": "taskspipes",
+        "codeFiles": {
+          "communication": "modules/searchTasks/searchTasks.communication.iml.json",
+          "static-params": "modules/searchTasks/searchTasks.static-params.iml.json",
+          "mappable-params": "modules/searchTasks/searchTasks.mappable-params.iml.json",
+          "interface": "modules/searchTasks/searchTasks.interface.iml.json",
+          "samples": "modules/searchTasks/searchTasks.samples.iml.json",
+          "scope": "modules/searchTasks/searchTasks.scope.iml.json"
+        }
+      }
+    },
+    "rpc": {
+      "listPipes": {
+        "label": "List pipes",
+        "connection": "taskspipes",
+        "codeFiles": {
+          "communication": "rpcs/listPipes/listPipes.communication.iml.json",
+          "params": "rpcs/listPipes/listPipes.params.iml.json"
+        }
+      }
+    },
+    "function": {}
+  },
+  "app": {
+    "name": "taskspipes",
+    "label": "TasksPipes",
+    "description": "Create, change, move and comment tasks, and start scenarios on a pipe's events.",
+    "theme": "#3AD984",
+    "language": "en",
+    "countries": [
+      "global"
+    ],
+    "audience": "global"
+  }
+}
