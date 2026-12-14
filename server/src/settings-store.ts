@@ -87,6 +87,11 @@ export const SETTINGS: SettingDef[] = [
   { key: "chat.slackSigningSecret", env: "SLACK_SIGNING_SECRET", kind: "secret", section: "chat", default: "" },
   { key: "chat.slackBotToken", env: "SLACK_BOT_TOKEN", kind: "secret", section: "chat", default: "" },
   { key: "chat.mattermostTokens", env: "MATTERMOST_COMMAND_TOKENS", kind: "secret", section: "chat", default: "" },
+  // Microsoft Teams (teams.ts): the bot's Microsoft Entra app ID and client secret, and its tenant for a
+  // single-tenant bot (empty: a multi-tenant one). Both the ID and the secret: on.
+  { key: "chat.teamsAppId", env: "TEAMS_APP_ID", kind: "string", section: "chat", default: "" },
+  { key: "chat.teamsAppPassword", env: "TEAMS_APP_PASSWORD", kind: "secret", section: "chat", default: "" },
+  { key: "chat.teamsTenantId", env: "TEAMS_TENANT_ID", kind: "string", section: "chat", default: "" },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find((d) => d.key === key);

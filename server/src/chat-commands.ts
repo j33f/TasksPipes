@@ -1,7 +1,7 @@
 /**
- * Chat commands: Slack and Mattermost, both ways. People type /taskspipes in the chat to create a task, list theirs,
- * show one (TP-123) or finish it; on Slack, a message shortcut makes a task of a message (a form), and links to
- * tasks get a preview. A chat account is linked once to a TasksPipes account, through a link the command gives.
+ * Chat commands: Slack, Mattermost and Microsoft Teams (teams.ts), both ways. People type /taskspipes in the chat (or
+ * write to the bot, in Teams) to create a task, list theirs, show one (TP-123) or finish it; on Slack and Teams, a
+ * message action makes a task of a message (a form), and links to tasks get a preview. A chat account is linked once to a TasksPipes account, through a link the command gives.
  *
  * What a command does goes through the app's own routes, as the linked person (app.inject, internal header: see
  * auth.ts), with every check of the app. Confidential tasks show only their number in the chat.
@@ -18,7 +18,7 @@ import { pipeTypeById } from "./pipeTypes.js";
 import { taskNumber } from "./search.js";
 import { setting } from "./settings-store.js";
 
-export type ChatProvider = "slack" | "mattermost";
+export type ChatProvider = "slack" | "mattermost" | "teams";
 /** Who typed the command, as the chat tells it. */
 export interface ChatUser {
   provider: ChatProvider;
@@ -53,7 +53,7 @@ export function readLinkToken(token: unknown, now = Date.now()): ChatUser | null
   if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
   try {
     const v = JSON.parse(Buffer.from(data, "base64url").toString("utf8"));
-    if (typeof v.e !== "number" || v.e < now || !["slack", "mattermost"].includes(v.p)) return null;
+    if (typeof v.e !== "number" || v.e < now || !["slack", "mattermost", "teams"].includes(v.p)) return null;
     return { provider: v.p, workspace: String(v.w), externalId: String(v.u), name: String(v.n ?? "") };
   } catch {
     return null;
@@ -213,8 +213,11 @@ export async function finishFromChat(app: FastifyInstance, p: Person, t: Row): P
   return cardOf((await taskById(t.id, p))!, p);
 }
 
-/** Runs a command for whoever typed it: a link to link the account first when it is not. */
-export async function runCommand(app: FastifyInstance, u: ChatUser, text: string): Promise<Reply> {
+/**
+ * Runs a command for whoever typed it: a link to link the account first when it is not. The prefix is how commands
+ * are typed in that chat, for the help ("/taskspipes " for slash commands, nothing in a chat with a bot).
+ */
+export async function runCommand(app: FastifyInstance, u: ChatUser, text: string, prefix = "/taskspipes "): Promise<Reply> {
   const p = await linkedPerson(u);
   const lang = p?.lang ?? langOf(setting("instance.locale"));
   if (!p) {
@@ -247,21 +250,21 @@ export async function runCommand(app: FastifyInstance, u: ChatUser, text: string
         await query(`DELETE FROM chat_accounts WHERE provider = $1 AND workspace = $2 AND external_id = $3`, [u.provider, u.workspace, u.externalId]);
         return { text: tr(lang, "This chat account is no longer linked to TasksPipes.") };
       default:
-        return { text: helpText(lang) };
+        return { text: helpText(lang, prefix) };
     }
   } catch (err) {
     return { text: tr(lang, "That did not work: {error}", { error: (err as Error).message }) };
   }
 }
 
-export const helpText = (lang: Locale) =>
+export const helpText = (lang: Locale, prefix = "/taskspipes ") =>
   [
     tr(lang, "TasksPipes commands:"),
-    `• /taskspipes new ${tr(lang, "<title>")} — ${tr(lang, "a task in your Personal pipe")}`,
-    `• /taskspipes mine — ${tr(lang, "your tasks to do")}`,
-    `• /taskspipes ${TASK_KEY_PREFIX}-123 — ${tr(lang, "show a task")}`,
-    `• /taskspipes done ${TASK_KEY_PREFIX}-123 — ${tr(lang, "finish a task")}`,
-    `• /taskspipes unlink — ${tr(lang, "unlink this chat account")}`,
+    `• ${prefix}new ${tr(lang, "<title>")} — ${tr(lang, "a task in your Personal pipe")}`,
+    `• ${prefix}mine — ${tr(lang, "your tasks to do")}`,
+    `• ${prefix}${TASK_KEY_PREFIX}-123 — ${tr(lang, "show a task")}`,
+    `• ${prefix}done ${TASK_KEY_PREFIX}-123 — ${tr(lang, "finish a task")}`,
+    `• ${prefix}unlink — ${tr(lang, "unlink this chat account")}`,
   ].join("\n");
 
 // ----- Rendering ----------------------------------------------------------------------------------------------------

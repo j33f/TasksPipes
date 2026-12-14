@@ -15,6 +15,7 @@ import { closeUserConnections } from "./realtime.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
 import { localeOf, tr } from "./i18n.js";
 import { generateVapidKeys } from "./push.js";
+import { teamsPackage } from "./teams.js";
 import { aiConfig, complete, listModels } from "./ai.js";
 import { SETTINGS, lockedSetting, setting, settingDef, storedSetting, type SettingDef } from "./settings-store.js";
 
@@ -226,8 +227,15 @@ export async function settingsRoutes(app: FastifyInstance) {
       slackInteractions: `${config.appUrl}/integrations/slack/interactions`,
       slackEvents: `${config.appUrl}/integrations/slack/events`,
       mattermostCommands: `${config.appUrl}/integrations/mattermost/commands`,
+      teamsMessages: `${config.appUrl}/integrations/teams/messages`,
     },
   }));
+
+  // The Teams app package (teams.ts) to upload in Teams or its admin center, once the bot's app ID is set.
+  app.get("/admin/settings/teams-app", async function getAdminTeamsApp(_req, reply) {
+    if (!setting<string>("chat.teamsAppId")) throw bad("Set the Teams bot's app ID first");
+    return reply.header("content-type", "application/zip").header("content-disposition", 'attachment; filename="taskspipes-teams.zip"').send(teamsPackage());
+  });
 
   app.put("/admin/settings", rateLimited(LIMITS.adminSettings), async function putAdminSettings(req: Req) {
     const changes = cleanChanges(req.body?.settings);
