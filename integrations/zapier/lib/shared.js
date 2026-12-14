@@ -6,8 +6,15 @@
 "use strict";
 const { createHmac, timingSafeEqual } = require("node:crypto");
 
+/** An address without the slashes it ends with (no regular expression: nothing to slow down on many slashes). */
+function trimSlashes(url) {
+  let s = String(url ?? "").trim();
+  while (s.endsWith("/")) s = s.slice(0, -1);
+  return s;
+}
+
 /** The /api/v1 address of an instance, whatever slashes the connection's address ends with. */
-const apiBase = (url) => `${String(url ?? "").trim().replace(/\/+$/, "")}/api/v1`;
+const apiBase = (url) => `${trimSlashes(url)}/api/v1`;
 
 /** The events a pipe's webhook can send. */
 const EVENTS = {
@@ -47,4 +54,4 @@ function header(headers, name) {
   return undefined;
 }
 
-module.exports = { apiBase, EVENTS, taskFields, signedBy, header };
+module.exports = { apiBase, trimSlashes, EVENTS, taskFields, signedBy, header };
