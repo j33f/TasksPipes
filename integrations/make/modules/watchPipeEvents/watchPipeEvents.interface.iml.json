@@ -1,0 +1,180 @@
+[
+  {
+    "name": "id",
+    "type": "text",
+    "label": "Delivery ID"
+  },
+  {
+    "name": "event",
+    "type": "text",
+    "label": "Event"
+  },
+  {
+    "name": "occurredAt",
+    "type": "date",
+    "label": "Occurred at"
+  },
+  {
+    "name": "pipe",
+    "type": "collection",
+    "label": "Pipe",
+    "spec": [
+      {
+        "name": "id",
+        "type": "text",
+        "label": "ID"
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "label": "Name"
+      }
+    ]
+  },
+  {
+    "name": "task",
+    "type": "collection",
+    "label": "Task",
+    "spec": [
+      {
+        "name": "id",
+        "type": "text",
+        "label": "ID"
+      },
+      {
+        "name": "key",
+        "type": "text",
+        "label": "Key (TP-123)"
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "label": "Status"
+      },
+      {
+        "name": "column",
+        "type": "text",
+        "label": "Column"
+      },
+      {
+        "name": "owner",
+        "type": "collection",
+        "label": "Owner",
+        "spec": [
+          {
+            "name": "id",
+            "type": "text",
+            "label": "ID"
+          },
+          {
+            "name": "name",
+            "type": "text",
+            "label": "Name"
+          }
+        ]
+      },
+      {
+        "name": "startDate",
+        "type": "date",
+        "label": "Start date"
+      },
+      {
+        "name": "dueDate",
+        "type": "date",
+        "label": "Due date"
+      },
+      {
+        "name": "priority",
+        "type": "uinteger",
+        "label": "Priority"
+      },
+      {
+        "name": "points",
+        "type": "uinteger",
+        "label": "Points"
+      },
+      {
+        "name": "labels",
+        "type": "array",
+        "label": "Labels",
+        "spec": {
+          "type": "text"
+        }
+      },
+      {
+        "name": "url",
+        "type": "url",
+        "label": "Link"
+      }
+    ]
+  },
+  {
+    "name": "actor",
+    "type": "collection",
+    "label": "Done by",
+    "spec": [
+      {
+        "name": "id",
+        "type": "text",
+        "label": "ID"
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "label": "Name"
+      }
+    ]
+  },
+  {
+    "name": "comment",
+    "type": "text",
+    "label": "Comment"
+  },
+  {
+    "name": "sprint",
+    "type": "collection",
+    "label": "Sprint",
+    "spec": [
+      {
+        "name": "id",
+        "type": "text",
+        "label": "ID"
+      },
+      {
+        "name": "number",
+        "type": "uinteger",
+        "label": "Number"
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "label": "Name"
+      },
+      {
+        "name": "goal",
+        "type": "text",
+        "label": "Goal"
+      },
+      {
+        "name": "startsOn",
+        "type": "date",
+        "label": "Starts on"
+      },
+      {
+        "name": "endsOn",
+        "type": "date",
+        "label": "Ends on"
+      },
+      {
+        "name": "url",
+        "type": "url",
+        "label": "Link"
+      }
+    ]
+  }
+]

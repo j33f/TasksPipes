@@ -1,0 +1,85 @@
+[
+  {
+    "name": "pipeId",
+    "type": "select",
+    "label": "Pipe",
+    "required": true,
+    "options": "rpc://listPipes"
+  },
+  {
+    "name": "title",
+    "type": "text",
+    "label": "Title",
+    "required": true
+  },
+  {
+    "name": "description",
+    "type": "text",
+    "label": "Description",
+    "multiline": true
+  },
+  {
+    "name": "stage",
+    "type": "text",
+    "label": "Column",
+    "help": "A column ID of the pipe; its first column when empty."
+  },
+  {
+    "name": "startDate",
+    "type": "date",
+    "label": "Start date",
+    "time": false
+  },
+  {
+    "name": "dueDate",
+    "type": "date",
+    "label": "Due date",
+    "time": false
+  },
+  {
+    "name": "priority",
+    "type": "select",
+    "label": "Priority",
+    "options": [
+      {
+        "label": "Urgent",
+        "value": 1
+      },
+      {
+        "label": "High",
+        "value": 2
+      },
+      {
+        "label": "Medium",
+        "value": 3
+      },
+      {
+        "label": "Low",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "points",
+    "type": "uinteger",
+    "label": "Points",
+    "help": "0 1 2 3 5 8 13 21 40 100 (Sprint pipes)."
+  },
+  {
+    "name": "estimateMinutes",
+    "type": "uinteger",
+    "label": "Estimate (minutes)"
+  },
+  {
+    "name": "assigneeId",
+    "type": "text",
+    "label": "Owner ID",
+    "help": "A member of the team space."
+  },
+  {
+    "name": "taskType",
+    "type": "text",
+    "label": "Task type",
+    "help": "One the pipe offers."
+  }
+]

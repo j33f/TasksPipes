@@ -1,0 +1,21 @@
+[
+  {
+    "name": "taskId",
+    "type": "text",
+    "label": "Task ID",
+    "required": true
+  },
+  {
+    "name": "pipeId",
+    "type": "select",
+    "label": "To pipe",
+    "required": true,
+    "options": "rpc://listPipes"
+  },
+  {
+    "name": "stage",
+    "type": "text",
+    "label": "Column",
+    "help": "A column ID of the target pipe; its first column when empty."
+  }
+]

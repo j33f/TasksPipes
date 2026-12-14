@@ -1,0 +1,22 @@
+[
+  {
+    "url": "/tasks/{{parameters.taskId}}/move",
+    "method": "POST",
+    "body": {
+      "pipeId": "{{parameters.pipeId}}",
+      "stage": "{{parameters.stage}}"
+    },
+    "response": {
+      "temp": {
+        "id": "{{parameters.taskId}}"
+      }
+    }
+  },
+  {
+    "url": "/tasks/{{temp.id}}",
+    "method": "GET",
+    "response": {
+      "output": "{{body}}"
+    }
+  }
+]

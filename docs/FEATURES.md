@@ -407,6 +407,10 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   moves, comments, finds and lists tasks, and reads spaces, their overview and pipes; a *TasksPipes Trigger* starts a
   workflow on a pipe's events, making its webhook when the workflow is activated (and deleting it when deactivated),
   and checks every delivery's signature. It connects with an access token (read and write).
+- **Zapier and Make** — apps in `integrations/zapier` and `integrations/make`, with the same access token: an instant
+  trigger on a pipe's events (the pipe's webhook is made when the Zap or scenario is turned on, and deleted with it;
+  Zapier checks every delivery's signature), a trigger on one's tasks to do, and actions to create, change, move,
+  comment and find tasks. A pipe is chosen from a list of the pipes of one's spaces.
 - **Webhooks** (*a pipe's page › Webhooks*, members of its space) — task events of the pipe are POSTed as JSON to an
   https address: task created, moved (column or pipe), given an owner, commented, done — and, in pipes in sprints, a
   sprint started (its points committed) or closed (its report: points done, carried over, the velocity it leads to).

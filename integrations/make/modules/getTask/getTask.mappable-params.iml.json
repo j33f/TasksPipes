@@ -1,0 +1,8 @@
+[
+  {
+    "name": "taskId",
+    "type": "text",
+    "label": "Task ID",
+    "required": true
+  }
+]
