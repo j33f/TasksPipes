@@ -1,6 +1,6 @@
 /**
- * The routes of the chat commands (chat-commands.ts): what Slack and Mattermost call (/integrations/…), checked by
- * their signing secret or tokens, and the app's own (/api/chat-accounts) to link, list and unlink chat accounts.
+ * The routes of the chat commands (chat-commands.ts): what Slack, Mattermost and Teams call (/integrations/…), checked
+ * by their signing secret, tokens or the Bot Framework's token, and the app's own (/api/chat-accounts) to link, list and unlink chat accounts.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { query, type Row } from "./db.js";
@@ -14,6 +14,7 @@ import {
   readLinkToken, runCommand, slackApi, slackCard, slackReply, slackSigned, taskById, taskIdInUrl, type ChatUser, type Person,
 } from "./chat-commands.js";
 import { isConfidential } from "./access.js";
+import { fromBotFramework, teamsActivity } from "./teams.js";
 
 const form = (body: string) => Object.fromEntries(new URLSearchParams(body)) as Record<string, string>;
 const instanceLang = () => langOf(setting("instance.locale"));
@@ -199,6 +200,21 @@ export async function chatIntegrationRoutes(app: FastifyInstance) {
       return { ephemeral_text: tr(p.lang, "Task {key} is done.", { key: card.key }) };
     } catch (err) {
       return { ephemeral_text: tr(p.lang, "That did not work: {error}", { error: (err as Error).message }) };
+    }
+  });
+}
+
+/** What Microsoft Teams sends to the bot (teams.ts): JSON, checked by the Bot Framework's token. */
+export async function teamsRoutes(app: FastifyInstance) {
+  app.post("/integrations/teams/messages", rateLimited(LIMITS.chat), async function postTeamsMessages(req, reply) {
+    const activity = (req.body && typeof req.body === "object" ? req.body : {}) as Row;
+    if (!(await fromBotFramework(req.headers.authorization, activity))) return reply.code(401).send({ error: "Invalid token" });
+    try {
+      const body = await teamsActivity(app, activity, req.log);
+      return body ? reply.send(body) : reply.code(200).send();
+    } catch (err) {
+      req.log.warn({ err }, "Teams activity failed");
+      return reply.code(200).send();
     }
   });
 }

@@ -9,7 +9,7 @@
   let redirects = $state<{
     oauthRedirect: string; oidcRedirect: string;
     saml?: { metadata: string; acs: string }; scimUrl?: string;
-    chatUrls?: { slackCommands: string; slackInteractions: string; slackEvents: string; mattermostCommands: string };
+    chatUrls?: { slackCommands: string; slackInteractions: string; slackEvents: string; mattermostCommands: string; teamsMessages?: string };
   } | null>(null);
   /** Values being edited, by key (lists as text, one per line). */
   let draft = $state<Record<string, unknown>>({});
@@ -163,7 +163,13 @@
           <dt>{t("Slack interactivity")}</dt><dd><code>{redirects.chatUrls.slackInteractions}</code></dd>
           <dt>{t("Slack events (link_shared)")}</dt><dd><code>{redirects.chatUrls.slackEvents}</code></dd>
           <dt>{t("Mattermost slash command")}</dt><dd><code>{redirects.chatUrls.mattermostCommands}</code></dd>
+          {#if redirects.chatUrls.teamsMessages}
+            <dt>{t("Teams messaging endpoint")}</dt><dd><code>{redirects.chatUrls.teamsMessages}</code></dd>
+          {/if}
         </dl>
+        {#if settings.find((x) => x.key === "chat.teamsAppId")?.value}
+          <p class="small"><a class="btn neutral small" href="/api/admin/settings/teams-app" download>{t("Download the Teams app")}</a></p>
+        {/if}
       {/if}
       {#each list.filter((x) => SHOWN_WHEN[x.key]?.(draft) ?? true) as s (s.key)}
         {@const [label, hint] = LABELS[s.key] ?? [s.key]}

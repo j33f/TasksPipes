@@ -64,6 +64,9 @@ export const LABELS: Record<string, [string, string?]> = {
   "chat.slackSigningSecret": ["Slack signing secret", "Basic Information › App Credentials of the Slack app"],
   "chat.slackBotToken": ["Slack bot token", "xoxb-…, OAuth & Permissions of the Slack app: for link previews and the form to create a task"],
   "chat.mattermostTokens": ["Mattermost command tokens", "The token of each /taskspipes slash command, comma-separated"],
+  "chat.teamsAppId": ["Teams bot app ID", "Application (client) ID of the bot's app in Microsoft Entra"],
+  "chat.teamsAppPassword": ["Teams bot client secret", "Certificates & secrets of the same app"],
+  "chat.teamsTenantId": ["Teams bot tenant ID", "For a single-tenant bot; empty for a multi-tenant one"],
 };
 
 /** Names of the values that are brands: shown as they are. */
@@ -102,8 +105,8 @@ export const SECTIONS: { id: Setting["section"]; title: string; intro: string }[
     intro: "One AI for the whole instance, reached with the OpenAI or the Anthropic API. It never sees confidential pipes.",
   },
   {
-    id: "chat", title: "Slack and Mattermost",
-    intro: "Create and follow tasks from the chat with the /taskspipes command. Set up the Slack app or the Mattermost command with these addresses.",
+    id: "chat", title: "Slack, Mattermost and Teams",
+    intro: "Create and follow tasks from the chat: the /taskspipes command, or the TasksPipes bot in Teams. Set up the Slack app, the Mattermost command or the Teams bot with these addresses.",
   },
   {
     id: "mcp", title: "AI agents (MCP)",

@@ -1144,7 +1144,7 @@ END $$;
 CREATE TABLE IF NOT EXISTS chat_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  provider text NOT NULL CHECK (provider IN ('slack', 'mattermost')),
+  provider text NOT NULL,
   workspace text NOT NULL,
   external_id text NOT NULL,
   external_name text NOT NULL DEFAULT '',
@@ -1153,6 +1153,14 @@ CREATE TABLE IF NOT EXISTS chat_accounts (
   UNIQUE (provider, workspace, external_id)
 );
 CREATE INDEX IF NOT EXISTS chat_accounts_user_idx ON chat_accounts(user_id);
+-- Microsoft Teams (teams.ts) is the third chat.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_accounts_provider_check'
+                 AND pg_get_constraintdef(oid) LIKE '%teams%') THEN
+    ALTER TABLE chat_accounts DROP CONSTRAINT IF EXISTS chat_accounts_provider_check;
+    ALTER TABLE chat_accounts ADD CONSTRAINT chat_accounts_provider_check CHECK (provider IN ('slack', 'mattermost', 'teams'));
+  END IF;
+END $$;
 `;
 
 /**
