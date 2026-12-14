@@ -122,16 +122,24 @@ async function connectorToken(): Promise<string> {
 }
 
 /**
- * The Bot Connector's services: Teams's own, in Microsoft's clouds. The token already names the service; this keeps
- * answers to Microsoft's hosts whatever happens.
+ * The Bot Connector's services: Teams's own, in Microsoft's clouds (commercial, GCC, GCC High, DoD). The token already
+ * names the service; answers go only to one of these hosts, taken from this list, whatever the activity says.
  */
-const SERVICE_HOSTS = /^(smba\.trafficmanager\.net|smba\.infra\.(gcc|gov|dod)\.teams\.microsoft\.(com|us)|[a-z0-9-]+\.botframework\.(com|us|azure\.us))$/;
+const SERVICE_HOSTS = [
+  "smba.trafficmanager.net",
+  "smba.infra.gcc.teams.microsoft.com",
+  "smba.infra.gov.teams.microsoft.us",
+  "smba.infra.dod.teams.microsoft.us",
+] as const;
 
-/** The service an answer goes to, when it is one of Microsoft's. */
-export function serviceOf(url: unknown): URL | null {
+/** The service an answer goes to (one of Microsoft's hosts, and the path the activity gives), or null. */
+export function serviceOf(url: unknown): { host: (typeof SERVICE_HOSTS)[number]; path: string } | null {
   try {
     const u = new URL(String(url ?? ""));
-    return u.protocol === "https:" && !u.port && SERVICE_HOSTS.test(u.hostname) ? u : null;
+    const host = SERVICE_HOSTS.find((h) => h === u.hostname);
+    if (u.protocol !== "https:" || u.port || !host) return null;
+    const path = u.pathname.split("/").filter(Boolean).map((p) => encodeURIComponent(decodeURIComponent(p))).join("/");
+    return { host, path: path ? `/${path}/` : "/" };
   } catch {
     return null;
   }
@@ -142,8 +150,7 @@ export async function answer(activity: Row, message: Row) {
   const service = serviceOf(activity.serviceUrl);
   if (!service) throw new Error("Invalid service URL");
   const conv = encodeURIComponent(String(activity.conversation?.id ?? ""));
-  const path = service.pathname.endsWith("/") ? service.pathname : `${service.pathname}/`;
-  const url = new URL(`${path}v3/conversations/${conv}/activities/${encodeURIComponent(String(activity.id ?? ""))}`, service.origin).href;
+  const url = `https://${service.host}${service.path}v3/conversations/${conv}/activities/${encodeURIComponent(String(activity.id ?? ""))}`;
   const res = await teamsTransport.fetch(url, {
     method: "POST",
     headers: { authorization: `Bearer ${await connectorToken()}`, "content-type": "application/json" },

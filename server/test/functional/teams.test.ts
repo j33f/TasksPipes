@@ -112,8 +112,8 @@ describe("what Teams sends", () => {
 
 describe("answers", () => {
   it("go only to Microsoft's Bot Connector services", () => {
-    expect(serviceOf("https://smba.trafficmanager.net/emea/")?.host).toBe("smba.trafficmanager.net");
-    expect(serviceOf("https://smba.infra.gov.teams.microsoft.us/")).not.toBeNull();
+    expect(serviceOf("https://smba.trafficmanager.net/emea/")).toEqual({ host: "smba.trafficmanager.net", path: "/emea/" });
+    expect(serviceOf("https://smba.infra.gov.teams.microsoft.us")).toEqual({ host: "smba.infra.gov.teams.microsoft.us", path: "/" });
     for (const bad of ["http://smba.trafficmanager.net/", "https://smba.trafficmanager.net.evil.example/", "https://evil.example/", "https://smba.trafficmanager.net:8443/", "nope"]) {
       expect(serviceOf(bad)).toBeNull();
     }
