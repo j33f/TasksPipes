@@ -1520,15 +1520,12 @@
     "xoxb-…, OAuth & Permissions of the Slack app: for link previews and the form to create a task": "xoxb-…, OAuth & Permissions de l'app Slack : pour les aperçus de liens et le formulaire de création de tâche",
     "Mattermost command tokens": "Jetons des commandes Mattermost",
     "The token of each /taskspipes slash command, comma-separated": "Le jeton de chaque commande slash /taskspipes, séparés par des virgules",
-    "Slack and Mattermost": "Slack et Mattermost",
-    "Create and follow tasks from the chat with the /taskspipes command. Set up the Slack app or the Mattermost command with these addresses.": "Créez et suivez des tâches depuis le chat avec la commande /taskspipes. Configurez l'app Slack ou la commande Mattermost avec ces adresses.",
     "Link a chat account": "Lier un compte de chat",
     "Done: the /taskspipes command now acts as you in {chat}. Go back to the chat.": "C'est fait : la commande /taskspipes agit désormais en votre nom dans {chat}. Retournez dans le chat.",
     "Link the {chat} account “{name}” to your TasksPipes account, {me}? The /taskspipes command will then create and change tasks as you.": "Lier le compte {chat} « {name} » à votre compte TasksPipes, {me} ? La commande /taskspipes créera et modifiera alors des tâches en votre nom.",
     "You can unlink it at any time with /taskspipes unlink, or in Settings.": "Vous pouvez la délier à tout moment avec /taskspipes unlink, ou dans les Réglages.",
     "Link the account": "Lier le compte",
     "Unlink the {chat} account “{name}”? The /taskspipes command will ask to link it again.": "Délier le compte {chat} « {name} » ? La commande /taskspipes demandera de le lier à nouveau.",
-    "Type /taskspipes in the chat to create, list and finish your tasks; the first time, it gives a link to link your chat account here.": "Tapez /taskspipes dans le chat pour créer, lister et terminer vos tâches ; la première fois, elle donne un lien pour lier votre compte de chat ici.",
     "No chat account linked.": "Aucun compte de chat lié.",
     "SAML sign-in is on": "La connexion SAML est active",
     "Sign-in URL of the identity provider": "URL de connexion du fournisseur d’identité",
@@ -1545,7 +1542,20 @@
     "The identity provider creates and deactivates accounts, and makes teams of its groups. Give it this URL and a long random token (openssl rand -hex 32).": "Le fournisseur d’identité crée et désactive les comptes, et fait de ses groupes des équipes. Donnez-lui cette URL et un long jeton aléatoire (openssl rand -hex 32).",
     "Entity ID and metadata": "Entity ID et métadonnées",
     "Reply URL (ACS)": "URL de réponse (ACS)",
-    "Disabled by the identity provider (SCIM)": "Désactivé par le fournisseur d’identité (SCIM)"
+    "Disabled by the identity provider (SCIM)": "Désactivé par le fournisseur d’identité (SCIM)",
+    "Teams messaging endpoint": "Point de terminaison de messagerie Teams",
+    "Download the Teams app": "Télécharger l'app Teams",
+    "Slack, Mattermost and Teams": "Slack, Mattermost et Teams",
+    "Type /taskspipes in Slack or Mattermost, or write to the TasksPipes bot in Teams, to create, list and finish your tasks; the first time, it gives a link to link your chat account here.": "Tapez /taskspipes dans Slack ou Mattermost, ou écrivez au bot TasksPipes dans Teams, pour créer, lister et terminer vos tâches ; la première fois, vous recevez un lien pour lier ici votre compte de chat.",
+    "Done: the TasksPipes bot now acts as you in {chat}. Go back to the chat.": "C'est fait : le bot TasksPipes agit désormais en votre nom dans {chat}. Retournez dans le chat.",
+    "Link the {chat} account “{name}” to your TasksPipes account, {me}? The TasksPipes bot will then create and change tasks as you.": "Lier le compte {chat} « {name} » à votre compte TasksPipes, {me} ? Le bot TasksPipes créera et modifiera alors des tâches en votre nom.",
+    "Teams bot app ID": "ID d'application du bot Teams",
+    "Application (client) ID of the bot's app in Microsoft Entra": "ID d'application (client) de l'app du bot dans Microsoft Entra",
+    "Teams bot client secret": "Secret client du bot Teams",
+    "Certificates & secrets of the same app": "Certificats et secrets de la même app",
+    "Teams bot tenant ID": "ID de locataire du bot Teams",
+    "For a single-tenant bot; empty for a multi-tenant one": "Pour un bot à locataire unique ; vide pour un bot multilocataire",
+    "Create and follow tasks from the chat: the /taskspipes command, or the TasksPipes bot in Teams. Set up the Slack app, the Mattermost command or the Teams bot with these addresses.": "Créez et suivez des tâches depuis le chat : la commande /taskspipes, ou le bot TasksPipes dans Teams. Configurez l'app Slack, la commande Mattermost ou le bot Teams avec ces adresses."
   },
   "server": {
     "{label} is required": "{label} requis",
@@ -2109,7 +2119,12 @@
     "Cancel": "Annuler",
     "This link is invalid or has expired: type the command in the chat again": "Ce lien n'est pas valide ou a expiré : tapez à nouveau la commande dans le chat",
     "Chat account not found": "Compte de chat introuvable",
-    "Chat account": "Compte de chat"
+    "Chat account": "Compte de chat",
+    "Set the Teams bot's app ID first": "Renseignez d'abord l'ID d'application du bot Teams",
+    "Write to me in a personal chat: your tasks, and the link to your account, stay between us.": "Écrivez-moi en conversation privée : vos tâches, et le lien vers votre compte, restent entre nous.",
+    "Create, list and finish your TasksPipes tasks from Teams.": "Créez, listez et terminez vos tâches TasksPipes depuis Teams.",
+    "Write to the bot in a personal chat: new <title>, mine, TP-123, done TP-123. Make a task of a message from its menu, and see previews of links to tasks.": "Écrivez au bot en conversation privée : new <titre>, mine, TP-123, done TP-123. Faites une tâche d'un message depuis son menu, et voyez l'aperçu des liens vers des tâches.",
+    "Create a task": "Créer une tâche"
   },
   "catalog": {}
 }

@@ -1,0 +1,30 @@
+[
+  {
+    "name": "q",
+    "type": "text",
+    "label": "Search",
+    "required": true,
+    "help": "Words, field values, or a task number (TP-123)."
+  },
+  {
+    "name": "status",
+    "type": "select",
+    "label": "Status",
+    "options": [
+      {
+        "label": "Open",
+        "value": "open"
+      },
+      {
+        "label": "Done",
+        "value": "done"
+      }
+    ]
+  },
+  {
+    "name": "limit",
+    "type": "uinteger",
+    "label": "Limit",
+    "default": 10
+  }
+]

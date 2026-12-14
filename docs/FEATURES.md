@@ -407,6 +407,10 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   moves, comments, finds and lists tasks, and reads spaces, their overview and pipes; a *TasksPipes Trigger* starts a
   workflow on a pipe's events, making its webhook when the workflow is activated (and deleting it when deactivated),
   and checks every delivery's signature. It connects with an access token (read and write).
+- **Zapier and Make** — apps in `integrations/zapier` and `integrations/make`, with the same access token: an instant
+  trigger on a pipe's events (the pipe's webhook is made when the Zap or scenario is turned on, and deleted with it;
+  Zapier checks every delivery's signature), a trigger on one's tasks to do, and actions to create, change, move,
+  comment and find tasks. A pipe is chosen from a list of the pipes of one's spaces.
 - **Webhooks** (*a pipe's page › Webhooks*, members of its space) — task events of the pipe are POSTed as JSON to an
   https address: task created, moved (column or pipe), given an owner, commented, done — and, in pipes in sprints, a
   sprint started (its points committed) or closed (its report: points done, carried over, the velocity it leads to).
@@ -430,10 +434,11 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   language of the webhook (its creator's by default, changeable); Discord messages never ping anyone. Same events,
   retries, delivery log and address checks as JSON webhooks.
 
-## Chat commands (Slack and Mattermost)
+## Chat commands (Slack, Mattermost and Teams)
 
-Once an administrator has set up the Slack app or the Mattermost command ([see the hosting guide](HOSTING.md#slack-and-mattermost)),
-people work on their tasks from the chat with **`/taskspipes`**:
+Once an administrator has set up the Slack app, the Mattermost command or the Teams bot ([see the hosting
+guide](HOSTING.md#slack-mattermost-and-teams)), people work on their tasks from the chat with **`/taskspipes`** (in
+Teams, by writing to the TasksPipes bot, without the `/taskspipes`):
 
 - `/taskspipes new <title>` — a task in their *Personal* pipe;
 - `/taskspipes mine` — their tasks to do, the most urgent first (ten at most);
@@ -443,12 +448,14 @@ people work on their tasks from the chat with **`/taskspipes`**:
 
 The first time, the command gives a link: opened signed in to TasksPipes, it **links the chat account** to the
 person (after a click), who then acts in the chat with their own rights, as in the app. Linked accounts are listed,
-and can be unlinked, in *Settings › Slack and Mattermost*. Answers are seen by the person only.
+and can be unlinked, in *Settings › Slack, Mattermost and Teams*. Answers are seen by the person only: in Teams, the
+bot works in a personal chat, and in a channel only says to write to it there.
 
 On Slack, a **message shortcut** (*Create a task* in a message's menu) opens a form: title and description taken
 from the message, and the pipe (any pipe one is a member of). **Links to tasks** posted in a channel get a preview
-(title, column, owner, due date) when the person who posted them is linked and may see the task. Confidential tasks
-show only their number in the chat, and get no preview.
+(title, column, owner, due date) when the person who posted them is linked and may see the task. Teams does the same:
+*Create a task* in a message's *More actions* menu, and previews of links to tasks. Confidential tasks show only their
+number in the chat, and get no preview.
 
 ## Incoming buckets
 

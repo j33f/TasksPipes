@@ -1,0 +1,31 @@
+[
+  {
+    "url": "/tasks",
+    "method": "POST",
+    "body": {
+      "title": "{{parameters.title}}",
+      "pipeId": "{{parameters.pipeId}}",
+      "description": "{{parameters.description}}",
+      "stage": "{{parameters.stage}}",
+      "startDate": "{{if(parameters.startDate; formatDate(parameters.startDate; \"YYYY-MM-DD\"))}}",
+      "dueDate": "{{if(parameters.dueDate; formatDate(parameters.dueDate; \"YYYY-MM-DD\"))}}",
+      "priority": "{{parameters.priority}}",
+      "points": "{{parameters.points}}",
+      "estimateMinutes": "{{parameters.estimateMinutes}}",
+      "assigneeId": "{{parameters.assigneeId}}",
+      "taskType": "{{parameters.taskType}}"
+    },
+    "response": {
+      "temp": {
+        "id": "{{body.id}}"
+      }
+    }
+  },
+  {
+    "url": "/tasks/{{temp.id}}",
+    "method": "GET",
+    "response": {
+      "output": "{{body}}"
+    }
+  }
+]

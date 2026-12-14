@@ -109,7 +109,7 @@ The e-mail, Outline and sign-in settings below can also be managed in the app, b
 the setting in the app. Those settings are: `SMTP_*`, `MAIL_FROM`, `OUTLINE_ENABLED`, `OUTLINE_URL`, `OUTLINE_API_URL`,
 `OUTLINE_ALLOWED_HOSTS`, `OUTLINE_ALLOW_PRIVATE`, `OUTLINE_TEAM_ID`, `ALLOW_API_KEY_LOGIN`, `OUTLINE_OAUTH_*`,
 `ALLOW_EMAIL_SIGNUP`, `ALLOW_EMAIL_INVITATIONS`, `EMAIL_DOMAINS`, `OIDC_*`, `SAML_*`, `SCIM_TOKEN`, `SLACK_SIGNING_SECRET`,
-`SLACK_BOT_TOKEN` and `MATTERMOST_COMMAND_TOKENS`.
+`SLACK_BOT_TOKEN`, `MATTERMOST_COMMAND_TOKENS` and `TEAMS_*`.
 
 | Variable | Purpose |
 | --- | --- |
@@ -135,8 +135,9 @@ the setting in the app. Those settings are: `SMTP_*`, `MAIL_FROM`, `OUTLINE_ENAB
 | `OUTLINE_TEAM_ID` | Optional: only accept accounts of one workspace of the server set in `OUTLINE_URL`. |
 | `OUTLINE_ALLOWED_HOSTS` | Outline servers people may type on the sign-in page (comma-separated, `*.example.com` allowed). Empty: any public https server. |
 | `OUTLINE_ALLOW_PRIVATE` | `true` also accepts servers over http or on internal addresses (self-hosting on the same network, tests). |
-| `SLACK_SIGNING_SECRET`, `SLACK_BOT_TOKEN` | The `/taskspipes` command, message shortcut and link previews in Slack, see [Slack and Mattermost](#slack-and-mattermost). Off without the signing secret. |
+| `SLACK_SIGNING_SECRET`, `SLACK_BOT_TOKEN` | The `/taskspipes` command, message shortcut and link previews in Slack, see [Slack, Mattermost and Teams](#slack-mattermost-and-teams). Off without the signing secret. |
 | `MATTERMOST_COMMAND_TOKENS` | The `/taskspipes` command in Mattermost: the token of each slash command, comma-separated. Off when empty. |
+| `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID` | The TasksPipes bot in Microsoft Teams: its Microsoft Entra app ID and client secret, and its tenant for a single-tenant bot (empty: multi-tenant). Off without the ID and the secret. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Key pair (base64url) identifying the server to push services, e.g. from `npx web-push generate-vapid-keys`. Optional: without them, a key is derived from `APP_SECRET` (devices subscribe again if `APP_SECRET` changes). |
 | `TASKSPIPES_VERSION` | Version of the published image to run (`ghcr.io/j33f/taskspipes`), e.g. `0.17.0`; `latest` by default. One-click updates set it. |
 | `UPDATER_TOKEN` | Turns [one-click updates](#one-click-updates) on: a shared secret (`openssl rand -hex 32`) between the app and the updater. |
@@ -315,7 +316,7 @@ of the app, they share it. If Redis cannot be reached, requests go through and a
 | Invitations of Outline colleagues | 20 per hour | person |
 | GitHub / GitLab webhooks | 600 per minute | pipe token |
 | Calendar feeds | 60 per minute | feed |
-| Slack and Mattermost requests (`/integrations/…`); linking a chat account | 300 per minute; 20 per hour | address; person |
+| Slack, Mattermost and Teams requests (`/integrations/…`); linking a chat account | 300 per minute; 20 per hour | address; person |
 | Search | 120 per minute | person |
 | Pipe exports; import previews; imports | 60, 300 and 20 per hour | person |
 | Public API (`/api/v1`) | 600 per minute | token (address for a wrong token) |
@@ -338,10 +339,11 @@ Open tasks carry reminders (five days before, the day before and on the due date
 the alerts of subscribed calendars unless "Alerts" is unticked under "Remove" when subscribing; Google Calendar
 ignores them and applies its own default notifications.
 
-## Slack and Mattermost
+## Slack, Mattermost and Teams
 
-The `/taskspipes` chat command ([see the features](FEATURES.md#chat-commands-slack-and-mattermost)) needs Slack or
-Mattermost to reach `APP_URL`. *Administration › Settings › Slack and Mattermost* shows the addresses to use.
+The chat commands ([see the features](FEATURES.md#chat-commands-slack-mattermost-and-teams)) need Slack, Mattermost or
+Microsoft Teams to reach `APP_URL`. *Administration › Settings › Slack, Mattermost and Teams* shows the addresses to
+use.
 
 **Slack**: create an app at [api.slack.com/apps](https://api.slack.com/apps) (*From scratch*), then:
 
@@ -362,6 +364,25 @@ Every request from Slack is checked against the signing secret (and refused when
 `MATTERMOST_COMMAND_TOKENS`, comma-separated when several teams have one). The **Mark as done** buttons call
 `APP_URL/integrations/mattermost/actions`: on a server that restricts outgoing connections, allow the host of
 `APP_URL` in *System Console › Developer › Allow untrusted internal connections* if it is internal.
+
+**Microsoft Teams**: a bot, registered with Azure, and a Teams app that points to it.
+
+1. In the [Azure portal](https://portal.azure.com), create an **Azure Bot** (the free F0 plan is enough): type
+   *Single Tenant* for your organization only (or *Multi Tenant*), with a new Microsoft Entra app. Its
+   *Configuration* gives the **Microsoft App ID**; *Manage Password* opens the Entra app, where *Certificates &
+   secrets › New client secret* gives the **secret**.
+2. Still in *Configuration*, the **messaging endpoint**: `APP_URL/integrations/teams/messages`. Under *Channels*, add
+   **Microsoft Teams**.
+3. In TasksPipes, paste the app ID, the secret and, for a single-tenant bot, the **tenant ID** (the *Directory
+   (tenant) ID* of the Entra app), or set `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD` and `TEAMS_TENANT_ID`.
+4. *Download the Teams app* (in the same settings) gives a package made for this instance: the bot, its commands, the
+   *Create a task* message action and the link previews for the host of `APP_URL`. Upload it in the Teams admin center
+   (*Teams apps › Manage apps › Upload new app*) to offer it to everyone, or in Teams (*Apps › Manage your apps ›
+   Upload an app*) where custom apps are allowed.
+
+Every request from Teams carries a token signed by the Bot Framework, checked against its published keys: for this
+bot, still valid, and naming the service the answer goes to. The bot answers through that service with a token of its
+own, asked of Microsoft Entra with the secret.
 
 ## GitHub and GitLab webhooks
 

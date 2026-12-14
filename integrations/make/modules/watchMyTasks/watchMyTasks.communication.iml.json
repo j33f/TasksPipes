@@ -1,0 +1,14 @@
+{
+  "url": "/me/tasks",
+  "method": "GET",
+  "response": {
+    "iterate": "{{body}}",
+    "output": "{{item}}",
+    "limit": "{{parameters.limit}}",
+    "trigger": {
+      "id": "{{item.id}}",
+      "type": "id",
+      "order": "unordered"
+    }
+  }
+}

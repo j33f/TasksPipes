@@ -1,0 +1,15 @@
+[
+  {
+    "label": "Tasks",
+    "modules": [
+      "watchPipeEvents",
+      "watchMyTasks",
+      "createTask",
+      "updateTask",
+      "moveTask",
+      "addComment",
+      "searchTasks",
+      "getTask"
+    ]
+  }
+]

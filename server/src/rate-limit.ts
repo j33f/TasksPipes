@@ -196,7 +196,7 @@ export const LIMITS = {
   accountDeletion: { name: "account-deletion", max: 10, timeWindow: 15 * MIN, keyGenerator: perPerson },
   webhook: { name: "webhook", max: 600, timeWindow: MIN, keyGenerator: perSecret("token") },
   calendar: { name: "calendar", max: 60, timeWindow: MIN, keyGenerator: perSecret("file") },
-  // Slack and Mattermost calling the chat commands (per address), and linking a chat account (per person).
+  // Slack, Mattermost and Teams calling the chat commands (per address), and linking a chat account (per person).
   chat: { name: "chat", max: 300, timeWindow: MIN },
   chatLink: { name: "chat-link", max: 20, timeWindow: 60 * MIN, keyGenerator: perPerson },
   // The public API, per token (or address when the token is wrong), and the creation of tokens and webhooks.

@@ -1,0 +1,46 @@
+[
+  {
+    "name": "pipeId",
+    "type": "select",
+    "label": "Pipe",
+    "required": true,
+    "options": "rpc://listPipes"
+  },
+  {
+    "name": "events",
+    "type": "select",
+    "multiple": true,
+    "label": "Events",
+    "required": true,
+    "options": [
+      {
+        "label": "A task is created",
+        "value": "task.created"
+      },
+      {
+        "label": "A task changes column or pipe",
+        "value": "task.moved"
+      },
+      {
+        "label": "A task is given to someone",
+        "value": "task.assigned"
+      },
+      {
+        "label": "A task gets a comment",
+        "value": "task.commented"
+      },
+      {
+        "label": "A task is done",
+        "value": "task.done"
+      },
+      {
+        "label": "A sprint starts",
+        "value": "sprint.started"
+      },
+      {
+        "label": "A sprint is closed",
+        "value": "sprint.closed"
+      }
+    ]
+  }
+]

@@ -1,19 +1,20 @@
 <script lang="ts">
-  // Slack and Mattermost accounts linked to this one, for the /taskspipes command (linked from the chat).
+  // Slack, Mattermost and Teams accounts linked to this one, for the chat commands (linked from the chat).
   import { api, errorMessage } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { relativeTime } from "../lib/constants";
   import Icon from "./Icon.svelte";
   import { t } from "../lib/i18n.svelte";
 
-  type ChatAccount = { id: string; provider: "slack" | "mattermost"; name: string; createdAt: string; lastUsedAt: string | null };
+  type ChatAccount = { id: string; provider: "slack" | "mattermost" | "teams"; name: string; createdAt: string; lastUsedAt: string | null };
   let accounts = $state<ChatAccount[]>([]);
   let error = $state("");
 
   const load = () => api.get<ChatAccount[]>("/chat-accounts").then((r) => (accounts = r)).catch((err) => (error = errorMessage(err)));
   load();
 
-  const chat = (a: ChatAccount) => (a.provider === "slack" ? "Slack" : "Mattermost");
+  const CHATS = { slack: "Slack", mattermost: "Mattermost", teams: "Microsoft Teams" };
+  const chat = (a: ChatAccount) => CHATS[a.provider] ?? a.provider;
   async function unlink(a: ChatAccount) {
     if (!confirm(t("Unlink the {chat} account “{name}”? The /taskspipes command will ask to link it again.", { chat: chat(a), name: a.name }))) return;
     await api.del(`/chat-accounts/${a.id}`).then(load).catch((err) => app.toast(errorMessage(err), "error"));
@@ -21,8 +22,8 @@
 </script>
 
 <div class="section">
-  <div class="section-title"><Icon name="comment" />{t("Slack and Mattermost")}</div>
-  <p class="small">{t("Type /taskspipes in the chat to create, list and finish your tasks; the first time, it gives a link to link your chat account here.")}</p>
+  <div class="section-title"><Icon name="comment" />{t("Slack, Mattermost and Teams")}</div>
+  <p class="small">{t("Type /taskspipes in Slack or Mattermost, or write to the TasksPipes bot in Teams, to create, list and finish your tasks; the first time, it gives a link to link your chat account here.")}</p>
   {#each accounts as a (a.id)}
     <div class="row account">
       <span class="grow">
