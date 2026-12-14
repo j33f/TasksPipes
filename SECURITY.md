@@ -7,7 +7,7 @@ next release rather than being backported.
 
 | Version | Supported |
 | --- | --- |
-| Latest release (`0.50.x`) | ✅ |
+| Latest release (`0.51.x`) | ✅ |
 | Anything older | ❌ — please upgrade |
 
 ## Reporting a vulnerability
