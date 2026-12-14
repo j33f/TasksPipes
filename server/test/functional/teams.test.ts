@@ -9,11 +9,11 @@ import type { FastifyInstance } from "fastify";
 import { signIn, startApp, stopApp, type Agent } from "./helpers.js";
 import { overrideSetting } from "../../src/settings-store.js";
 import { config } from "../../src/config.js";
-import { resetTeamsCache, teamsManifest, teamsTransport } from "../../src/teams.js";
+import { resetTeamsCache, serviceOf, teamsManifest, teamsTransport } from "../../src/teams.js";
 
 let app: FastifyInstance, alice: Agent;
 const APP_ID = "bot-app-id";
-const SERVICE = "https://smba.test/teams/";
+const SERVICE = "https://smba.trafficmanager.net/teams/";
 const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const { privateKey: otherKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const realFetch = teamsTransport.fetch;
@@ -102,9 +102,21 @@ describe("what Teams sends", () => {
     expect((await send(a, `Bearer ${token({ exp: Math.floor(Date.now() / 1000) - 3600 })}`)).status).toBe(401);
     // The token names the service the bot answers to: an activity cannot send the answer elsewhere.
     expect((await send({ ...a, serviceUrl: "https://evil.example/" })).status).toBe(401);
+    // Signed, but for a service that is not Microsoft's: the bot would not answer there.
+    expect((await send({ ...a, serviceUrl: "https://evil.example/" }, `Bearer ${token({ serviceUrl: "https://evil.example/" })}`)).status).toBe(200);
     // A key endorsed for other channels only.
     expect((await send({ ...a, channelId: "webchat" })).status).toBe(401);
     expect(sent).toEqual([]);
+  });
+});
+
+describe("answers", () => {
+  it("go only to Microsoft's Bot Connector services", () => {
+    expect(serviceOf("https://smba.trafficmanager.net/emea/")?.host).toBe("smba.trafficmanager.net");
+    expect(serviceOf("https://smba.infra.gov.teams.microsoft.us/")).not.toBeNull();
+    for (const bad of ["http://smba.trafficmanager.net/", "https://smba.trafficmanager.net.evil.example/", "https://evil.example/", "https://smba.trafficmanager.net:8443/", "nope"]) {
+      expect(serviceOf(bad)).toBeNull();
+    }
   });
 });
 

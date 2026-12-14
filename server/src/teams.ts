@@ -121,12 +121,29 @@ async function connectorToken(): Promise<string> {
   return appToken.value;
 }
 
+/**
+ * The Bot Connector's services: Teams's own, in Microsoft's clouds. The token already names the service; this keeps
+ * answers to Microsoft's hosts whatever happens.
+ */
+const SERVICE_HOSTS = /^(smba\.trafficmanager\.net|smba\.infra\.(gcc|gov|dod)\.teams\.microsoft\.(com|us)|[a-z0-9-]+\.botframework\.(com|us|azure\.us))$/;
+
+/** The service an answer goes to, when it is one of Microsoft's. */
+export function serviceOf(url: unknown): URL | null {
+  try {
+    const u = new URL(String(url ?? ""));
+    return u.protocol === "https:" && !u.port && SERVICE_HOSTS.test(u.hostname) ? u : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Sends a message to the conversation an activity came from, as an answer to it. */
 export async function answer(activity: Row, message: Row) {
-  const service = String(activity.serviceUrl ?? "");
-  if (!service.startsWith("https://")) throw new Error("Invalid service URL");
+  const service = serviceOf(activity.serviceUrl);
+  if (!service) throw new Error("Invalid service URL");
   const conv = encodeURIComponent(String(activity.conversation?.id ?? ""));
-  const url = `${service.replace(/\/?$/, "/")}v3/conversations/${conv}/activities/${encodeURIComponent(String(activity.id ?? ""))}`;
+  const path = service.pathname.endsWith("/") ? service.pathname : `${service.pathname}/`;
+  const url = new URL(`${path}v3/conversations/${conv}/activities/${encodeURIComponent(String(activity.id ?? ""))}`, service.origin).href;
   const res = await teamsTransport.fetch(url, {
     method: "POST",
     headers: { authorization: `Bearer ${await connectorToken()}`, "content-type": "application/json" },
@@ -172,17 +189,19 @@ export function teamsReply(r: Reply, lang: Locale): Row {
   return { summary: r.text.slice(0, 200), attachments: [adaptive(body, actions)] };
 }
 
+/** Text without its markup: tags taken out, then any "<" or ">" left (the text goes into cards, never into HTML). */
+const stripTags = (s: string, by: string) => s.replace(/<[^>]*>/g, by).replace(/[<>]/g, "");
 const entities = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 
 /** The text of a message to the bot: mentions of it and markup taken out. */
 export function commandText(activity: Row): string {
-  return entities(String(activity.text ?? "").replace(/<at>[^<]*<\/at>/gi, " ").replace(/<[^>]+>/g, " "))
+  return entities(stripTags(String(activity.text ?? "").replace(/<at>[^<]*<\/at>/gi, " "), " "))
     .replace(/^\s*\/?taskspipes\b/i, "")
     .trim();
 }
 
 /** The text of a message, from its HTML. */
-const messageText = (html: unknown) => entities(String(html ?? "").replace(/<br\s*\/?>|<\/p>|<\/div>/gi, "\n").replace(/<[^>]+>/g, ""));
+const messageText = (html: unknown) => entities(stripTags(String(html ?? "").replace(/<br\s*\/?>|<\/p>|<\/div>/gi, "\n"), ""));
 
 /** Who sent an activity: their Microsoft Entra ID in their tenant. */
 export function teamsUser(activity: Row): ChatUser {
