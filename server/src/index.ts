@@ -17,6 +17,7 @@ import { runRecurrences } from "./recurrence.js";
 import { commentTask, recordOccurrence } from "./routes.js";
 import { checkForUpdate } from "./updates.js";
 import { checkBackups } from "./backups.js";
+import { cleanupMigrations } from "./migrate-run.js";
 
 const app = await buildApp();
 
@@ -35,6 +36,7 @@ setInterval(() => {
   cleanupOAuth().catch((err) => app.log.warn({ err }, "OAuth cleanup failed"));
   cleanupWebhookDeliveries().catch((err) => app.log.warn({ err }, "Webhook delivery cleanup failed"));
   cleanupReportRuns().catch((err) => app.log.warn({ err }, "Report run cleanup failed"));
+  cleanupMigrations().catch((err) => app.log.warn({ err }, "Migration cleanup failed"));
   // Outline accounts connected for a pipe's publishing (OAuth): kept alive when unused for a while.
   refreshIdleOutlineConnections()
     .then((failed) => {
