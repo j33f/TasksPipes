@@ -548,7 +548,7 @@ describe("migration from other tools", () => {
       calls.push(url);
       const u = new URL(url);
       const auth = (init.headers as Record<string, string> | undefined)?.authorization;
-      if (u.hostname.endsWith("amazonaws.com")) return auth ? new Response("no", { status: 400 }) : new Response(Buffer.from(u.pathname.split("/").pop()!), { headers: { "content-type": "application/pdf" } });
+      if (u.hostname === "prod-files-secure.s3.us-west-2.amazonaws.com") return auth ? new Response("no", { status: 400 }) : new Response(Buffer.from(u.pathname.split("/").pop()!), { headers: { "content-type": "application/pdf" } });
       if (auth !== `Bearer ${token.token}`) return new Response("no", { status: 401 });
       const path = u.pathname.replace("/v1", "");
       if (path === "/search") return Response.json({ results: [{ object: "data_source", id: uuid(900), title: [{ plain_text: "Research" }] }], has_more: false });
