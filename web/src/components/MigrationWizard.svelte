@@ -51,10 +51,39 @@
   });
 
   function choose(next: MigrationTool) {
+    stopWaiting();
     tool = next;
     via = next.file ? "file" : "api";
     credentials = {};
     error = "";
+  }
+
+  // Signing in with the tool, in another window, which hands its token over to this page alone (planner-connect.ts).
+  let waiting: BroadcastChannel | null = null;
+  const stopWaiting = () => {
+    waiting?.close();
+    waiting = null;
+  };
+  $effect(() => stopWaiting);
+
+  function signIn(then: () => void) {
+    if (!tool?.api?.signIn) return;
+    stopWaiting();
+    error = "";
+    const { path } = tool.api.signIn;
+    const id = tool.api.credentials[0].id;
+    const channel = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    waiting = new BroadcastChannel(`microsoft-${channel}`);
+    waiting.onmessage = ({ data }: MessageEvent<{ token?: string; error?: string }>) => {
+      stopWaiting();
+      if (!data.token) return void (error = data.error ?? "");
+      credentials = { ...credentials, [id]: data.token };
+      then();
+    };
+    if (!window.open(`${path}?channel=${channel}`, "_blank", "popup,width=520,height=680")) {
+      stopWaiting();
+      error = t("Your browser blocked the sign-in window: allow it for this site, then try again");
+    }
   }
 
   async function open(id: string) {
@@ -137,6 +166,7 @@
   const reset = (c: Choice): Choice => ({ ...c, columns: {}, fields: {}, taskType: "", types: {} });
 
   function back() {
+    stopWaiting();
     migration = null;
     tool = null;
     error = "";
@@ -207,8 +237,12 @@
     {:else if tool.api}
       <p class="small">{tool.api.help}</p>
       <p class="muted small">{t("The token is used for this migration only: it is never saved.")}</p>
-      {@render credentialFields("cred")}
-      <button class="btn" disabled={busy || !hasCredentials} onclick={() => create({ tool: tool!.id, credentials })}>{t("Connect")}</button>
+      {#if tool.api.signIn}
+        <button class="btn" disabled={busy} onclick={() => signIn(() => create({ tool: tool!.id, credentials }))}>{busy ? t("Reading…") : tool.api.signIn.label}</button>
+      {:else}
+        {@render credentialFields("cred")}
+        <button class="btn" disabled={busy || !hasCredentials} onclick={() => create({ tool: tool!.id, credentials })}>{t("Connect")}</button>
+      {/if}
     {/if}
   {:else if migration}
     {#if !running}<button class="btn ghost small" onclick={back}><Icon name="return" size={16} />{t("Back")}</button>{/if}
@@ -230,7 +264,11 @@
       {/each}
       {#if !hasCredentials}
         <p class="muted small">{t("The token is used for this migration only: it is never saved.")}</p>
-        {@render credentialFields("cred2")}
+        {#if tool?.api?.signIn}
+          <button class="btn neutral" onclick={() => signIn(() => {})}>{tool.api.signIn.label}</button>
+        {:else}
+          {@render credentialFields("cred2")}
+        {/if}
       {/if}
       <div class="modal-actions">
         <button class="btn" disabled={busy || !picked.length || !hasCredentials} onclick={() => step("load", { projects: picked, credentials })}>{t("Read these projects")}</button>

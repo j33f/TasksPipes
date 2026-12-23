@@ -3,7 +3,7 @@
 /** One setting of the instance, as the server shows it (a secret's value never comes back). */
 export interface Setting {
   key: string;
-  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "saml" | "scim" | "push" | "updates" | "mcp" | "ai" | "chat";
+  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "saml" | "scim" | "push" | "updates" | "mcp" | "ai" | "chat" | "microsoft";
   kind: "string" | "url" | "bool" | "int" | "list" | "secret";
   locked: boolean;
   env: string;
@@ -61,6 +61,9 @@ export const LABELS: Record<string, [string, string?]> = {
   "ai.model": ["Model", "Find the models below, or type its name"],
   "ai.effort": ["Effort", "How much the model thinks before answering, when it can"],
   "ai.allowPrivate": ["Allow a server on an internal address or in plain http", "e.g. Ollama on this machine"],
+  "microsoft.clientId": ["Application (client) ID"],
+  "microsoft.clientSecret": ["Client secret"],
+  "microsoft.tenantId": ["Directory (tenant) ID (optional)", "For an application of one organization; empty: any organization"],
   "chat.slackSigningSecret": ["Slack signing secret", "Basic Information › App Credentials of the Slack app"],
   "chat.slackBotToken": ["Slack bot token", "xoxb-…, OAuth & Permissions of the Slack app: for link previews and the form to create a task"],
   "chat.mattermostTokens": ["Mattermost command tokens", "The token of each /taskspipes slash command, comma-separated"],
@@ -107,6 +110,10 @@ export const SECTIONS: { id: Setting["section"]; title: string; intro: string }[
   {
     id: "chat", title: "Slack, Mattermost and Teams",
     intro: "Create and follow tasks from the chat: the /taskspipes command, or the TasksPipes bot in Teams. Set up the Slack app, the Mattermost command or the Teams bot with these addresses.",
+  },
+  {
+    id: "microsoft", title: "Migration from Microsoft Planner",
+    intro: "Lets people sign in with Microsoft to migrate their plans. Register a web application in Microsoft Entra with this redirect URL and the delegated permissions Tasks.Read, User.ReadBasic.All and Team.ReadBasic.All of Microsoft Graph.",
   },
   {
     id: "mcp", title: "AI agents (MCP)",

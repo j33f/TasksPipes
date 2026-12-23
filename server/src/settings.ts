@@ -218,6 +218,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     settings: presentSettings(),
     oauthRedirect: `${config.appUrl}/auth/outline/callback`,
     oidcRedirect: `${config.appUrl}/auth/oidc/callback`,
+    microsoftRedirect: `${config.appUrl}/auth/microsoft/callback`,
     // What to give the identity provider for SAML sign-in and SCIM provisioning.
     saml: { metadata: samlUrls().entityId, acs: samlUrls().acs },
     scimUrl: `${config.appUrl}/scim/v2`,

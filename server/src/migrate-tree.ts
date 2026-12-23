@@ -1,6 +1,6 @@
 /**
- * Tools whose sub-tasks are tasks like the others (ClickUp, Linear, Todoist, Wrike): each task here keeps those under it, at any depth,
- * as its sub-tasks, and receives what they hold besides a title.
+ * Tools whose sub-tasks are tasks like the others (ClickUp, Linear, Todoist, Wrike): each task here keeps those under
+ * it, at any depth, as its sub-tasks, and receives what they hold besides a title. Planner, which has none, uses it too.
  */
 import { tr, type Locale } from "./i18n.js";
 import {

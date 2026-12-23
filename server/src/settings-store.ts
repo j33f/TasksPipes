@@ -11,7 +11,7 @@ export interface SettingDef {
   key: string;
   env: string;
   kind: SettingKind;
-  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "saml" | "scim" | "push" | "updates" | "mcp" | "ai" | "chat";
+  section: "instance" | "smtp" | "outline" | "outlineOauth" | "signin" | "oidc" | "saml" | "scim" | "push" | "updates" | "mcp" | "ai" | "chat" | "microsoft";
   default: string | number | boolean | string[] | null;
   /** The values a string may take (empty always allowed). */
   choices?: string[];
@@ -52,6 +52,11 @@ export const SETTINGS: SettingDef[] = [
   { key: "oidc.name", env: "OIDC_NAME", kind: "string", section: "oidc", default: "SSO" },
   { key: "oidc.scopes", env: "OIDC_SCOPES", kind: "string", section: "oidc", default: "openid email profile" },
   { key: "oidc.allowedDomains", env: "OIDC_ALLOWED_DOMAINS", kind: "list", section: "oidc", default: [] },
+
+  // Migration from Microsoft Planner by signing in with Microsoft (planner-connect.ts): the application registered.
+  { key: "microsoft.clientId", env: "MICROSOFT_CLIENT_ID", kind: "string", section: "microsoft", default: "" },
+  { key: "microsoft.clientSecret", env: "MICROSOFT_CLIENT_SECRET", kind: "secret", section: "microsoft", default: "" },
+  { key: "microsoft.tenantId", env: "MICROSOFT_TENANT_ID", kind: "string", section: "microsoft", default: "" },
 
   // Company sign-in with SAML 2.0 (saml.ts): on once the provider's sign-in URL and certificate are set.
   { key: "saml.enabled", env: "SAML_ENABLED", kind: "bool", section: "saml", default: true },

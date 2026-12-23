@@ -1,8 +1,11 @@
+import crypto from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signIn, startApp, stopApp, type Agent } from "./helpers.js";
 import { pool } from "../../src/db.js";
 import { migrationTransport } from "../../src/migrate-http.js";
+import { overrideSetting } from "../../src/settings-store.js";
 
+let app: Awaited<ReturnType<typeof startApp>>;
 let alice: Agent, bob: Agent, carol: Agent;
 let team: string, bobId: string;
 
@@ -53,7 +56,7 @@ async function settled(a: Agent, id: string) {
 const tasksOf = async (pipe: string) => (await pool.query(`SELECT * FROM tasks WHERE pipe_id = $1 ORDER BY created_at`, [pipe])).rows;
 
 beforeAll(async () => {
-  await startApp();
+  app = await startApp();
   alice = await signIn("alice-token");
   bob = await signIn("bob-token");
   carol = await signIn("carol-token");
@@ -739,6 +742,75 @@ describe("migration from other tools", () => {
     expect(calls.filter((c) => !c.startsWith("app-eu")).every((c) => c === "www.wrike.com/contacts")).toBe(true);
     expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%wrikeSecret99%'`)).rows[0].n).toBe(0);
     migrationTransport.fetch = realFetch;
+  });
+
+  it("migrates a Planner plan after a sign-in with Microsoft, whose token only the page gets", async () => {
+    overrideSetting("microsoft.clientId", "app-id");
+    overrideSetting("microsoft.clientSecret", "app-secret");
+    const token = `eyJ${"x".repeat(3000)}plannerSecret99`;
+    let exchanged = new URLSearchParams();
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      const u = new URL(url);
+      if (u.hostname === "login.microsoftonline.com") {
+        exchanged = new URLSearchParams(String(init.body));
+        return exchanged.get("code") === "good" ? Response.json({ access_token: token }) : Response.json({ error: "invalid_grant" }, { status: 400 });
+      }
+      if ((init.headers as Record<string, string>).authorization !== `Bearer ${token}`) return Response.json({}, { status: 401 });
+      const value = (...v: object[]) => Response.json({ value: v });
+      switch (u.pathname.replace("/v1.0", "")) {
+        case "/me/planner/plans": return value({ id: "PLAN1", title: "Office move" });
+        case "/planner/plans/PLAN1": return Response.json({ id: "PLAN1", title: "Office move" });
+        case "/planner/plans/PLAN1/details": return Response.json({ categoryDescriptions: { category1: "Legal" } });
+        case "/planner/plans/PLAN1/buckets": return value({ id: "B1", name: "To do", orderHint: "a" });
+        case "/planner/plans/PLAN1/tasks": return value(
+          { id: "T1", title: "Sign the lease", bucketId: "B1", percentComplete: 50, priority: 1, dueDateTime: "2026-05-08T10:00:00Z", assignments: { "u-1": {} }, appliedCategories: { category1: true }, checklistItemCount: 1, orderHint: "a" },
+          { id: "T2", title: "Visit", bucketId: "B1", percentComplete: 100, priority: 9, assignments: {}, orderHint: "b" });
+        case "/planner/tasks/T1/details": return Response.json({ description: "Before June", checklist: { x: { title: "Read it", isChecked: true, orderHint: "a" } }, references: {} });
+        case "/users/u-1": return Response.json({ displayName: "Robert", mail: "bob@example.com" });
+        default: return Response.json({ error: {} }, { status: 403 });
+      }
+    };
+    const tool = (await bob.get("/api/migrations/tools")).body.find((t: { id: string }) => t.id === "planner");
+    expect(tool.api.signIn).toEqual({ path: "/auth/microsoft", label: "Sign in with Microsoft" });
+
+    // The sign-in: only for someone signed in here, and back in the same browser.
+    const channel = "0123456789abcdef0123456789abcdef";
+    const start = (cookie: string) => app.inject({ method: "GET", url: `/auth/microsoft?channel=${channel}`, headers: { cookie } });
+    expect((await start("")).statusCode).toBe(400);
+    const back = async (code: string, who = bob) => {
+      const out = await start(bob.cookie);
+      const to = new URL(out.headers.location as string);
+      expect(to.origin + to.pathname).toBe("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize");
+      const flow = out.cookies.find((c) => c.name === "tp_microsoft")!;
+      return { to, page: await app.inject({ method: "GET", url: `/auth/microsoft/callback?state=${to.searchParams.get("state")}&code=${code}`, headers: { cookie: `${who.cookie}; tp_microsoft=${flow.value}` } }) };
+    };
+    const { to, page } = await back("good");
+    expect(crypto.createHash("sha256").update(exchanged.get("code_verifier")!).digest("base64url")).toBe(to.searchParams.get("code_challenge"));
+    expect(page.body).toContain(token);
+    expect(page.body).toContain(`microsoft-${channel}`);
+    expect(page.headers["cache-control"]).toBe("no-store");
+    expect((await back("bad")).page.body).toContain('{"error":"Sign-in failed"}');
+    const other = (await back("good", alice)).page;
+    expect([other.statusCode, other.body.includes(token)]).toEqual([400, false]);
+
+    const credentials = { token };
+    const m = (await bob.post(`/api/spaces/${team}/migrations`, { tool: "planner", credentials })).body;
+    expect(m.projects).toEqual([{ id: "PLAN1", name: "Office move" }]);
+    await bob.post(`/api/migrations/${m.id}/load`, { projects: ["PLAN1"], credentials });
+    const read = await settled(bob, m.id);
+    expect(read.error ?? read.status).toBe("ready");
+    await bob.post(`/api/migrations/${m.id}/start`, { credentials });
+    const end = await settled(bob, m.id);
+    expect(end.error ?? end.report).toEqual([]);
+    const pipe = (await pool.query(`SELECT id FROM pipes WHERE space_id = $1 AND name = 'Office move'`, [team])).rows[0];
+    const tasks = await tasksOf(pipe.id);
+    const lease = tasks.find((t) => t.title === "Sign the lease");
+    expect(lease).toMatchObject({ assignee_id: bobId, priority: 1, due_date: "2026-05-08", status: "ready", description: "Before June" });
+    expect((await pool.query(`SELECT text, done FROM task_items WHERE task_id = $1`, [lease.id])).rows).toEqual([{ text: "Read it", done: true }]);
+    expect(tasks.find((t) => t.title === "Visit")).toMatchObject({ status: "done", priority: 4 });
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%plannerSecret99%'`)).rows[0].n).toBe(0);
+    migrationTransport.fetch = realFetch;
+    overrideSetting("microsoft.clientId", "");
   });
 
   it("can be resumed when its run was interrupted", async () => {

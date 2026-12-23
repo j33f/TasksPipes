@@ -99,6 +99,39 @@ describe("migration from another tool", () => {
     expect(calls.find((c) => c.url.endsWith("/load"))!.body).toEqual({ projects: ["b1"], credentials: { key: "key123", token: "tok456" } });
   });
 
+  it("signs in with the tool in another window, which hands its token to this page", async () => {
+    const channels: { name: string; onmessage?: (e: { data: object }) => void; close: () => void }[] = [];
+    vi.stubGlobal("BroadcastChannel", class {
+      onmessage?: (e: { data: object }) => void;
+      close = vi.fn();
+      constructor(public name: string) {
+        channels.push(this);
+      }
+    });
+    const opened = vi.spyOn(window, "open").mockReturnValueOnce(null).mockReturnValue(window);
+    tools.push({ id: "planner", label: "Planner", file: null, api: { help: "Sign in.", signIn: { path: "/auth/microsoft", label: "Sign in with Microsoft" }, credentials: [{ id: "token", label: "Access token", secret: true }] } });
+    current = migration({ tool: "planner", via: "api", status: "choosing", plan: null, projects: [{ id: "b1", name: "Roadmap" }] });
+    render(MigrationWizard, { spaceId: "s1", onclose: () => {} });
+    await userEvent.click(await screen.findByRole("button", { name: /Planner/ }));
+    expect(screen.queryByLabelText("Access token")).toBeNull();
+    const button = screen.getByRole("button", { name: "Sign in with Microsoft" });
+    await userEvent.click(button);
+    expect(await screen.findByText(/Your browser blocked the sign-in window/)).toBeTruthy();
+    await userEvent.click(button);
+    channels.at(-1)!.onmessage!({ data: { error: "Refused" } });
+    expect(await screen.findByText("Refused")).toBeTruthy();
+    await userEvent.click(button);
+    const url = String(opened.mock.lastCall![0]);
+    expect(url).toMatch(/^\/auth\/microsoft\?channel=[0-9a-f]{32}$/);
+    expect(channels.at(-1)!.name).toBe(`microsoft-${url.split("=")[1]}`);
+    channels.at(-1)!.onmessage!({ data: { token: "tok" } });
+    expect(await screen.findByLabelText("Roadmap")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ tool: "planner", credentials: { token: "tok" } });
+    expect(channels.at(-1)!.close).toHaveBeenCalled();
+    tools.pop();
+    opened.mockRestore();
+  });
+
   it("asks for what the tool needs, marks what is optional, and maps the tool's types", async () => {
     tools.push({ id: "jira", label: "Jira", file: null, api: { help: "A token.", credentials: [{ id: "site", label: "Site", secret: false }, { id: "jql", label: "JQL", secret: false, optional: true }] } });
     const p = migration().plan!.projects[0];

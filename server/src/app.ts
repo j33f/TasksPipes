@@ -10,6 +10,7 @@ import { pool } from "./db.js";
 import { authPlugin, loginError } from "./auth.js";
 import { passkeySignInRoutes } from "./passkeys.js";
 import { oidcRoutes } from "./oidc.js";
+import { plannerConnectRoutes } from "./planner-connect.js";
 import { samlRoutes } from "./saml.js";
 import { scimRoutes } from "./scim.js";
 import { apiRoutes, gitWebhooks } from "./routes.js";
@@ -59,6 +60,7 @@ export async function buildApp({ logger = true, web = true }: AppOptions = {}) {
   await passkeySignInRoutes(app);
   await app.register(oidcRoutes);
   await app.register(samlRoutes);
+  await app.register(plannerConnectRoutes);
   // Provisioning by the company's identity provider (SCIM 2.0), with its own token.
   await app.register(scimRoutes, { prefix: "/scim/v2" });
   await app.register(realtime);

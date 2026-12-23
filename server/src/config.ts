@@ -180,6 +180,21 @@ export const config = {
       overrideSetting("oidc.enabled", v);
     },
   },
+  /** The application registered in Microsoft Entra to migrate from Planner; any organization's accounts without a tenant. */
+  microsoft: {
+    get clientId() {
+      return s<string>("microsoft.clientId");
+    },
+    get clientSecret() {
+      return s<string>("microsoft.clientSecret");
+    },
+    get tenantId() {
+      return s<string>("microsoft.tenantId") || "organizations";
+    },
+    get enabled() {
+      return Boolean(this.clientId && this.clientSecret);
+    },
+  },
   /** Redis holding the rate limit counters (shared by every instance); without it, they are kept in memory. */
   redisUrl: process.env.REDIS_URL || "",
   /** Each new offence multiplies the time a client is blocked by this factor (1: always the same). */
