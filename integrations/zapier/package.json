@@ -11,6 +11,9 @@
   "dependencies": {
     "zapier-platform-core": "19.4.0"
   },
+  "overrides": {
+    "semver": "7.8.6"
+  },
   "engines": {
     "node": ">=18"
   },
