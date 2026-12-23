@@ -2,12 +2,23 @@
  * What the importers of the migration read alike: the names tools give to points and start dates, and the dates of
  * their CSV exports.
  */
+import type { SourceValue } from "./migrate.js";
 import { norm } from "./pipe-io.js";
 
 export const unique = (list: string[]) => [...new Set(list)];
 
 export const POINT_NAMES = ["story points", "story point estimate", "story point", "points de story", "points d'effort", "estimation des story points", "puntos de historia", "pontos de historia", "punti storia"];
 export const START_NAMES = ["start date", "date de debut", "fecha de inicio", "data de inicio", "startdatum", "data di inizio"];
+export const PRIORITY_NAMES = ["priority", "priorite", "prioridad", "prioridade", "prioritat", "priorita", "task priority"];
+
+/** A positive number as written in a tool; null when it is none. */
+export const asNumber = (v: SourceValue) => {
+  const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+/** What a task receives from one of its sub-tasks: the text under the sub-task's name. */
+export const partText = (name: string, text: string) => `**${name.replace(/[*\n]/g, " ")}**\n\n${text}`;
 
 const MONTHS: string[][] = [
   ["jan", "janv", "ene", "gen"], ["feb", "fevr", "fev"], ["mar", "mars", "marz", "mrz"], ["apr", "avr", "abr"], ["may", "mai", "mag", "mayo", "maio"],

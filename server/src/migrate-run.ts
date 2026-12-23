@@ -23,7 +23,7 @@ import { markdownUrl } from "./jira-text.js";
 import { addDays, localDay } from "./time.js";
 import { config } from "./config.js";
 import {
-  MAX_MIGRATION_TASKS, fieldValue, mirrorFieldIds, mirrorTypeLabel, resolvePlan, valueText,
+  MAX_MIGRATION_TASKS, arranged, fieldValue, mirrorFieldIds, mirrorTypeLabel, resolvePlan, valueText,
   type Choices, type PlanContext, type ResolvedProject, type Source, type SourceProject, type SourceSprint, type SourceTask,
 } from "./migrate.js";
 import type { Credentials, Download, Importer } from "./migrate-http.js";
@@ -163,7 +163,7 @@ export async function runMigration(id: string, importer: Importer, credentials: 
   if (!m) return;
   try {
     const { ctx, plan } = await migrationPlan(m as MigrationRow, lang);
-    const source = m.source as Source;
+    const source = arranged(m.source as Source, m.choices ?? undefined);
     const run: Run = {
       id, since: m.created_at, spaceId: m.space_id, userId: m.user_id, tool: m.tool, lang, importer, credentials, personal: ctx.personal,
       people: new Map(plan.people.filter((p) => p.match !== "none").map((p) => [p.id, p.match])),

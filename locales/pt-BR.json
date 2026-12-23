@@ -1600,7 +1600,8 @@
     "{n} sprint": "{n} sprint",
     "{n} sprints": "{n} sprints",
     "The pipe works in sprints: they are made in it.": "O pipe funciona em sprints: eles são criados nele.",
-    "This model does not work in sprints: their name goes to the description.": "Este modelo não funciona em sprints: o nome deles vai para a descrição."
+    "This model does not work in sprints: their name goes to the description.": "Este modelo não funciona em sprints: o nome deles vai para a descrição.",
+    "Columns come from": "As colunas vêm de"
   },
   "server": {
     "{label} is required": "{label}: obrigatório",
@@ -2229,7 +2230,14 @@
     "Approval": "Aprovação",
     "This is not an Asana project exported as CSV": "Isto não é um projeto do Asana exportado em CSV",
     "In Asana, open the project's menu, then Export › CSV. Comments and attachments are not in the file; the connection brings them.": "No Asana, abra o menu do projeto e depois Exportar › CSV. Os comentários e os anexos não estão no arquivo; a conexão os traz.",
-    "Create a personal access token in Asana's developer console (app.asana.com/0/my-apps). Reading takes time: Asana limits the number of requests per minute.": "Crie um token de acesso pessoal no console do desenvolvedor do Asana (app.asana.com/0/my-apps). A leitura demora: o Asana limita o número de solicitações por minuto."
+    "Create a personal access token in Asana's developer console (app.asana.com/0/my-apps). Reading takes time: Asana limits the number of requests per minute.": "Crie um token de acesso pessoal no console do desenvolvedor do Asana (app.asana.com/0/my-apps). A leitura demora: o Asana limita o número de solicitações por minuto.",
+    "No status": "Sem status",
+    "Group": "Grupo",
+    "Created in monday.com": "Criado no monday.com",
+    "{tool}'s daily number of requests is used up: try again tomorrow": "O número diário de solicitações do {tool} se esgotou: tente novamente amanhã",
+    "This is not a monday.com board exported to Excel": "Isto não é um quadro do monday.com exportado para Excel",
+    "In monday.com, open the board's menu, then More actions › Export board to Excel, with its updates or its subitems. Files are not in the export; the connection brings them.": "No monday.com, abra o menu do quadro e depois Mais ações › Exportar quadro para Excel, com as atualizações ou os subelementos. Os arquivos não estão na exportação; a conexão os traz.",
+    "In monday.com, click your picture › Developers › API token › Show, and copy your personal token. monday.com limits the requests per day (200 on its free plan): each file copied takes one.": "No monday.com, clique na sua foto › Desenvolvedores › Token de API › Mostrar, e copie seu token pessoal. O monday.com limita as solicitações por dia (200 no plano gratuito): cada arquivo copiado usa uma."
   },
   "catalog": {
     "Prêt à démarrer": "Pronta para começar",

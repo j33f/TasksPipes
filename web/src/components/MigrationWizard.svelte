@@ -111,9 +111,9 @@
   }
 
   // Every choice is sent at once; the server answers with the plan it gives.
-  type Choice = { id: string; include: boolean; pipe: string; name: string; kind: string; columns: Record<string, string>; taskType: string; types: Record<string, string>; fields: Record<string, MigrationFieldTarget> };
+  type Choice = { id: string; include: boolean; pipe: string; name: string; kind: string; columnsFrom: string; columns: Record<string, string>; taskType: string; types: Record<string, string>; fields: Record<string, MigrationFieldTarget> };
   const choiceOf = (p: MigrationProjectPlan): Choice => ({
-    id: p.id, include: p.include, pipe: p.pipe, name: p.pipeName, kind: p.kind, taskType: p.taskType,
+    id: p.id, include: p.include, pipe: p.pipe, name: p.pipeName, kind: p.kind, columnsFrom: p.columnsFrom, taskType: p.taskType,
     columns: Object.fromEntries(p.columns.map((c) => [c.status, c.column])),
     types: Object.fromEntries(p.types.map((x) => [x.type, x.taskType])),
     fields: Object.fromEntries(p.fields.map((f) => [f.id, f.target])),
@@ -269,6 +269,12 @@
                   {#each migration.kinds ?? [] as k (k.id)}<option value={k.id}>{k.label}</option>{/each}
                 </select>
               {/if}
+              {#if p.columnsFromChoices.length > 1}
+                <label class="label-text" for={`from-${p.id}`}>{t("Columns come from")}</label>
+                <select id={`from-${p.id}`} class="input" value={p.columnsFrom} onchange={(e) => change(p.id, (c) => ({ ...c, columnsFrom: value(e), columns: {}, fields: {} }))}>
+                  {#each p.columnsFromChoices as x (x.id)}<option value={x.id}>{x.label}</option>{/each}
+                </select>
+              {/if}
               {#if p.taskTypes.length > 1}
                 <label class="label-text" for={`type-${p.id}`}>{t("Task type")}</label>
                 <select id={`type-${p.id}`} class="input" value={p.taskType} onchange={(e) => change(p.id, (c) => ({ ...c, taskType: value(e), fields: {} }))}>
@@ -278,7 +284,7 @@
             </div>
 
             <table class="mapping">
-              <thead><tr><th>{t("Status in {tool}", { tool: migration.toolLabel })}</th><th>{t("Column")}</th></tr></thead>
+              <thead><tr><th>{p.columnsFrom ? p.columnsFromChoices.find((x) => x.id === p.columnsFrom)?.label : t("Status in {tool}", { tool: migration.toolLabel })}</th><th>{t("Column")}</th></tr></thead>
               <tbody>
                 {#each p.columns as c (c.status)}
                   <tr>

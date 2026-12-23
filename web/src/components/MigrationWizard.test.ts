@@ -15,7 +15,7 @@ const migration = (over: Partial<Migration> = {}): Migration => ({
   plan: {
     total: 2,
     projects: [{
-      id: "p1", name: "Website", include: true, tasks: 2, comments: 1, attachments: 0, pipe: "new", pipeName: "Website", kind: "mirror",
+      id: "p1", name: "Website", include: true, tasks: 2, comments: 1, attachments: 0, pipe: "new", pipeName: "Website", kind: "mirror", columnsFrom: "", columnsFromChoices: [],
       columnChoices: [{ id: "c1", label: "To Do" }, { id: "c2", label: "Done" }], columns: [{ status: "To Do", column: "c1", count: 1 }, { status: "Done", column: "c2", count: 1 }],
       taskType: "task", taskTypes: [], fieldChoices: [], fields: [{ id: "cf1", name: "Size", type: "select", target: "new", count: 1 }],
       types: [], sprints: 0, inSprints: false, attachmentsField: null, mirror: true,
@@ -115,5 +115,16 @@ describe("migration from another tool", () => {
     await userEvent.selectOptions(screen.getByLabelText("Defect"), "task");
     await vi.waitFor(() => expect(calls.at(-1)!.body.choices?.projects[0].types).toEqual({ Defect: "task" }));
     tools.pop();
+  });
+
+  it("lets one choose what the columns come from", async () => {
+    current = migration();
+    Object.assign(current.plan!.projects[0], { columnsFromChoices: [{ id: "", label: "Status" }, { id: "g", label: "Group" }] });
+    render(MigrationWizard, { spaceId: "s1", onclose: () => {} });
+    await userEvent.click(await screen.findByRole("button", { name: /Trello/ }));
+    await userEvent.upload(document.querySelector("input[type=file]") as HTMLInputElement, new File(["{}"], "board.json", { type: "application/json" }));
+    await userEvent.selectOptions(await screen.findByLabelText("Columns come from"), "g");
+    await vi.waitFor(() => expect(calls.at(-1)!.url).toBe("/api/migrations/m1/plan"));
+    expect(calls.at(-1)!.body.choices.projects[0]).toMatchObject({ id: "p1", columnsFrom: "g", columns: {}, fields: {} });
   });
 });
