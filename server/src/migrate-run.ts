@@ -470,6 +470,7 @@ async function labelId(run: Run, client: Queryable, name: string): Promise<strin
 function taskFields(run: Run, p: ResolvedProject, t: SourceTask, target: Target) {
   const values: Record<string, unknown> = {};
   const lines: string[] = [];
+  const labels: string[] = [];
   const person = (name: string) => {
     const found = [...run.names].find(([, n]) => norm(n) === norm(name));
     return found ? run.people.get(found[0]) ?? null : null;
@@ -477,6 +478,11 @@ function taskFields(run: Run, p: ResolvedProject, t: SourceTask, target: Target)
   for (const f of p.fields) {
     const v = t.fields[f.id];
     if (v === undefined || v === "" || f.target === "ignore") continue;
+    if (f.target === "label") {
+      // A box that is ticked says its name.
+      labels.push(...(Array.isArray(v) ? v : [v === true ? f.name : valueText(v)]));
+      continue;
+    }
     const id = f.target === "description" ? undefined : target.fieldIds.get(f.id);
     const field = id ? target.type.fields.find((x) => x.id === id) : undefined;
     if (field) {
@@ -494,7 +500,7 @@ function taskFields(run: Run, p: ResolvedProject, t: SourceTask, target: Target)
     const text = valueText(v);
     if (text) lines.push(`**${f.name}:** ${text}`);
   }
-  return { values, lines };
+  return { values, lines, labels };
 }
 
 /** The task's attachments: those the tool stores, downloaded; the others (or those that fail) as links. */
@@ -540,7 +546,7 @@ function timeLogged(run: Run, t: SourceTask) {
 
 /** One task, in its own transaction, with what belongs to it. */
 async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: Target) {
-  const { values, lines } = taskFields(run, p, t, target);
+  const { values, lines, labels } = taskFields(run, p, t, target);
   const filesField = target.type.fields.find((f) => f.type === "files")?.id;
   const { files, links } = await attachments(run, t, filesField);
   if (target.sprintName) lines.push(`**Sprint:** ${target.sprintName}`);
@@ -578,7 +584,7 @@ async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: T
         [taskId, item.text.slice(0, 500), item.done, i + 1, run.userId]
       );
     }
-    for (const name of [...new Set(t.labels.map((l) => l.trim().slice(0, 60)).filter(Boolean))].slice(0, 20)) {
+    for (const name of [...new Set([...t.labels, ...labels].map((l) => l.trim().slice(0, 60)).filter(Boolean))].slice(0, 20)) {
       await client.query(`INSERT INTO task_labels (task_id, label_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [taskId, await labelId(run, client, name)]);
     }
     for (const f of files) {

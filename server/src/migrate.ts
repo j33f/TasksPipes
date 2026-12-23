@@ -196,8 +196,8 @@ export function matchColumn(columns: Column[], status: SourceStatus): string {
 // ---------------------------------------------------------------------------
 // Choices of the person migrating
 
-/** Where a custom field goes: a new field of the copied model, a field of the task type, the description, nowhere. */
-export type FieldTarget = "new" | "description" | "ignore" | `field:${string}`;
+/** Where a custom field goes: a new field of the copied model, a field of the task type, labels, the description, nowhere. */
+export type FieldTarget = "new" | "label" | "description" | "ignore" | `field:${string}`;
 
 export interface ProjectChoice {
   id: string;
@@ -466,7 +466,7 @@ function mirrorLayout(
   let room = MAX_FIELDS;
   const fields: ResolvedField[] = p.fields.map((f) => {
     const chosen = c.fields?.[f.id];
-    const target: FieldTarget = chosen === "description" || chosen === "ignore" ? chosen : room > 0 ? "new" : "description";
+    const target: FieldTarget = chosen === "label" || chosen === "description" || chosen === "ignore" ? chosen : room > 0 ? "new" : "description";
     if (target === "new") room--;
     return { id: f.id, name: f.name, type: f.type, target, count: fieldCount(f.id) };
   });
@@ -512,7 +512,7 @@ function typeLayout(
     fields: p.fields.map((f) => {
       const chosen = c.fields?.[f.id];
       let target: FieldTarget;
-      if (chosen === "description" || chosen === "ignore") target = chosen;
+      if (chosen === "label" || chosen === "description" || chosen === "ignore") target = chosen;
       else if (chosen?.startsWith("field:") && usable.some((x) => `field:${x.id}` === chosen)) target = chosen;
       else target = named(f.name) ? `field:${named(f.name)!.id}` : "description";
       return { id: f.id, name: f.name, type: f.type, target, count: fieldCount(f.id) };

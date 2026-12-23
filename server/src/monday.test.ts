@@ -116,9 +116,9 @@ describe("monday.com's limits", () => {
 
   it("says why it stops", async () => {
     migrationTransport.fetch = async () => failure("DAILY_LIMIT_EXCEEDED", {}, 429);
-    await expect(monday.api!.projects({ token: "t" })).rejects.toThrow("daily number of requests");
+    await expect(monday.api!.projects({ token: "t" }, "en")).rejects.toThrow("daily number of requests");
     migrationTransport.fetch = async () => new Response("no", { status: 401 });
-    await expect(monday.api!.projects({ token: "t" })).rejects.toThrow("refused the connection");
+    await expect(monday.api!.projects({ token: "t" }, "en")).rejects.toThrow("refused the connection");
     migrationTransport.fetch = async () => Response.json({ data: { boards: [{ items_page: null }] }, errors: [{ message: "x", extensions: { code: "INTERNAL" } }] });
     await expect(monday.api!.read({ token: "t" }, ["1"], "en")).rejects.toThrow("answered with an error");
   });

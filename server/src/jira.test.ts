@@ -165,23 +165,23 @@ describe("Jira's connection", () => {
       if (n++ === 0) return new Response("", { status: 429, headers: { "retry-after": "0" } });
       return Response.json(url.includes("/myself") ? {} : { values: [{ key: "AB", name: "Alpha" }], isLast: true });
     };
-    expect(await jira.api!.projects({ site: "acme.atlassian.net", email: "a@b.c", token: "t", jql: "" })).toEqual([{ id: "AB", name: "Alpha (AB)" }]);
+    expect(await jira.api!.projects({ site: "acme.atlassian.net", email: "a@b.c", token: "t", jql: "" }, "en")).toEqual([{ id: "AB", name: "Alpha (AB)" }]);
     expect(seen).toHaveLength(3);
     expect(seen[0]).toEqual(["https://acme.atlassian.net/rest/api/3/myself", `Basic ${Buffer.from("a@b.c:t").toString("base64")}`]);
-    await expect(jira.api!.projects({ site: "acme.atlassian.net", email: "", token: "t" })).rejects.toThrow("needs the e-mail");
-    await expect(jira.api!.projects({ site: "http://jira.example.com", token: "t" })).rejects.toThrow("Enter the address");
+    await expect(jira.api!.projects({ site: "acme.atlassian.net", email: "", token: "t" }, "en")).rejects.toThrow("needs the e-mail");
+    await expect(jira.api!.projects({ site: "http://jira.example.com", token: "t" }, "en")).rejects.toThrow("Enter the address");
   });
 
   it("never reaches an internal address, nor leaves the site given", async () => {
-    await expect(jira.api!.projects({ site: "https://127.0.0.1", token: "t" })).rejects.toThrow("internal address");
-    await expect(jira.api!.projects({ site: "https://[::1]:8443/jira", token: "t" })).rejects.toThrow("internal address");
+    await expect(jira.api!.projects({ site: "https://127.0.0.1", token: "t" }, "en")).rejects.toThrow("internal address");
+    await expect(jira.api!.projects({ site: "https://[::1]:8443/jira", token: "t" }, "en")).rejects.toThrow("internal address");
     await expect(chosenFetch("https://localhost", "/x", {})).rejects.toThrow("internal address");
     const seen: string[] = [];
     migrationTransport.fetchChosen = async (url) => {
       seen.push(url);
       return Response.json([]);
     };
-    await jira.api!.projects({ site: "https://jira.example.com:8443/jira/browse/AB-1", token: "t" });
+    await jira.api!.projects({ site: "https://jira.example.com:8443/jira/browse/AB-1", token: "t" }, "en");
     expect(seen).toEqual(["https://jira.example.com:8443/jira/rest/api/2/myself", "https://jira.example.com:8443/jira/rest/api/2/project"]);
     const file = (url: string) => jira.api!.download!({ site: "https://jira.example.com", token: "t" }, { name: "a", url, upload: true }, 10);
     expect(await file("https://evil.example/secure/attachment/1/a")).toBeNull();

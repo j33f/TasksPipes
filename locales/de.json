@@ -2248,7 +2248,15 @@
     "This file holds no Notion database: export the page of the database, as Markdown & CSV": "Diese Datei enthält keine Notion-Datenbank: Exportieren Sie die Seite der Datenbank als Markdown & CSV",
     "Notion does not give all the pages of this database: split it and try again": "Notion liefert nicht alle Seiten dieser Datenbank: Teilen Sie sie auf und versuchen Sie es erneut",
     "In Notion, open the database as a full page, then ••• › Export › Markdown & CSV, with its subpages. Files and comments are not brought from the export; the connection brings them.": "Öffnen Sie in Notion die Datenbank als ganze Seite, dann ••• › Exportieren › Markdown & CSV, mit den Unterseiten. Dateien und Kommentare werden nicht aus dem Export übernommen; die Verbindung bringt sie mit.",
-    "In Notion's developer portal (notion.so/my-integrations), create an internal connection that reads content, comments and users with their e-mails, and copy its token. Then share each database with it: ••• › Connections.": "Erstellen Sie im Entwicklerportal von Notion (notion.so/my-integrations) eine interne Verbindung, die Inhalte, Kommentare und Benutzer mit ihren E-Mail-Adressen liest, und kopieren Sie ihr Token. Teilen Sie dann jede Datenbank mit ihr: ••• › Verbindungen."
+    "In Notion's developer portal (notion.so/my-integrations), create an internal connection that reads content, comments and users with their e-mails, and copy its token. Then share each database with it: ••• › Connections.": "Erstellen Sie im Entwicklerportal von Notion (notion.so/my-integrations) eine interne Verbindung, die Inhalte, Kommentare und Benutzer mit ihren E-Mail-Adressen liest, und kopieren Sie ihr Token. Teilen Sie dann jede Datenbank mit ihr: ••• › Verbindungen.",
+    "Created in Linear": "In Linear erstellt",
+    "Project": "Projekt",
+    "Cycle {n}": "Zyklus {n}",
+    "These are not Linear issues exported as CSV": "Das sind keine als CSV exportierten Linear-Issues",
+    "All the issues of this file are archived": "Alle Issues dieser Datei sind archiviert",
+    "In Linear, open Settings › Administration › Import / Export › Export data, or a view's menu › Export issues as CSV. Comments, relations and files are not in it; the connection brings them.": "Öffnen Sie in Linear Settings › Administration › Import / Export › Export data oder das Menü einer Ansicht › Export issues as CSV. Kommentare, Beziehungen und Dateien sind nicht enthalten; die Verbindung bringt sie mit.",
+    "In Linear, open Settings › Security & access › Personal API keys and create a key that can read. You can then bring whole teams, or only some projects.": "Öffnen Sie in Linear Settings › Security & access › Personal API keys und erstellen Sie einen Schlüssel mit Leserecht. Danach können Sie ganze Teams oder nur einzelne Projekte übernehmen.",
+    "{name} (project)": "{name} (Projekt)"
   },
   "catalog": {
     "Prêt à démarrer": "Startbereit",

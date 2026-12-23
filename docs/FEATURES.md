@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp** and **Notion** (below); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp**, **Notion** and **Linear** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -494,6 +494,24 @@ pipes at once:
   pages they lead to are brought too. The other properties become fields; formulas and rollups keep their result.
 - Page content becomes Markdown: callouts are quotes, columns follow one another, a list of to-dos stays in the
   description. Resolved comments and those on a passage of the page are not given by Notion.
+
+#### From Linear
+
+- **Connection** — a personal API key that can read (*Settings › Security & access*), then the choice of whole teams or
+  of projects, each becoming a project here. An issue of a team and of a project both chosen is
+  brought once, in the first of them; one that is a sub-issue in only one of them may be in both.
+- **CSV export** — the workspace's (*Settings › Administration › Import / Export*) or a view's, a project per team.
+  Comments, relations and files are not in it.
+- **Statuses** become columns, by their type in Linear (the export does not tell it: the dates of the issues do).
+- **Cycles** become sprints. The cycles of several teams overlap: in a project shared by teams, they are a field.
+- **Sub-issues** become sub-tasks of the issue they are under, at any depth, their descriptions, comments and files
+  going to it; estimates (points) add up. *Blocks* and *blocked by* become dependencies, *related* and *duplicate*
+  related tasks.
+- The project and the milestone of an issue are fields; the plan can turn any field into **labels** instead, for every
+  tool.
+- Files stored by Linear are copied; the other attachments (pull requests, designs…) stay links.
+- Archived and deleted issues, documents, initiatives, project updates, customer requests, reactions and the activity
+  are not brought.
 
 ## Public API and webhooks
 

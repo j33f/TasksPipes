@@ -597,6 +597,56 @@ describe("migration from other tools", () => {
     migrationTransport.fetch = realFetch;
   });
 
+  it("migrates a Linear team: cycles as sprints, sub-issues, a field as labels, files with the key", async () => {
+    const token = { token: "lin_api_linearSecret99" };
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const nodes = (...list: object[]) => ({ nodes: list, pageInfo: { hasNextPage: false, endCursor: null } });
+    const of = { id: uuid(1), key: "LIN", timezone: "UTC", issueEstimationType: "fibonacci" };
+    const states = [{ name: "Todo", type: "unstarted", position: 0 }, { name: "Doing", type: "started", position: 0 }, { name: "Shipped", type: "completed", position: 0 }];
+    const cycle = { id: uuid(5), number: 7, name: null, description: "Go", startsAt: "2026-05-04T00:00:00.000Z", endsAt: "2026-05-18T00:00:00.000Z", isPast: true, isActive: false };
+    const issues = [
+      { identifier: "LIN-1", title: "Parent", state: states[1], team: of, cycle, estimate: 3, priority: 2, project: { name: "Website" }, assignee: { id: uuid(77), name: "Robert", email: "bob@example.com" },
+        description: "Look: ![shot.png](https://uploads.linear.app/w/shot)", comments: nodes({ body: "Nice", createdAt: "2026-02-01T09:00:00.000Z", user: { name: "Robert" } }), labels: nodes({ name: "bug" }) },
+      { identifier: "LIN-2", title: "Child", state: states[2], team: of, parent: { identifier: "LIN-1" } },
+      { identifier: "LIN-3", title: "Waiting", state: states[0], team: of, inverseRelations: nodes({ type: "blocks", issue: { identifier: "LIN-1" } }) },
+    ];
+    const calls: string[] = [];
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      calls.push(new URL(url).hostname);
+      if ((init.headers as Record<string, string>).authorization !== token.token) return new Response("no", { status: 401 });
+      if (url === "https://uploads.linear.app/w/shot") return new Response("image", { headers: { "content-type": "image/png" } });
+      const { query } = JSON.parse(String(init.body));
+      if (query.startsWith("query Teams")) return Response.json({ data: { teams: nodes({ id: uuid(1), name: "Linear team", key: "LIN" }) } });
+      if (query.startsWith("query Projects")) return Response.json({ data: { projects: nodes() } });
+      if (query.startsWith("query Team(")) return Response.json({ data: { team: { name: "Linear team", states: { nodes: states } } } });
+      return Response.json({ data: { issues: nodes(...issues) } });
+    };
+    const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "linear", credentials: token })).body;
+    expect(m.projects).toEqual([{ id: `team:${uuid(1)}`, name: "Linear team (LIN)" }]);
+    await alice.post(`/api/migrations/${m.id}/load`, { projects: [`team:${uuid(1)}`], credentials: token });
+    const read = await settled(alice, m.id);
+    expect(read.error ?? read.status).toBe("ready");
+    const project = read.plan.projects[0].id;
+    await alice.post(`/api/migrations/${m.id}/start`, { credentials: token, choices: { projects: [{ id: project, fields: { "linear-project": "label" } }], people: {} } });
+    const end = await settled(alice, m.id);
+    expect(end.error ?? end.report).toEqual([]);
+    expect(end).toMatchObject({ status: "done", created: 2 });
+
+    const pipe = (await pool.query(`SELECT id FROM pipes WHERE space_id = $1 AND name = 'Linear team'`, [team])).rows[0];
+    expect((await pool.query(`SELECT name, goal, starts_on::text, ends_on::text, status FROM sprints WHERE pipe_id = $1`, [pipe.id])).rows)
+      .toEqual([{ name: "Cycle 7", goal: "Go", starts_on: "2026-05-04", ends_on: "2026-05-17", status: "closed" }]);
+    const parent = (await tasksOf(pipe.id)).find((t) => t.title === "Parent");
+    expect(parent).toMatchObject({ assignee_id: bobId, points: 3, priority: 2 });
+    expect(parent.sprint_id).toBeTruthy();
+    expect(Object.values(parent.fields)).not.toContain("Website");
+    const shown = JSON.stringify((await alice.get(`/api/tasks/${parent.id}`)).body);
+    for (const x of ["Website", "bug", "Child", "Nice", "shot.png"]) expect(shown).toContain(x);
+    expect((await pool.query(`SELECT name, convert_from(content, 'UTF8') AS text FROM task_files WHERE task_id = $1`, [parent.id])).rows).toEqual([{ name: "shot.png", text: "image" }]);
+    expect(new Set(calls)).toEqual(new Set(["api.linear.app", "uploads.linear.app"]));
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%linearSecret99%'`)).rows[0].n).toBe(0);
+    migrationTransport.fetch = realFetch;
+  });
+
   it("can be resumed when its run was interrupted", async () => {
     const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "spreadsheet", file: file("resume.csv", "Title,Status\nOne,Todo\nTwo,Todo\n") })).body;
     // As if the instance running it went down.
