@@ -42,6 +42,14 @@ export interface Importer {
     credentials: Credential[];
     /** Untranslated: where to get the token. */
     help: string;
+    /** A sign-in with the tool, in a window of its own, giving the first credential; the instance must be set up for it. */
+    signIn?: {
+      path: string;
+      /** Untranslated, like `help`, which it replaces. */
+      label: string;
+      help: string;
+      ready(): boolean;
+    };
     projects(c: Credentials, lang: Locale): Promise<ProjectRef[]>;
     read(c: Credentials, ids: string[], lang: Locale): Promise<Source>;
     /** An attachment stored by the tool; null when it cannot be downloaded. */

@@ -764,7 +764,8 @@ export interface MigrationTool {
   id: string;
   label: string;
   file: { extensions: string[]; help: string } | null;
-  api: { help: string; credentials: { id: string; label: string; secret: boolean; optional?: boolean }[] } | null;
+  /** `signIn`: a page that signs in with the tool and hands over the first credential. */
+  api: { help: string; signIn?: { path: string; label: string } | null; credentials: { id: string; label: string; secret: boolean; optional?: boolean }[] } | null;
 }
 
 /** Where a project's custom field goes. */

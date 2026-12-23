@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp**, **Notion**, **Linear**, **Todoist** and **Wrike** (below); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp**, **Notion**, **Linear**, **Todoist**, **Wrike** and **Microsoft Planner** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -547,6 +547,23 @@ pipes at once:
 - Several assignees: the first has the task, the others are in a field.
 - Files stored by Wrike are copied; those of other services stay links. How a task repeats is not given by Wrike.
 - Descriptions and comments of folders and projects, approvals, request forms and blueprints are not brought.
+
+#### From Microsoft Planner
+
+- **Connection** — *Sign in with Microsoft*, with a work or school account, when the administrator registered an
+  application (*Administration › Settings*, or `MICROSOFT_CLIENT_ID`…); else an access token copied from Microsoft's
+  Graph Explorer. The access is read-only, lasts about an hour and is never stored. An organization may require its
+  administrator's approval. The plans offered are those shared with the person, those of their teams, and those they
+  have tasks in.
+- **Excel export** (*••• › Export plan to Excel*), in any language. It has no links to files, and only counts the
+  checklist items done: they are all checked, or none with the count in the description.
+- **Buckets** become columns, finished tasks going to a *Completed* column with their bucket in a field; or the columns
+  come from the progress (*Not started*, *In progress*, *Completed*), the bucket being a field.
+- Urgent, important, medium and low are the four priorities. Checklists are sub-tasks, labels are labels, attachments
+  are links. People are matched by e-mail address through the connection, by name from the file.
+- Several assignees: the first has the task, the others are in a field.
+- Comments (kept in the group's mailbox), how a task repeats and premium plans (custom fields, dependencies) are not
+  brought.
 
 ## Public API and webhooks
 

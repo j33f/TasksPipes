@@ -7,7 +7,7 @@
 
   let settings = $state<Setting[]>([]);
   let redirects = $state<{
-    oauthRedirect: string; oidcRedirect: string;
+    oauthRedirect: string; oidcRedirect: string; microsoftRedirect?: string;
     saml?: { metadata: string; acs: string }; scimUrl?: string;
     chatUrls?: { slackCommands: string; slackInteractions: string; slackEvents: string; mattermostCommands: string; teamsMessages?: string };
   } | null>(null);
@@ -21,7 +21,7 @@
 
   async function load() {
     try {
-      const r = await api.get<{ settings: Setting[]; oauthRedirect: string; oidcRedirect: string; saml?: { metadata: string; acs: string }; scimUrl?: string }>("/admin/settings");
+      const r = await api.get<{ settings: Setting[]; oauthRedirect: string; oidcRedirect: string; microsoftRedirect?: string; saml?: { metadata: string; acs: string }; scimUrl?: string }>("/admin/settings");
       settings = r.settings;
       redirects = r;
       draft = toDraft(r.settings);
@@ -150,6 +150,7 @@
       <p class="small muted">{t(section.intro)}</p>
       {#if section.id === "outlineOauth" && redirects}<code class="redirect">{redirects.oauthRedirect}</code>{/if}
       {#if section.id === "oidc" && redirects}<code class="redirect">{redirects.oidcRedirect}</code>{/if}
+      {#if section.id === "microsoft" && redirects?.microsoftRedirect}<code class="redirect">{redirects.microsoftRedirect}</code>{/if}
       {#if section.id === "saml" && redirects?.saml}
         <dl class="sso-urls">
           <dt>{t("Entity ID and metadata")}</dt><dd><code>{redirects.saml.metadata}</code></dd>

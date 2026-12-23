@@ -27,7 +27,8 @@ function credentialsOf(importer: Importer, v: unknown): Credentials {
   for (const c of importer.api?.credentials ?? []) {
     const s = typeof given[c.id] === "string" ? (given[c.id] as string).trim() : "";
     if (!s && !c.optional) throw bad("{label} is required", { label: c.label });
-    if (s.length > 2000) throw bad("{label} is too long", { label: c.label });
+    // (Microsoft's tokens are several thousand characters long.)
+    if (s.length > 10_000) throw bad("{label} is too long", { label: c.label });
     out[c.id] = s;
   }
   return out;
@@ -106,11 +107,12 @@ export async function migrationRoutes(app: FastifyInstance) {
   // The tools one can migrate from, and what each needs.
   app.get("/migrations/tools", async function getMigrationTools(req) {
     const lang = localeOf(req);
+    const signIn = (i: Importer) => (i.api?.signIn?.ready() ? i.api.signIn : null);
     return IMPORTERS.map((i) => ({
       id: i.id,
       label: i.name,
       file: i.file ? { extensions: i.file.extensions, help: tr(lang, i.file.help) } : null,
-      api: i.api ? { help: tr(lang, i.api.help), credentials: i.api.credentials.map((c) => ({ id: c.id, label: tr(lang, c.label), secret: c.secret, optional: Boolean(c.optional) })) } : null,
+      api: i.api ? { help: tr(lang, signIn(i)?.help ?? i.api.help), signIn: signIn(i) && { path: signIn(i)!.path, label: tr(lang, signIn(i)!.label) }, credentials: i.api.credentials.map((c) => ({ id: c.id, label: tr(lang, c.label), secret: c.secret, optional: Boolean(c.optional) })) } : null,
     }));
   });
 

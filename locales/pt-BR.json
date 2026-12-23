@@ -1601,7 +1601,13 @@
     "{n} sprints": "{n} sprints",
     "The pipe works in sprints: they are made in it.": "O pipe funciona em sprints: eles são criados nele.",
     "This model does not work in sprints: their name goes to the description.": "Este modelo não funciona em sprints: o nome deles vai para a descrição.",
-    "Columns come from": "As colunas vêm de"
+    "Columns come from": "As colunas vêm de",
+    "Application (client) ID": "ID do aplicativo (cliente)",
+    "Directory (tenant) ID (optional)": "ID do diretório (locatário) (opcional)",
+    "For an application of one organization; empty: any organization": "Para um aplicativo de uma só organização; vazio: qualquer organização",
+    "Migration from Microsoft Planner": "Migração do Microsoft Planner",
+    "Lets people sign in with Microsoft to migrate their plans. Register a web application in Microsoft Entra with this redirect URL and the delegated permissions Tasks.Read, User.ReadBasic.All and Team.ReadBasic.All of Microsoft Graph.": "Permite entrar com a Microsoft para migrar os planos. Registre um aplicativo Web no Microsoft Entra com esta URL de redirecionamento e as permissões delegadas Tasks.Read, User.ReadBasic.All e Team.ReadBasic.All do Microsoft Graph.",
+    "Your browser blocked the sign-in window: allow it for this site, then try again": "Seu navegador bloqueou a janela de login: permita-a para este site e tente de novo"
   },
   "server": {
     "{label} is required": "{label}: obrigatório",
@@ -2272,7 +2278,24 @@
     "This is not a Wrike project exported to Excel": "Não é um projeto do Wrike exportado para o Excel",
     "This workbook is in the old Excel format: save it as .xlsx, then try again": "Esta pasta de trabalho está no formato antigo do Excel: salve-a como .xlsx e tente de novo",
     "In Wrike, open the folder, project or space, then ••• › Export project to Excel, with all tasks. Comments and files are not in it; the connection brings them.": "No Wrike, abra a pasta, o projeto ou o espaço e depois ••• › Exportar projeto para o Excel, com todas as tarefas. Os comentários e os arquivos não estão incluídos; a conexão os traz.",
-    "In Wrike, open Apps & Integrations › API, create an app, and get a permanent access token from it. A folder or project comes with those inside it. Reading takes time: Wrike allows 400 requests per minute, and each task needs one or two.": "No Wrike, abra Aplicativos e integrações › API, crie um aplicativo e obtenha dele um token de acesso permanente. Uma pasta ou um projeto vem com os que contém. A leitura demora: o Wrike permite 400 solicitações por minuto e cada tarefa precisa de uma ou duas."
+    "In Wrike, open Apps & Integrations › API, create an app, and get a permanent access token from it. A folder or project comes with those inside it. Reading takes time: Wrike allows 400 requests per minute, and each task needs one or two.": "No Wrike, abra Aplicativos e integrações › API, crie um aplicativo e obtenha dele um token de acesso permanente. Uma pasta ou um projeto vem com os que contém. A leitura demora: o Wrike permite 400 solicitações por minuto e cada tarefa precisa de uma ou duas.",
+    "Completed": "Terminado",
+    "Not started": "Não iniciado",
+    "(No bucket)": "(Sem bucket)",
+    "Bucket": "Bucket",
+    "Original bucket": "Bucket de origem",
+    "Progress": "Progresso",
+    "Created in Planner": "Criado no Planner",
+    "Label {n}": "Etiqueta {n}",
+    "Checklist items done in Planner: {done} of {total}": "Itens da lista concluídos no Planner: {done} de {total}",
+    "This is not a Planner plan exported to Excel": "Não é um plano do Planner exportado para o Excel",
+    "Access token": "Token de acesso",
+    "Sign in with Microsoft": "Entrar com a Microsoft",
+    "In Planner on the web, open the plan, then ••• › Export plan to Excel. Links to files and which checklist items are done are not in it; the connection brings them.": "No Planner na Web, abra o plano e depois ••• › Exportar plano para o Excel. Os links para arquivos e quais itens da lista estão concluídos não estão incluídos; a conexão os traz.",
+    "On developer.microsoft.com/graph/graph-explorer, sign in with your work account, allow Tasks.Read, User.ReadBasic.All and Team.ReadBasic.All (Modify permissions), then copy the token of the Access token tab. It is valid for about an hour. The administrator of this instance can set up a sign-in with Microsoft instead.": "Em developer.microsoft.com/graph/graph-explorer, entre com sua conta corporativa, autorize Tasks.Read, User.ReadBasic.All e Team.ReadBasic.All (Modify permissions) e copie o token da guia Access token. Ele é válido por cerca de uma hora. O administrador desta instância também pode configurar um login com a Microsoft.",
+    "Sign in with your work or school account, then choose the plans. Your organization may ask an administrator to approve the access, which is only for reading.": "Entre com sua conta corporativa ou de estudante e escolha os planos. Sua organização pode pedir que um administrador aprove o acesso, que é somente leitura.",
+    "Microsoft did not allow the access: your organization may require an administrator's approval": "A Microsoft não permitiu o acesso: sua organização pode exigir a aprovação de um administrador",
+    "You are signed in: you can close this window.": "Você entrou: pode fechar esta janela."
   },
   "catalog": {
     "Prêt à démarrer": "Pronta para começar",
