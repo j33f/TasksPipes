@@ -8,6 +8,8 @@ import { HttpError } from "./errors.js";
 const MAX_ENTRIES = 5000;
 
 export interface UnzipLimits {
+  /** Most entries of the archive, those not wanted included. */
+  maxEntries?: number;
   /** Largest size one entry may inflate to. */
   maxEntry?: number;
   /** Largest size all the entries read may inflate to together. */
@@ -31,7 +33,7 @@ export function unzip(buf: Buffer, want: (name: string) => boolean = () => true,
   const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (end < from || end + 22 > buf.length) throw broken();
   const count = buf.readUInt16LE(end + 10);
-  if (count > MAX_ENTRIES) throw new HttpError(400, "This archive holds too many files");
+  if (count > (limits.maxEntries ?? MAX_ENTRIES)) throw new HttpError(400, "This archive holds too many files");
   let p = buf.readUInt32LE(end + 16);
   const files = new Map<string, Buffer>();
   let total = 0;

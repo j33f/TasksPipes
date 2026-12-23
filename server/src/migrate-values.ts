@@ -28,7 +28,7 @@ const MONTHS: string[][] = [
 /** A date of the export ("12/Jan/26 3:45 PM", "2026-01-12 15:45", "12.01.2026"…), as YYYY-MM-DD; `monthFirst` for US numbers. */
 export function csvDate(s: string, monthFirst = false): string | null {
   const v = norm(s);
-  const iso = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const iso = v.match(/^(\d{4})[-/](\d{2})[-/](\d{2})/);
   let parts: [number, number, number] | null = iso ? [Number(iso[1]), Number(iso[2]), Number(iso[3])] : null;
   const m = iso ? null : v.match(/^(\d{1,2})[/. -]([a-z]{3,5}|\d{1,2})[/. -]{1,2}(\d{4}|\d{2})(?!\d)/);
   if (m) {
@@ -37,6 +37,10 @@ export function csvDate(s: string, monthFirst = false): string | null {
     if (named) parts = [year, named, Number(m[1])];
     else if (/^\d/.test(m[2])) parts = monthFirst ? [year, Number(m[1]), Number(m[2])] : [year, Number(m[2]), Number(m[1])];
   }
+  // "January 12, 2026", as Notion writes them.
+  const words = parts ? null : v.match(/^([a-z]{3,9})\.? (\d{1,2}),? (\d{4})(?!\d)/);
+  const month = words ? MONTHS.findIndex((names) => names.includes(words[1].slice(0, 3))) + 1 : 0;
+  if (words && month) parts = [Number(words[3]), month, Number(words[2])];
   if (!parts) return null;
   const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
   return date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2] ? date.toISOString().slice(0, 10) : null;

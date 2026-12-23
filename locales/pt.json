@@ -2243,7 +2243,12 @@
     "Time spent in {tool}: {time}": "Tempo dedicado no {tool}: {time}",
     "This is not a ClickUp workspace's tasks exported as CSV": "Estas não são as tarefas de um espaço de trabalho do ClickUp exportadas para CSV",
     "In ClickUp, open Settings › Imports / Exports › Export items, and choose the lists. Files are only linked and dependencies are missing from it; the connection brings both.": "No ClickUp, abra Definições › Importações / Exportações › Exportar itens e escolha as listas. Os ficheiros estão apenas como ligações e faltam as dependências; a ligação traz ambos.",
-    "In ClickUp, open Settings › Apps and generate your personal API token (it starts with pk_). Reading takes time: ClickUp allows 100 requests per minute on most plans, and each task needs at least two.": "No ClickUp, abra Definições › Aplicações e gere o seu token de API pessoal (começa por pk_). A leitura demora: o ClickUp permite 100 pedidos por minuto na maioria dos planos, e cada tarefa precisa de pelo menos dois."
+    "In ClickUp, open Settings › Apps and generate your personal API token (it starts with pk_). Reading takes time: ClickUp allows 100 requests per minute on most plans, and each task needs at least two.": "No ClickUp, abra Definições › Aplicações e gere o seu token de API pessoal (começa por pk_). A leitura demora: o ClickUp permite 100 pedidos por minuto na maioria dos planos, e cada tarefa precisa de pelo menos dois.",
+    "Created in Notion": "Criado no Notion",
+    "This file holds no Notion database: export the page of the database, as Markdown & CSV": "Este ficheiro não contém nenhuma base de dados do Notion: exporte a página da base, em Markdown e CSV",
+    "Notion does not give all the pages of this database: split it and try again": "O Notion não dá todas as páginas desta base: divida-a e tente novamente",
+    "In Notion, open the database as a full page, then ••• › Export › Markdown & CSV, with its subpages. Files and comments are not brought from the export; the connection brings them.": "No Notion, abra a base de dados em página inteira e depois ••• › Exportar › Markdown e CSV, com as subpáginas. Os ficheiros e os comentários não são trazidos da exportação; a ligação trá-los.",
+    "In Notion's developer portal (notion.so/my-integrations), create an internal connection that reads content, comments and users with their e-mails, and copy its token. Then share each database with it: ••• › Connections.": "No portal de programadores do Notion (notion.so/my-integrations), crie uma ligação interna que leia o conteúdo, os comentários e os utilizadores com os seus e-mails, e copie o token. Depois partilhe cada base com ela: ••• › Ligações."
   },
   "catalog": {
     "Prêt à démarrer": "Pronta para começar",
