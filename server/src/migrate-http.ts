@@ -102,7 +102,8 @@ export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function patiently(request: () => Promise<Response>): Promise<Response> {
   for (let i = 0; ; i++) {
     const res = await request();
-    if (res.status !== 429 || i >= RETRIES) return res;
+    // 529 is Notion's "overloaded".
+    if (![429, 529].includes(res.status) || i >= RETRIES) return res;
     // ClickUp only tells when its minute ends (a Unix time).
     const reset = Number(res.headers.get("x-ratelimit-reset") ?? NaN);
     const after = Number(res.headers.get("retry-after") ?? (reset > 1e9 ? Math.max(0, reset - Date.now() / 1000) : NaN));
@@ -114,10 +115,10 @@ export async function patiently(request: () => Promise<Response>): Promise<Respo
 const AT_ONCE = 8;
 
 /** Runs `work` on each item, a few at a time; the first failure stops the rest. */
-export async function eachOf<T>(items: T[], work: (item: T) => Promise<void>) {
+export async function eachOf<T>(items: T[], work: (item: T) => Promise<void>, atOnce = AT_ONCE) {
   let next = 0;
   let failed = false;
-  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, async () => {
     while (next < items.length && !failed) {
       await work(items[next++]).catch((err) => {
         failed = true;

@@ -530,6 +530,73 @@ describe("migration from other tools", () => {
     migrationTransport.fetch = realFetch;
   });
 
+  it("migrates a Notion database: statuses, content, comments and files asked for again", async () => {
+    const calls: string[] = [];
+    const token = { token: "ntn_notionSecretToken99" };
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    let served = 0;
+    const file = (name: string) => `https://prod-files-secure.s3.us-west-2.amazonaws.com/w/${name}?X-Amz-Signature=${++served}`;
+    const prop = (id: string, type: string, value: unknown) => ({ id, type, [type]: value });
+    const pages = [
+      { id: uuid(1), created_time: "2026-01-01T10:00:00.000Z", properties: {
+        Name: prop("title", "title", [{ plain_text: "Study" }]), Status: prop("s", "status", { name: "Checking" }), Who: prop("w", "people", [{ object: "user", id: uuid(77) }]),
+        When: prop("d", "date", { start: "2026-05-01", end: "2026-05-04" }), Area: prop("a", "select", { name: "Lab" }), Docs: prop("f", "files", [{ name: "plan.pdf", type: "file", file: { url: file("old.pdf") } }]),
+      } },
+      { id: uuid(2), created_time: "2026-01-02T10:00:00.000Z", properties: { Name: prop("title", "title", [{ plain_text: "Publish" }]), Status: prop("s", "status", { name: "Out" }), "Blocked by": prop("b", "relation", [{ id: uuid(1) }]) } },
+    ];
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      calls.push(url);
+      const u = new URL(url);
+      const auth = (init.headers as Record<string, string> | undefined)?.authorization;
+      if (u.hostname === "prod-files-secure.s3.us-west-2.amazonaws.com") return auth ? new Response("no", { status: 400 }) : new Response(Buffer.from(u.pathname.split("/").pop()!), { headers: { "content-type": "application/pdf" } });
+      if (auth !== `Bearer ${token.token}`) return new Response("no", { status: 401 });
+      const path = u.pathname.replace("/v1", "");
+      if (path === "/search") return Response.json({ results: [{ object: "data_source", id: uuid(900), title: [{ plain_text: "Research" }] }], has_more: false });
+      if (path === "/users") return Response.json({ results: [{ object: "user", id: uuid(77), type: "person", name: "Robert", person: { email: "bob@example.com" } }], has_more: false });
+      if (path === `/data_sources/${uuid(900)}`) {
+        return Response.json({ title: [{ plain_text: "Research" }], properties: {
+          Name: { id: "title", name: "Name", type: "title" }, Who: { id: "w", name: "Who", type: "people" }, When: { id: "d", name: "When", type: "date" }, Docs: { id: "f", name: "Docs", type: "files" },
+          Area: { id: "a", name: "Area", type: "select", select: { options: [{ name: "Lab" }, { name: "Field" }] } }, "Blocked by": { id: "b", name: "Blocked by", type: "relation", relation: {} },
+          Status: { id: "s", name: "Status", type: "status", status: { options: [{ id: "1", name: "Idea" }, { id: "2", name: "Checking" }, { id: "3", name: "Out" }], groups: [{ option_ids: ["1"] }, { option_ids: ["2"] }, { option_ids: ["3"] }] } },
+        } });
+      }
+      if (path === `/data_sources/${uuid(900)}/query`) return JSON.parse(String(init.body)).start_cursor ? Response.json({ results: [pages[1]], has_more: false }) : Response.json({ results: [pages[0]], has_more: true, next_cursor: "c2" });
+      if (path === `/pages/${uuid(1)}`) return Response.json({ ...pages[0], properties: { ...pages[0].properties, Docs: prop("f", "files", [{ name: "plan.pdf", type: "file", file: { url: file("plan.pdf") } }]) } });
+      if (path === `/pages/${uuid(1)}/markdown`) return Response.json({ markdown: `Say **why**\n\n![](${file("photo.png")})`, truncated: false, unknown_block_ids: [] });
+      if (path.endsWith("/markdown")) return Response.json({ markdown: "", truncated: false, unknown_block_ids: [] });
+      if (path === "/comments") {
+        return Response.json({ results: u.searchParams.get("block_id") === uuid(1) ? [{ id: uuid(5), created_time: "2026-02-01T09:00:00.000Z", created_by: { id: uuid(77) }, rich_text: [{ plain_text: "Nice" }] }] : [], has_more: false });
+      }
+      return new Response("not found", { status: 404 });
+    };
+    const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "notion", credentials: token })).body;
+    expect(m.projects).toEqual([{ id: uuid(900), name: "Research" }]);
+    await alice.post(`/api/migrations/${m.id}/load`, { projects: [uuid(900)], credentials: token });
+    const read = await settled(alice, m.id);
+    expect(read.error ?? read.status).toBe("ready");
+    expect(read.plan.projects[0].columnsFromChoices).toEqual([{ id: "", label: "Status" }, { id: "a", label: "Area" }]);
+    await alice.post(`/api/migrations/${m.id}/start`, { credentials: token });
+    const end = await settled(alice, m.id);
+    expect(end.error ?? end.report).toEqual([]);
+    expect(end).toMatchObject({ status: "done", created: 2 });
+
+    const pipe = (await pool.query(`SELECT id, kind FROM pipes WHERE space_id = $1 AND name = 'Research'`, [team])).rows[0];
+    const type = (await alice.get("/api/catalog")).body.pipeTypes.find((t: { id: string }) => t.id === pipe.kind);
+    expect(type.columns.map((c: { label: string; status: string }) => [c.label, c.status])).toEqual([["Idea", "backlog"], ["Checking", "ongoing"], ["Out", "done"]]);
+    const tasks = await tasksOf(pipe.id);
+    const study = tasks.find((t) => t.title === "Study");
+    expect(study).toMatchObject({ assignee_id: bobId, start_date: "2026-05-01", due_date: "2026-05-04" });
+    expect(study.description).toContain("Say **why**");
+    expect(study.description).not.toContain("amazonaws");
+    expect(Object.values(study.fields)).toContain("Lab");
+    expect((await pool.query(`SELECT name, convert_from(content, 'UTF8') AS text FROM task_files WHERE task_id = $1 ORDER BY name`, [study.id])).rows)
+      .toEqual([{ name: "photo.png", text: "photo.png" }, { name: "plan.pdf", text: "plan.pdf" }]);
+    expect(JSON.stringify((await alice.get(`/api/tasks/${tasks.find((t) => t.title === "Publish").id}`)).body)).toContain(study.id);
+    expect(calls.every((c) => /^https:\/\/(api\.notion\.com\/v1|prod-files-secure\.s3\.us-west-2\.amazonaws\.com)\//.test(c))).toBe(true);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%notionSecretToken99%'`)).rows[0].n).toBe(0);
+    migrationTransport.fetch = realFetch;
+  });
+
   it("can be resumed when its run was interrupted", async () => {
     const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "spreadsheet", file: file("resume.csv", "Title,Status\nOne,Todo\nTwo,Todo\n") })).body;
     // As if the instance running it went down.

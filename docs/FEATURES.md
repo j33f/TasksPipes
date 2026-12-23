@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com** and **ClickUp** (below); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp** and **Notion** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -474,6 +474,26 @@ pipes at once:
   the task, tags become labels, dependencies stay dependencies, linked tasks become related tasks, custom task types task
   types and custom fields fields.
 - Docs, chat, goals, list descriptions, watchers, automations and the activity are not brought.
+
+#### From Notion
+
+- **Connection** — the token of an internal connection (*notion.so/my-integrations*) that reads content, comments and users
+  with their e-mails; each database must be shared with it (*••• › Connections*). Three requests run at once and Notion
+  allows 180 per minute on most plans, two or more per page: 1,000 pages take about 12 minutes to read.
+- **Markdown & CSV export** (*••• › Export*), the zip as it is, up to 25 MB, or the CSV of one database. The types of the
+  properties are not in it: they are told from their names and values. It brings the content of the pages, but neither
+  their files nor their comments.
+- **Each database** is a project (each source of a database that has several), each of its pages a task with the content
+  as description. Pages outside a database are not brought.
+- **Columns come from** the status property, by its groups (to do, in progress, complete), else from a list named *Status*,
+  *Stage*…, else from a box named *Done*; or, as chosen in the plan, from any other list.
+- The property named *Assignee*, *Owner*… (else the first person property) gives the owner: its first person, all of them
+  being kept in a field when there are several. The one named *Due date*, *Deadline*… (else the first date) gives the due
+  date, a range the start date too. Those named *Priority*, *Story points* and *Tags* fill those of the task.
+- Relations named *Blocked by* and *Blocking* become dependencies, the others (sub-items included) related tasks, when the
+  pages they lead to are brought too. The other properties become fields; formulas and rollups keep their result.
+- Page content becomes Markdown: callouts are quotes, columns follow one another, a list of to-dos stays in the
+  description. Resolved comments and those on a passage of the page are not given by Notion.
 
 ## Public API and webhooks
 
