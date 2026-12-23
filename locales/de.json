@@ -2265,7 +2265,14 @@
     "API token": "API-Token",
     "This is not a Todoist project exported as CSV": "Das ist kein als CSV exportiertes Todoist-Projekt",
     "In Todoist, open the project, then ••• › Import / Export › Export as CSV. The first date of repeating tasks is not in it; the connection brings it.": "Öffnen Sie in Todoist das Projekt, dann ••• › Importieren / Exportieren › Als CSV exportieren. Das erste Datum wiederkehrender Aufgaben ist nicht enthalten; die Verbindung bringt es mit.",
-    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "Öffnen Sie in Todoist Einstellungen › Integrationen › Entwickler und kopieren Sie Ihr API-Token."
+    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "Öffnen Sie in Todoist Einstellungen › Integrationen › Entwickler und kopieren Sie Ihr API-Token.",
+    "Created in Wrike": "In Wrike erstellt",
+    "Folder": "Ordner",
+    "Permanent access token": "Dauerhaftes Zugriffstoken",
+    "This is not a Wrike project exported to Excel": "Das ist kein nach Excel exportiertes Wrike-Projekt",
+    "This workbook is in the old Excel format: save it as .xlsx, then try again": "Diese Arbeitsmappe hat das alte Excel-Format: Speichern Sie sie als .xlsx und versuchen Sie es erneut",
+    "In Wrike, open the folder, project or space, then ••• › Export project to Excel, with all tasks. Comments and files are not in it; the connection brings them.": "Öffnen Sie in Wrike den Ordner, das Projekt oder den Space, dann ••• › Projekt nach Excel exportieren, mit allen Aufgaben. Kommentare und Dateien sind nicht enthalten; die Verbindung bringt sie mit.",
+    "In Wrike, open Apps & Integrations › API, create an app, and get a permanent access token from it. A folder or project comes with those inside it. Reading takes time: Wrike allows 400 requests per minute, and each task needs one or two.": "Öffnen Sie in Wrike Apps & Integrationen › API, erstellen Sie eine App und holen Sie sich dort ein dauerhaftes Zugriffstoken. Ein Ordner oder Projekt kommt mit allen darin enthaltenen. Das Lesen dauert: Wrike erlaubt 400 Anfragen pro Minute, und jede Aufgabe braucht eine oder zwei."
   },
   "catalog": {
     "Prêt à démarrer": "Startbereit",

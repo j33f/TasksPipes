@@ -2265,7 +2265,14 @@
     "API token": "Jeton d'API",
     "This is not a Todoist project exported as CSV": "Ce n'est pas un projet Todoist exporté en CSV",
     "In Todoist, open the project, then ••• › Import / Export › Export as CSV. The first date of repeating tasks is not in it; the connection brings it.": "Dans Todoist, ouvrez le projet, puis ••• › Importer / Exporter › Exporter en CSV. La première date des tâches récurrentes n'y est pas ; la connexion l'apporte.",
-    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "Dans Todoist, ouvrez Paramètres › Intégrations › Développeur et copiez votre jeton d'API."
+    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "Dans Todoist, ouvrez Paramètres › Intégrations › Développeur et copiez votre jeton d'API.",
+    "Created in Wrike": "Créé dans Wrike",
+    "Folder": "Dossier",
+    "Permanent access token": "Jeton d'accès permanent",
+    "This is not a Wrike project exported to Excel": "Ce n'est pas un projet Wrike exporté vers Excel",
+    "This workbook is in the old Excel format: save it as .xlsx, then try again": "Ce classeur est à l'ancien format Excel : enregistrez-le en .xlsx, puis réessayez",
+    "In Wrike, open the folder, project or space, then ••• › Export project to Excel, with all tasks. Comments and files are not in it; the connection brings them.": "Dans Wrike, ouvrez le dossier, le projet ou l'espace, puis ••• › Exporter le projet vers Excel, avec toutes les tâches. Les commentaires et les fichiers n'y sont pas ; la connexion les apporte.",
+    "In Wrike, open Apps & Integrations › API, create an app, and get a permanent access token from it. A folder or project comes with those inside it. Reading takes time: Wrike allows 400 requests per minute, and each task needs one or two.": "Dans Wrike, ouvrez Applications et intégrations › API, créez une application et obtenez-en un jeton d'accès permanent. Un dossier ou un projet vient avec ceux qu'il contient. La lecture prend du temps : Wrike accepte 400 requêtes par minute, et chaque tâche en demande une ou deux."
   },
   "catalog": {}
 }

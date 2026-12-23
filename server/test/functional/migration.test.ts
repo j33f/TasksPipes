@@ -689,6 +689,58 @@ describe("migration from other tools", () => {
     migrationTransport.fetch = realFetch;
   });
 
+  it("migrates a Wrike project of a European account: folders inside, time, files", async () => {
+    const token = { token: "wrikeSecret99" };
+    const calls: string[] = [];
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      const u = new URL(url);
+      calls.push(`${u.hostname}${u.pathname.replace("/api/v4", "")}`);
+      if (u.hostname !== "app-eu.wrike.com" || (init.headers as Record<string, string>).authorization !== `Bearer ${token.token}`) return Response.json({ error: "not_authorized" }, { status: 401 });
+      const data = (...d: object[]) => Response.json({ kind: "x", data: d });
+      switch (u.pathname.replace("/api/v4", "")) {
+        case "/contacts": return data({ id: "KUBOB", firstName: "Robert", lastName: "B", primaryEmail: "bob@example.com" });
+        case "/folders": return data({ id: "ROOT", title: "Root", scope: "WsRoot", childIds: ["PROJ"] }, { id: "PROJ", title: "Wrike launch", scope: "WsFolder", childIds: ["FOLD"], project: {} }, { id: "FOLD", title: "Phase 1", scope: "WsFolder", childIds: [] });
+        case "/folders/PROJ/tasks": return data(
+          { id: "TASK1", title: "Plan", customStatusId: "S1", status: "Active", importance: "High", dates: { type: "Planned", start: "2026-05-04T09:00:00", due: "2026-05-08T17:00:00" }, parentIds: ["FOLD"], responsibleIds: ["KUBOB"], description: "<b>Why</b>", hasAttachments: true, permalink: "https://www.wrike.com/open.htm?id=1", dependencyIds: ["DEP1"] },
+          { id: "TASK2", title: "Ship", customStatusId: "S2", status: "Completed", importance: "Normal", dates: { type: "Backlog" }, parentIds: ["PROJ"], responsibleIds: [], dependencyIds: ["DEP1"] },
+          { id: "TASK3", title: "Draft", customStatusId: "S2", status: "Completed", superTaskIds: ["TASK1"], superParentIds: ["FOLD"] });
+        case "/customfields": return data();
+        case "/workflows": return data({ id: "W", customStatuses: [{ id: "S1", name: "In Progress", group: "Active" }, { id: "S2", name: "Live", group: "Completed" }] });
+        case "/tasks/TASK1/comments": return data({ id: "C1", authorId: "KUBOB", text: "Good <i>idea</i>", createdDate: "2026-02-01T09:00:00Z" });
+        case "/tasks/TASK1/attachments": return data({ id: "ATT1", name: "plan.pdf", type: "Wrike", size: 4, url: "https://storage.example.com/x" });
+        case "/attachments/ATT1/download": return new Response("plan", { headers: { "content-type": "application/pdf" } });
+        case "/dependencies/DEP1": return data({ id: "DEP1", predecessorId: "TASK1", successorId: "TASK2", relationType: "FinishToStart" });
+        case "/folders/PROJ/timelogs": return data({ id: "T1", taskId: "TASK1", userId: "KUBOB", hours: 1.5, trackedDate: "2026-05-05" });
+        default: return data();
+      }
+    };
+    const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "wrike", credentials: token })).body;
+    expect(m.projects).toEqual([{ id: "PROJ", name: "Wrike launch" }, { id: "FOLD", name: "Wrike launch › Phase 1" }]);
+    await alice.post(`/api/migrations/${m.id}/load`, { projects: ["PROJ"], credentials: token });
+    const read = await settled(alice, m.id);
+    expect(read.error ?? read.status).toBe("ready");
+    await alice.post(`/api/migrations/${m.id}/start`, { credentials: token });
+    const end = await settled(alice, m.id);
+    expect(end.error ?? end.report).toEqual([]);
+    expect(end).toMatchObject({ status: "done", created: 2 });
+
+    const pipe = (await pool.query(`SELECT id FROM pipes WHERE space_id = $1 AND name = 'Wrike launch'`, [team])).rows[0];
+    const tasks = await tasksOf(pipe.id);
+    const plan = tasks.find((t) => t.title === "Plan");
+    const ship = tasks.find((t) => t.title === "Ship");
+    expect(plan).toMatchObject({ assignee_id: bobId, priority: 2, start_date: "2026-05-04", due_date: "2026-05-08", status: "ongoing" });
+    expect(plan.description).toContain("**Why**");
+    expect(Object.values(plan.fields)).toContain("Phase 1");
+    expect(ship).toMatchObject({ priority: null, status: "done" });
+    expect((await pool.query(`SELECT text, done FROM task_items WHERE task_id = $1`, [plan.id])).rows).toEqual([{ text: "Draft", done: true }]);
+    expect((await pool.query(`SELECT user_id, minutes FROM task_time_entries WHERE task_id = $1`, [plan.id])).rows).toEqual([{ user_id: bobId, minutes: 90 }]);
+    expect((await pool.query(`SELECT name, convert_from(content, 'UTF8') AS text FROM task_files WHERE task_id = $1`, [plan.id])).rows).toEqual([{ name: "plan.pdf", text: "plan" }]);
+    expect(JSON.stringify((await alice.get(`/api/tasks/${ship.id}`)).body)).toContain(plan.id);
+    expect(calls.filter((c) => !c.startsWith("app-eu")).every((c) => c === "www.wrike.com/contacts")).toBe(true);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%wrikeSecret99%'`)).rows[0].n).toBe(0);
+    migrationTransport.fetch = realFetch;
+  });
+
   it("can be resumed when its run was interrupted", async () => {
     const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "spreadsheet", file: file("resume.csv", "Title,Status\nOne,Todo\nTwo,Todo\n") })).body;
     // As if the instance running it went down.
