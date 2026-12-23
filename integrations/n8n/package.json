@@ -34,8 +34,11 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "n8n-workflow": "^3.5.3",
+    "n8n-workflow": "^3.7.3",
     "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "semver": "7.8.6"
   },
   "peerDependencies": {
     "n8n-workflow": "*"
