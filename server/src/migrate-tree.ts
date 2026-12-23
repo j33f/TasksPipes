@@ -1,5 +1,5 @@
 /**
- * Tools whose sub-tasks are tasks like the others (ClickUp, Linear, Todoist): each task here keeps those under it, at any depth,
+ * Tools whose sub-tasks are tasks like the others (ClickUp, Linear, Todoist, Wrike): each task here keeps those under it, at any depth,
  * as its sub-tasks, and receives what they hold besides a title.
  */
 import { tr, type Locale } from "./i18n.js";

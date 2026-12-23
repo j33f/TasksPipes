@@ -2265,7 +2265,14 @@
     "API token": "Token de API",
     "This is not a Todoist project exported as CSV": "No es un proyecto de Todoist exportado en CSV",
     "In Todoist, open the project, then ••• › Import / Export › Export as CSV. The first date of repeating tasks is not in it; the connection brings it.": "En Todoist, abra el proyecto y luego ••• › Importar / Exportar › Exportar como CSV. La primera fecha de las tareas recurrentes no está incluida; la conexión la trae.",
-    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "En Todoist, abra Ajustes › Integraciones › Desarrollador y copie su token de API."
+    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "En Todoist, abra Ajustes › Integraciones › Desarrollador y copie su token de API.",
+    "Created in Wrike": "Creado en Wrike",
+    "Folder": "Carpeta",
+    "Permanent access token": "Token de acceso permanente",
+    "This is not a Wrike project exported to Excel": "No es un proyecto de Wrike exportado a Excel",
+    "This workbook is in the old Excel format: save it as .xlsx, then try again": "Este libro está en el formato antiguo de Excel: guárdelo como .xlsx y vuelva a intentarlo",
+    "In Wrike, open the folder, project or space, then ••• › Export project to Excel, with all tasks. Comments and files are not in it; the connection brings them.": "En Wrike, abra la carpeta, el proyecto o el espacio y luego ••• › Exportar proyecto a Excel, con todas las tareas. Los comentarios y los archivos no están incluidos; la conexión los trae.",
+    "In Wrike, open Apps & Integrations › API, create an app, and get a permanent access token from it. A folder or project comes with those inside it. Reading takes time: Wrike allows 400 requests per minute, and each task needs one or two.": "En Wrike, abra Aplicaciones e integraciones › API, cree una aplicación y obtenga de ella un token de acceso permanente. Una carpeta o un proyecto viene con los que contiene. La lectura lleva tiempo: Wrike permite 400 solicitudes por minuto y cada tarea necesita una o dos."
   },
   "catalog": {
     "Prêt à démarrer": "Lista para empezar",

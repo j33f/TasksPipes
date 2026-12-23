@@ -2265,7 +2265,14 @@
     "API token": "Token API",
     "This is not a Todoist project exported as CSV": "Non è un progetto di Todoist esportato in CSV",
     "In Todoist, open the project, then ••• › Import / Export › Export as CSV. The first date of repeating tasks is not in it; the connection brings it.": "In Todoist, apri il progetto, poi ••• › Importa / Esporta › Esporta come CSV. La prima data delle attività ricorrenti non è inclusa; la connessione la porta.",
-    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "In Todoist, apri Impostazioni › Integrazioni › Sviluppatore e copia il tuo token API."
+    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "In Todoist, apri Impostazioni › Integrazioni › Sviluppatore e copia il tuo token API.",
+    "Created in Wrike": "Creato in Wrike",
+    "Folder": "Cartella",
+    "Permanent access token": "Token di accesso permanente",
+    "This is not a Wrike project exported to Excel": "Non è un progetto di Wrike esportato in Excel",
+    "This workbook is in the old Excel format: save it as .xlsx, then try again": "Questa cartella di lavoro è nel vecchio formato di Excel: salvala come .xlsx e riprova",
+    "In Wrike, open the folder, project or space, then ••• › Export project to Excel, with all tasks. Comments and files are not in it; the connection brings them.": "In Wrike, apri la cartella, il progetto o lo spazio, poi ••• › Esporta progetto in Excel, con tutte le attività. Commenti e file non sono inclusi; la connessione li porta.",
+    "In Wrike, open Apps & Integrations › API, create an app, and get a permanent access token from it. A folder or project comes with those inside it. Reading takes time: Wrike allows 400 requests per minute, and each task needs one or two.": "In Wrike, apri App e integrazioni › API, crea un'app e ottieni da essa un token di accesso permanente. Una cartella o un progetto arriva con quelli che contiene. La lettura richiede tempo: Wrike consente 400 richieste al minuto e ogni attività ne richiede una o due."
   },
   "catalog": {
     "Prêt à démarrer": "Pronta per iniziare",

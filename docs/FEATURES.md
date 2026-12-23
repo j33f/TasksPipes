@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp**, **Notion**, **Linear** and **Todoist** (below); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp**, **Notion**, **Linear**, **Todoist** and **Wrike** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -529,6 +529,24 @@ pipes at once:
 - Priorities p1 to p3 are urgent, high and medium; p4, Todoist's default, is none.
 - Comments and their files are brought. Completed and archived tasks, comments of a project, reminders, filters and the
   activity are not.
+
+#### From Wrike
+
+- **Connection** — a permanent access token (*Apps & Integrations › API*), then the choice of folders, projects or
+  spaces. Each comes with those inside it, except those chosen too; the folder a task is in is then a field. The data
+  center of the account (United States, Europe…) is found from the token. Wrike allows 400 requests per minute, one or
+  two per task: 1,000 tasks take 3 to 6 minutes to read.
+- **Excel export** (*••• › Export project to Excel*), an `.xlsx` file. Comments, files and the days time was spent on
+  are not in it, and it has no lasting ids: a task renamed or moved since is brought again.
+- **Workflow statuses** become columns, by their group: *Active* (told by their name), *Deferred* (blocked),
+  *Completed* and *Cancelled*.
+- Importance *High* and *Low* are the high and low priorities; *Normal*, which every task has, is none. Effort is the
+  estimated time, tracked time is logged as that of the member each person is matched to.
+- Sub-tasks stay sub-tasks, at any depth. *Finish to start* dependencies are dependencies, the other kinds related
+  tasks. Milestones are a type of task. Custom fields become fields.
+- Several assignees: the first has the task, the others are in a field.
+- Files stored by Wrike are copied; those of other services stay links. How a task repeats is not given by Wrike.
+- Descriptions and comments of folders and projects, approvals, request forms and blueprints are not brought.
 
 ## Public API and webhooks
 

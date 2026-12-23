@@ -2265,7 +2265,14 @@
     "API token": "Token de API",
     "This is not a Todoist project exported as CSV": "Não é um projeto do Todoist exportado em CSV",
     "In Todoist, open the project, then ••• › Import / Export › Export as CSV. The first date of repeating tasks is not in it; the connection brings it.": "No Todoist, abra o projeto e depois ••• › Importar / Exportar › Exportar como CSV. A primeira data das tarefas recorrentes não está incluída; a ligação trá-la.",
-    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "No Todoist, abra Definições › Integrações › Programador e copie o seu token de API."
+    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "No Todoist, abra Definições › Integrações › Programador e copie o seu token de API.",
+    "Created in Wrike": "Criado no Wrike",
+    "Folder": "Pasta",
+    "Permanent access token": "Token de acesso permanente",
+    "This is not a Wrike project exported to Excel": "Não é um projeto do Wrike exportado para Excel",
+    "This workbook is in the old Excel format: save it as .xlsx, then try again": "Este livro está no formato antigo do Excel: guarde-o como .xlsx e tente de novo",
+    "In Wrike, open the folder, project or space, then ••• › Export project to Excel, with all tasks. Comments and files are not in it; the connection brings them.": "No Wrike, abra a pasta, o projeto ou o espaço e depois ••• › Exportar projeto para Excel, com todas as tarefas. Os comentários e os ficheiros não estão incluídos; a ligação trá-los.",
+    "In Wrike, open Apps & Integrations › API, create an app, and get a permanent access token from it. A folder or project comes with those inside it. Reading takes time: Wrike allows 400 requests per minute, and each task needs one or two.": "No Wrike, abra Aplicações e integrações › API, crie uma aplicação e obtenha dela um token de acesso permanente. Uma pasta ou um projeto vem com os que contém. A leitura demora: o Wrike permite 400 pedidos por minuto e cada tarefa precisa de um ou dois."
   },
   "catalog": {
     "Prêt à démarrer": "Pronta para começar",
