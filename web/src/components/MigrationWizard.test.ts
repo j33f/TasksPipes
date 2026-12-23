@@ -18,7 +18,7 @@ const migration = (over: Partial<Migration> = {}): Migration => ({
       id: "p1", name: "Website", include: true, tasks: 2, comments: 1, attachments: 0, pipe: "new", pipeName: "Website", kind: "mirror",
       columnChoices: [{ id: "c1", label: "To Do" }, { id: "c2", label: "Done" }], columns: [{ status: "To Do", column: "c1", count: 1 }, { status: "Done", column: "c2", count: 1 }],
       taskType: "task", taskTypes: [], fieldChoices: [], fields: [{ id: "cf1", name: "Size", type: "select", target: "new", count: 1 }],
-      attachmentsField: null, mirror: true,
+      types: [], sprints: 0, inSprints: false, attachmentsField: null, mirror: true,
     }],
     people: [{ id: "x1", name: "Bob Durand", email: null, tasks: 1, match: "u-bob" }],
   },
@@ -97,5 +97,23 @@ describe("migration from another tool", () => {
     expect(calls.find((c) => c.method === "POST")!.body).toEqual({ tool: "trello", credentials: { key: "key123", token: "tok456" } });
     await userEvent.click(screen.getByRole("button", { name: "Read these projects" }));
     expect(calls.find((c) => c.url.endsWith("/load"))!.body).toEqual({ projects: ["b1"], credentials: { key: "key123", token: "tok456" } });
+  });
+
+  it("asks for what the tool needs, marks what is optional, and maps the tool's types", async () => {
+    tools.push({ id: "jira", label: "Jira", file: null, api: { help: "A token.", credentials: [{ id: "site", label: "Site", secret: false }, { id: "jql", label: "JQL", secret: false, optional: true }] } });
+    const p = migration().plan!.projects[0];
+    current = migration({ tool: "jira", toolLabel: "Jira", plan: { total: 2, people: [], projects: [{
+      ...p, kind: "sprint", mirror: false, taskTypes: [{ id: "task", label: "Task" }, { id: "bug", label: "Bug report" }], types: [{ type: "Defect", taskType: "bug", count: 2 }], sprints: 3, inSprints: true,
+    }] } });
+    render(MigrationWizard, { spaceId: "s1", onclose: () => {} });
+    await userEvent.click(await screen.findByRole("button", { name: /Jira/ }));
+    expect(screen.getByText("(optional)")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Site"), "acme.atlassian.net");
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(((await screen.findByLabelText("Defect")) as HTMLSelectElement).value).toBe("bug");
+    expect(screen.getByText(/3 sprints/)).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText("Defect"), "task");
+    await vi.waitFor(() => expect(calls.at(-1)!.body.choices?.projects[0].types).toEqual({ Defect: "task" }));
+    tools.pop();
   });
 });

@@ -113,6 +113,8 @@ export const config = {
    */
   adminEmails: (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean),
   /** Lets outgoing webhooks reach internal addresses and plain http (a receiver on the same network, tests). */
+  /** Migrations may read a tool hosted on the internal network (Jira Data Center). */
+  migrationAllowPrivate: process.env.MIGRATION_ALLOW_PRIVATE === "true",
   webhookAllowPrivate: process.env.WEBHOOK_ALLOW_PRIVATE === "true",
   /**
    * Web Push: the server's VAPID key pair (base64url, as `npx web-push generate-vapid-keys` prints them), set in the

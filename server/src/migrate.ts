@@ -8,7 +8,7 @@
  */
 import { LOCALES, localize, tr, type Locale } from "./i18n.js";
 import { norm, parseDate, taskTypesOf } from "./pipe-io.js";
-import { pipeTypeById, type Column, type Field, type FieldType, type Status } from "./pipeTypes.js";
+import { pipeTypeById, type Column, type Field, type FieldType, type Status, type TaskType } from "./pipeTypes.js";
 
 // ---------------------------------------------------------------------------
 // What importers produce
@@ -57,6 +57,25 @@ export interface SourceTask {
   attachments: SourceAttachment[];
   /** Values of the project's custom fields, by field id. */
   fields: Record<string, SourceValue>;
+  /** Name of its type in the tool (bug, story…), when the tool has some. */
+  type?: string;
+  /** Id of a SourceSprint of the project. */
+  sprint?: string | null;
+  estimateMinutes?: number | null;
+  /** Ids (in the tool) of the tasks it waits for, holds up, or is related to: linked once all are imported. */
+  waitsFor?: string[];
+  blocks?: string[];
+  related?: string[];
+}
+
+export interface SourceSprint {
+  id: string;
+  name: string;
+  goal: string;
+  /** Null for a sprint not dated yet. */
+  startsOn: string | null;
+  endsOn: string | null;
+  status: "planned" | "active" | "closed";
 }
 
 export interface SourceField {
@@ -79,6 +98,7 @@ export interface SourceProject {
   statuses: SourceStatus[];
   fields: SourceField[];
   tasks: SourceTask[];
+  sprints?: SourceSprint[];
 }
 
 export interface Source {
@@ -119,6 +139,8 @@ const STATUS_COLORS: Record<Status, string> = {
 
 const MAX_COLUMNS = 15;
 const MAX_FIELDS = 39;
+/** Task types a copied model makes at most: the tasks of the others take the first one. */
+const MAX_TYPES = 12;
 
 /**
  * The columns of a model copying a project's statuses (ids c1, c2…), and where each status goes (by its name,
@@ -172,6 +194,8 @@ export interface ProjectChoice {
   /** Status name → column id. */
   columns?: Record<string, string>;
   taskType?: string;
+  /** Type name in the tool → task type id. */
+  types?: Record<string, string>;
   fields?: Record<string, FieldTarget>;
 }
 
@@ -196,6 +220,8 @@ export interface SpacePipe {
 }
 
 export const MIRROR = "mirror";
+/** Most tasks one migration imports. */
+export const MAX_MIGRATION_TASKS = 50_000;
 /** The files field the copied model gets when tasks have attachments. */
 export const ATTACHMENTS_FIELD = "attachments";
 
@@ -223,12 +249,17 @@ export interface ResolvedProject {
   columns: { status: string; column: string; count: number }[];
   taskType: string;
   taskTypes: { id: string; label: string }[];
+  /** The task type each type of the tool becomes ("" in a copied model: one of its own). */
+  types: { type: string; taskType: string; count: number }[];
+  /** Sprints of the project, and whether the pipe it goes to works in sprints (else their name goes to the description). */
+  sprints: number;
+  inSprints: boolean;
   fieldChoices: { id: string; label: string; type: FieldType }[];
   fields: ResolvedField[];
   /** The files field attachments go to; null: they are listed as links in the description. */
   attachmentsField: string | null;
   /** The copied model, when one is made. */
-  mirror: { columns: Column[]; fields: Field[] } | null;
+  mirror: { columns: Column[]; fields: Field[]; types: string[] } | null;
 }
 
 export interface ResolvedPerson {
@@ -318,7 +349,7 @@ function resolveProject(p: SourceProject, c: ProjectChoice, ctx: PlanContext): R
   const fieldCount = (id: string) => p.tasks.filter((t) => t.fields[id] !== undefined && t.fields[id] !== "").length;
   const layout = kind === MIRROR
     ? mirrorLayout(p, c, statuses, statusCount, hasAttachments, fieldCount, ctx.lang)
-    : typeLayout(p, c, kind, statuses, statusCount, hasAttachments, fieldCount, ctx.lang);
+    : typeLayout(p, c, kind, statuses, statusCount, hasAttachments, fieldCount, ctx.lang, existing?.id === ctx.previous.get(p.id));
   return {
     id: p.id,
     name: p.name,
@@ -329,11 +360,43 @@ function resolveProject(p: SourceProject, c: ProjectChoice, ctx: PlanContext): R
     pipe: existing?.id ?? "new",
     pipeName: existing?.name ?? (c.name?.trim() || p.name).slice(0, 120),
     kind,
+    sprints: p.sprints?.length ?? 0,
     ...layout,
   };
 }
 
-type Layout = Pick<ResolvedProject, "columnChoices" | "columns" | "taskType" | "taskTypes" | "fieldChoices" | "fields" | "attachmentsField" | "mirror">;
+/** The types the project's tasks have in the tool, the most used first. */
+function typesUsed(p: SourceProject): { type: string; count: number }[] {
+  const used = new Map<string, { type: string; count: number }>();
+  for (const t of p.tasks) {
+    if (!t.type) continue;
+    const u = used.get(norm(t.type));
+    if (u) u.count++;
+    else used.set(norm(t.type), { type: t.type, count: 1 });
+  }
+  return [...used.values()].sort((a, b) => b.count - a.count);
+}
+
+/** Label of the task type a copied model makes for a type of the tool. */
+export const mirrorTypeLabel = (type: string, project: string) => `${type.slice(0, 30)} · ${project}`.slice(0, 60);
+
+const TYPE_WORDS: [string, string[]][] = [
+  ["bug", ["bug", "defect", "defaut", "anomalie", "incident", "error", "erreur", "fehler", "defecto", "defeito", "difetto"]],
+  ["user_story", ["story", "recit", "feature", "historia", "storia", "fonctionnalite"]],
+  ["tache_technique", ["task", "tache", "tarea", "tarefa", "aufgabe", "attivita", "technical", "chore"]],
+];
+
+/** The task type a type of the tool becomes among those offered: named the same, made by an earlier migration, or alike. */
+function matchType(offered: TaskType[], type: string, project: string): string | undefined {
+  const n = norm(type);
+  const named = offered.find((t) => [t.id, t.label, ...LOCALES.map((l) => localize(l, t.label))].some((x) => norm(x) === n))
+    ?? offered.find((t) => t.label === mirrorTypeLabel(type, project));
+  if (named) return named.id;
+  const like = TYPE_WORDS.find(([, words]) => words.some((w) => n.includes(w)))?.[0];
+  return offered.find((t) => t.id === like)?.id;
+}
+
+type Layout = Pick<ResolvedProject, "columnChoices" | "columns" | "taskType" | "taskTypes" | "types" | "inSprints" | "fieldChoices" | "fields" | "attachmentsField" | "mirror">;
 
 /** A new model copying the project: one column per status, one field per custom field (as many as fit). */
 function mirrorLayout(
@@ -341,6 +404,7 @@ function mirrorLayout(
   fieldCount: (id: string) => number, lang: Locale
 ): Layout {
   const m = mirrorColumns(statuses, lang);
+  const types = typesUsed(p);
   let room = MAX_FIELDS;
   const fields: ResolvedField[] = p.fields.map((f) => {
     const chosen = c.fields?.[f.id];
@@ -353,21 +417,24 @@ function mirrorLayout(
     columns: statuses.map((s) => ({ status: s.name, column: m.of.get(norm(s.name)) ?? m.columns[0].id, count: statusCount.get(norm(s.name)) ?? 0 })),
     taskType: "task",
     taskTypes: [],
+    types: types.map((t) => ({ ...t, taskType: "" })),
+    inSprints: Boolean(p.sprints?.length),
     fieldChoices: [],
     fields,
     attachmentsField: hasAttachments ? ATTACHMENTS_FIELD : null,
-    mirror: { columns: m.columns, fields: mirrorFields(fields, p.fields, hasAttachments, lang) },
+    mirror: { columns: m.columns, fields: mirrorFields(fields, p.fields, hasAttachments, lang), types: types.slice(0, MAX_TYPES).map((t) => t.type) },
   };
 }
 
 /** An existing pipe type: statuses to its columns, custom fields to the chosen task type's fields of the same name. */
 function typeLayout(
   p: SourceProject, c: ProjectChoice, kind: string, statuses: SourceStatus[], statusCount: Map<string, number>, hasAttachments: boolean,
-  fieldCount: (id: string) => number, lang: Locale
+  fieldCount: (id: string) => number, lang: Locale, again: boolean
 ): Layout {
   const type = pipeTypeById(kind)!;
   const offered = taskTypesOf(kind);
-  const tt = offered.find((t) => t.id === c.taskType) ?? offered[0];
+  // The first type offered is the plain task; a pipe made by an earlier migration has its own, with the tool's fields.
+  const tt = offered.find((t) => t.id === c.taskType) ?? (again ? offered[1] : undefined) ?? offered[0];
   const usable = tt.fields.filter((f) => f.type !== "files" && f.type !== "docs");
   const named = (name: string) => usable.find((x) => [x.id, x.label, ...LOCALES.map((l) => localize(l, x.label))].some((n) => norm(n) === norm(name)));
   return {
@@ -378,6 +445,11 @@ function typeLayout(
     }),
     taskType: tt.id,
     taskTypes: offered.map((t) => ({ id: t.id, label: localize(lang, t.label) })),
+    types: typesUsed(p).map((u) => {
+      const chosen = c.types?.[u.type];
+      return { ...u, taskType: offered.find((t) => t.id === chosen)?.id ?? matchType(offered, u.type, p.name) ?? tt.id };
+    }),
+    inSprints: Boolean(type.sprints),
     fieldChoices: usable.map((f) => ({ id: f.id, label: localize(lang, f.label), type: f.type })),
     fields: p.fields.map((f) => {
       const chosen = c.fields?.[f.id];
@@ -411,6 +483,21 @@ export function priorityOf(v: unknown): number | null {
   const words = n.split(/\s+/);
   for (const [p, list] of PRIORITY_WORDS) if (list.includes(n) || list.some((w) => words.includes(w))) return p;
   return null;
+}
+
+const DISTINCT_FOR_LIST = 12;
+
+/** The field type a column's values suggest: numbers, dates, a short list of repeated values, else text. */
+export function inferType(values: string[]): { type: FieldType; options?: string[] } {
+  const filled = values.map((v) => v.trim()).filter(Boolean);
+  if (!filled.length) return { type: "text" };
+  if (filled.every((v) => /^-?\d+(?:[.,]\d+)?$/.test(v.replace(/\s/g, "")))) return { type: "number" };
+  if (filled.every((v) => parseDate(v))) return { type: "date" };
+  const distinct = [...new Set(filled)];
+  if (distinct.length <= DISTINCT_FOR_LIST && filled.length >= distinct.length * 2 && distinct.every((v) => v.length <= 100)) {
+    return { type: "select", options: distinct };
+  }
+  return { type: filled.some((v) => v.length > 200 || v.includes("\n")) ? "textarea" : "text" };
 }
 
 const TRUE = ["x", "yes", "oui", "true", "vrai", "1", "si", "sim", "ja", "checked", "done"];

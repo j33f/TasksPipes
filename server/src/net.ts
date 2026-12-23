@@ -40,10 +40,16 @@ export function guardedLookup(allowPrivate: boolean): LookupFunction {
 
 const MAX_RESPONSE = 20 * 1024 * 1024;
 
+/** GETs a text through `lookup`, without following redirects; the answer is capped. */
+export async function getText(url: string, headers: Record<string, string>, lookup: LookupFunction, options: { timeoutMs?: number; maxResponse?: number } = {}) {
+  const { status, body, headers: answered } = await getBody(url, headers, lookup, options);
+  return { status, text: body.toString("utf8"), headers: answered };
+}
+
 /** GETs a URL through `lookup`, without following redirects; the answer is capped. */
-export function getText(
+export function getBody(
   url: string, headers: Record<string, string>, lookup: LookupFunction, { timeoutMs = 15_000, maxResponse = MAX_RESPONSE } = {}
-): Promise<{ status: number; text: string; headers: http.IncomingHttpHeaders }> {
+): Promise<{ status: number; body: Buffer; headers: http.IncomingHttpHeaders }> {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     // A deadline for the whole exchange, not only between two packets: a server sending a byte now and then is cut off.
@@ -58,7 +64,7 @@ export function getText(
       });
       res.on("end", () => {
         clearTimeout(deadline);
-        resolve({ status: res.statusCode ?? 502, text: Buffer.concat(chunks).toString("utf8"), headers: res.headers });
+        resolve({ status: res.statusCode ?? 502, body: Buffer.concat(chunks), headers: res.headers });
       });
       res.on("error", reject);
     });

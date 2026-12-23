@@ -1198,6 +1198,14 @@ CREATE TABLE IF NOT EXISTS migration_ids (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (space_id, tool, kind, external_id)
 );
+-- Sprints are remembered too.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'migration_ids_kind_check'
+                 AND pg_get_constraintdef(oid) LIKE '%sprint%') THEN
+    ALTER TABLE migration_ids DROP CONSTRAINT IF EXISTS migration_ids_kind_check;
+    ALTER TABLE migration_ids ADD CONSTRAINT migration_ids_kind_check CHECK (kind IN ('project', 'task', 'sprint'));
+  END IF;
+END $$;
 `;
 
 /**

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signIn, startApp, stopApp, type Agent } from "./helpers.js";
 import { pool } from "../../src/db.js";
-import { migrationTransport } from "../../src/migrate-sources.js";
+import { migrationTransport } from "../../src/migrate-http.js";
 
 let alice: Agent, bob: Agent, carol: Agent;
 let team: string, bobId: string;
@@ -198,6 +198,137 @@ describe("migration from other tools", () => {
     const stored = await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%tok3nSecretValue1234%'`);
     expect(stored.rows[0].n).toBe(0);
     migrationTransport.fetch = realFetch;
+  });
+
+  const credentials = { site: "acme.atlassian.net", email: "alice@example.com", token: "jiraSecretToken99", jql: "" };
+  const doc = (t: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: t }] }] });
+  const sprint = (id: number, state: string, start: string, end: string) => ({ id, name: `Sprint ${id}`, state, startDate: `${start}T08:00:00.000Z`, endDate: `${end}T08:00:00.000Z` });
+  const S1 = sprint(1, "closed", "2026-01-05", "2026-01-16");
+  const S2 = sprint(2, "active", "2026-01-19", "2026-01-30");
+  const issue = (n: number, type: string, status: [string, string], fields: object = {}) => ({
+    key: `ACME-${n}`, fields: { summary: `Issue ${n}`, issuetype: { name: type }, status: { name: status[0], statusCategory: { key: status[1] } }, ...fields },
+  });
+  const TODO: [string, string] = ["To Do", "new"];
+  const DONE: [string, string] = ["Done", "done"];
+
+  /** A Jira Cloud site: two pages of issues, comments and a file apart. */
+  function jiraSite(calls: string[]) {
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      calls.push(url);
+      const u = new URL(url);
+      const expected = `Basic ${Buffer.from(`${credentials.email}:${credentials.token}`).toString("base64")}`;
+      if ((init.headers as Record<string, string>).authorization !== expected) return new Response("", { status: 401 });
+      const path = u.pathname.replace("/rest/api/3", "");
+      if (path === "/myself") return Response.json({ accountId: "x" });
+      if (path === "/project/search") return Response.json({ isLast: true, values: [{ key: "ACME", name: "Acme" }] });
+      if (path === "/project/ACME") return Response.json({ key: "ACME", name: "Acme" });
+      if (path === "/project/ACME/statuses") return Response.json([{ name: "Story", statuses: [["Done", "done"], ["To Do", "new"], ["In QA", "indeterminate"]].map(([name, key]) => ({ name, statusCategory: { key } })) }]);
+      if (path === "/field") return Response.json([
+        { id: "customfield_10020", name: "Sprint", schema: { type: "array", custom: "com.pyxis.greenhopper.jira:gh-sprint" } },
+        { id: "customfield_10016", name: "Story point estimate", schema: { type: "number", custom: "com.pyxis.greenhopper.jira:jsw-story-points" } },
+      ]);
+      if (path === "/search/jql" && !u.searchParams.get("nextPageToken")) return Response.json({
+        nextPageToken: "p2",
+        issues: [
+          issue(1, "Epic", TODO),
+          issue(2, "Story", DONE, { parent: { key: "ACME-1", fields: { summary: "Issue 1" } }, customfield_10020: [S1], customfield_10016: 5, assignee: { accountId: "b", displayName: "Bob Durand" } }),
+          issue(3, "Bug", ["In QA", "indeterminate"], {
+            customfield_10020: [S1, S2], customfield_10016: 3, timeoriginalestimate: 7200, description: doc("It breaks"),
+            issuelinks: [{ type: { name: "Blocks" }, inwardIssue: { key: "ACME-5" } }],
+            comment: { total: 2, comments: [] },
+            attachment: [{ filename: "log.txt", size: 3, content: "https://acme.atlassian.net/rest/api/3/attachment/content/77" }],
+          }),
+        ],
+      });
+      if (path === "/search/jql") return Response.json({ issues: [issue(4, "Sub-task", DONE, { issuetype: { name: "Sub-task", subtask: true }, parent: { key: "ACME-3" } }), issue(5, "Story", TODO)] });
+      if (path === "/issue/ACME-3/comment") return Response.json({ total: 2, comments: ["One", "Two"].map((t) => ({ author: { displayName: "Ana" }, created: "2026-01-20T10:00:00.000+0000", body: doc(t) })) });
+      if (path === "/attachment/content/77") return new Response("log", { headers: { "content-type": "text/plain" } });
+      return new Response("", { status: 404 });
+    };
+  }
+
+  async function migrateJira(choices?: object) {
+    const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "jira", credentials })).body;
+    expect(m.projects).toEqual([{ id: "ACME", name: "Acme (ACME)" }]);
+    await alice.post(`/api/migrations/${m.id}/load`, { projects: ["ACME"], credentials });
+    const read = await settled(alice, m.id);
+    expect(read.error).toBeNull();
+    await alice.post(`/api/migrations/${m.id}/start`, { credentials, ...(choices ? { choices } : {}) });
+    const finished = await settled(alice, m.id);
+    expect(finished.error ?? finished.report).toEqual([]);
+    return { read, finished };
+  }
+
+  it("migrates a Jira project: types, sprints, estimates, sub-tasks and links", async () => {
+    const calls: string[] = [];
+    jiraSite(calls);
+    const { read, finished } = await migrateJira();
+    expect(read.plan.projects[0]).toMatchObject({ name: "Acme", tasks: 4, comments: 2, attachments: 1, sprints: 2, inSprints: true, mirror: true });
+    expect(read.plan.projects[0].columns.map((c: { status: string }) => c.status)).toEqual(["To Do", "In QA", "Done"]);
+    expect(finished).toMatchObject({ status: "done", created: 4 });
+
+    const pipe = (await pool.query(`SELECT id, kind FROM pipes WHERE space_id = $1 AND name = 'Acme'`, [team])).rows[0];
+    const catalog = (await alice.get("/api/catalog")).body;
+    const type = catalog.pipeTypes.find((t: { id: string }) => t.id === pipe.kind);
+    expect(type.sprints).toBe(true);
+    const labels = new Map(catalog.taskTypes.map((t: { id: string; label: string }) => [t.id, t.label]));
+    const tasks = await tasksOf(pipe.id);
+    expect(tasks.map((t) => [t.title, labels.get(t.task_type)])).toEqual([["Issue 1", "Epic · Acme"], ["Issue 2", "Story · Acme"], ["Issue 3", "Bug · Acme"], ["Issue 5", "Story · Acme"]]);
+    const [epic, story, bug, other] = tasks;
+    expect(bug).toMatchObject({ points: 3, estimate_minutes: 120, status: "ongoing", description: "It breaks" });
+    expect(story.assignee_id).toBe(bobId);
+
+    const sprints = (await alice.get(`/api/pipes/${pipe.id}/sprints`)).body;
+    expect(sprints.map((s: Record<string, unknown>) => [s.name, s.status, s.startsOn, s.endsOn, s.completedPoints]))
+      .toEqual([["Sprint 2", "active", "2026-01-19", "2026-01-30", null], ["Sprint 1", "closed", "2026-01-05", "2026-01-16", 5]]);
+    expect(sprints.find((s: { id: string }) => s.id === bug.sprint_id).name).toBe("Sprint 2");
+    expect((await alice.get(`/api/sprints/${sprints[1].id}/burndown`)).body).toEqual([]);
+    expect((await alice.get(`/api/pipes/${pipe.id}/sprint-progress`)).status).toBe(200);
+
+    expect((await pool.query(`SELECT task_id, blocker_id FROM task_dependencies WHERE task_id = $1`, [bug.id])).rows).toEqual([{ task_id: bug.id, blocker_id: other.id }]);
+    expect((await pool.query(`SELECT 1 FROM task_relations WHERE $1 IN (a_id, b_id) AND $2 IN (a_id, b_id)`, [epic.id, story.id])).rows).toHaveLength(1);
+    expect((await pool.query(`SELECT text, done FROM task_items WHERE task_id = $1`, [bug.id])).rows).toEqual([{ text: "ACME-4 Issue 4", done: true }]);
+    expect((await pool.query(`SELECT name, convert_from(content, 'UTF8') AS text FROM task_files WHERE task_id = $1`, [bug.id])).rows).toEqual([{ name: "log.txt", text: "log" }]);
+    expect((await pool.query(`SELECT 1 FROM task_events WHERE task_id = $1 AND type = 'comment'`, [bug.id])).rows).toHaveLength(2);
+    expect(calls.every((c) => c.startsWith("https://acme.atlassian.net/"))).toBe(true);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%jiraSecretToken99%'`)).rows[0].n).toBe(0);
+  });
+
+  it("adds no task, sprint nor link again, and keeps one removed here removed", async () => {
+    jiraSite([]);
+    const pipe = (await pool.query(`SELECT id FROM pipes WHERE space_id = $1 AND name = 'Acme'`, [team])).rows[0].id;
+    await pool.query(`DELETE FROM task_dependencies WHERE task_id IN (SELECT id FROM tasks WHERE pipe_id = $1)`, [pipe]);
+    // One task deleted here comes back, in the model made the first time.
+    await pool.query(`DELETE FROM tasks WHERE pipe_id = $1 AND title = 'Issue 1'`, [pipe]);
+    const { read, finished } = await migrateJira();
+    expect(read.plan.projects[0]).toMatchObject({ pipe, mirror: false, inSprints: true });
+    expect(finished).toMatchObject({ created: 1, skipped: 3 });
+    const tasks = await tasksOf(pipe);
+    expect(tasks).toHaveLength(4);
+    const epic = tasks.find((t) => t.title === "Issue 1");
+    const label = (await alice.get("/api/catalog")).body.taskTypes.find((t: { id: string }) => t.id === epic.task_type).label;
+    expect(label).toBe("Epic · Acme");
+    expect(Object.values(epic.fields)).toEqual(["ACME-1"]);
+    expect((await pool.query(`SELECT 1 FROM sprints WHERE pipe_id = $1`, [pipe])).rows).toHaveLength(2);
+    expect((await pool.query(`SELECT 1 FROM task_dependencies WHERE task_id = ANY($1::uuid[])`, [tasks.map((t) => t.id)])).rows).toHaveLength(0);
+    expect((await pool.query(`SELECT 1 FROM task_relations WHERE $1 IN (a_id, b_id)`, [epic.id])).rows).toHaveLength(1);
+    migrationTransport.fetch = realFetch;
+  });
+
+  it("maps Jira's types to an existing model's, and goes on in the same pipe when resumed", async () => {
+    const csv = "Summary,Issue key,Issue Type,Status,Sprint\nCrash,MAP-1,Bug,To Do,S1\nWish,MAP-2,Story,Done,S1\n";
+    const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "jira", file: file("jira.csv", csv) })).body;
+    const planned = (await alice.post(`/api/migrations/${m.id}/plan`, { choices: { projects: [{ id: "jira:MAP", pipe: "new", kind: "sprint" }], people: {} } })).body.plan.projects[0];
+    expect(planned.types).toEqual([{ type: "Bug", count: 1, taskType: "bug" }, { type: "Story", count: 1, taskType: "user_story" }]);
+    await alice.post(`/api/migrations/${m.id}/start`, {});
+    expect(await settled(alice, m.id)).toMatchObject({ status: "done", created: 2 });
+    // As if the run had stopped before its last task.
+    await pool.query(`DELETE FROM tasks WHERE title = 'Wish' AND space_id = $1`, [team]);
+    await alice.post(`/api/migrations/${m.id}/start`, {});
+    expect(await settled(alice, m.id)).toMatchObject({ created: 1, skipped: 1 });
+    const pipes = (await pool.query(`SELECT id FROM pipes WHERE space_id = $1 AND name = 'MAP'`, [team])).rows;
+    expect(pipes).toHaveLength(1);
+    expect((await tasksOf(pipes[0].id)).map((t) => [t.title, t.task_type])).toEqual([["Crash", "bug"], ["Wish", "user_story"]]);
   });
 
   it("can be resumed when its run was interrupted", async () => {

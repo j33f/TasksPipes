@@ -33,7 +33,7 @@
 
   const running = $derived(migration?.status === "running" || migration?.status === "loading");
   const plan = $derived(migration?.plan ?? null);
-  const hasCredentials = $derived(Boolean(tool?.api?.credentials.every((c) => credentials[c.id]?.trim())));
+  const hasCredentials = $derived(Boolean(tool?.api?.credentials.every((c) => c.optional || credentials[c.id]?.trim())));
 
   // A running import (or a reading of projects) is followed until it ends.
   $effect(() => {
@@ -111,10 +111,11 @@
   }
 
   // Every choice is sent at once; the server answers with the plan it gives.
-  type Choice = { id: string; include: boolean; pipe: string; name: string; kind: string; columns: Record<string, string>; taskType: string; fields: Record<string, MigrationFieldTarget> };
+  type Choice = { id: string; include: boolean; pipe: string; name: string; kind: string; columns: Record<string, string>; taskType: string; types: Record<string, string>; fields: Record<string, MigrationFieldTarget> };
   const choiceOf = (p: MigrationProjectPlan): Choice => ({
     id: p.id, include: p.include, pipe: p.pipe, name: p.pipeName, kind: p.kind, taskType: p.taskType,
     columns: Object.fromEntries(p.columns.map((c) => [c.status, c.column])),
+    types: Object.fromEntries(p.types.map((x) => [x.type, x.taskType])),
     fields: Object.fromEntries(p.fields.map((f) => [f.id, f.target])),
   });
 
@@ -133,7 +134,7 @@
   }
 
   const value = (e: Event) => (e.currentTarget as HTMLSelectElement | HTMLInputElement).value;
-  const reset = (c: Choice): Choice => ({ ...c, columns: {}, fields: {}, taskType: "" });
+  const reset = (c: Choice): Choice => ({ ...c, columns: {}, fields: {}, taskType: "", types: {} });
 
   function back() {
     migration = null;
@@ -159,7 +160,7 @@
 {#snippet credentialFields(prefix: string)}
   {#each tool?.api?.credentials ?? [] as c (c.id)}
     <div class="field">
-      <label class="label-text" for={`${prefix}-${c.id}`}>{c.label}</label>
+      <label class="label-text" for={`${prefix}-${c.id}`}>{c.label}{#if c.optional}{" "}<span class="muted">{t("(optional)")}</span>{/if}</label>
       <input id={`${prefix}-${c.id}`} class="input" type={c.secret ? "password" : "text"} autocomplete="off" bind:value={credentials[c.id]} />
     </div>
   {/each}
@@ -296,6 +297,30 @@
                 {/each}
               </tbody>
             </table>
+
+            {#if p.types.length && !p.mirror && p.taskTypes.length > 1}
+              <table class="mapping">
+                <thead><tr><th>{t("Type in {tool}", { tool: migration.toolLabel })}</th><th>{t("Task type")}</th></tr></thead>
+                <tbody>
+                  {#each p.types as x (x.type)}
+                    <tr>
+                      <td>{x.type} <span class="muted small">({x.count})</span></td>
+                      <td>
+                        <select class="input" value={x.taskType} aria-label={x.type}
+                          onchange={(e) => change(p.id, (c) => ({ ...c, types: { ...c.types, [x.type]: value(e) } }))}>
+                          {#each p.taskTypes as tt (tt.id)}<option value={tt.id}>{tt.label}</option>{/each}
+                        </select>
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {/if}
+            {#if p.sprints}
+              <p class="muted small">
+                {tn(p.sprints, "{n} sprint", "{n} sprints")} · {p.inSprints ? t("The pipe works in sprints: they are made in it.") : t("This model does not work in sprints: their name goes to the description.")}
+              </p>
+            {/if}
 
             {#if p.fields.length}
               <table class="mapping">

@@ -11,9 +11,10 @@ import { localeOf, localize, tr, type Locale } from "./i18n.js";
 import { memberRole } from "./access.js";
 import { LIMITS, rateLimited } from "./rate-limit.js";
 import { type Req, uuid } from "./routes-shared.js";
-import { IMPORTERS, importerById, type Credentials, type Importer } from "./migrate-sources.js";
-import { type Choices, type ProjectChoice } from "./migrate.js";
-import { MAX_MIGRATION_TASKS, SHOWN_STATUS, STALE, claimMigration, kindsFor, loadProjects, migrationPlan, runMigration } from "./migrate-run.js";
+import { IMPORTERS, importerById } from "./migrate-sources.js";
+import type { Credentials, Importer } from "./migrate-http.js";
+import { MAX_MIGRATION_TASKS, type Choices, type ProjectChoice } from "./migrate.js";
+import { SHOWN_STATUS, STALE, claimMigration, kindsFor, loadProjects, migrationPlan, runMigration } from "./migrate-run.js";
 
 /** Largest file a migration reads. */
 const MAX_FILE = 25 * 1024 * 1024;
@@ -25,7 +26,7 @@ function credentialsOf(importer: Importer, v: unknown): Credentials {
   const out: Credentials = {};
   for (const c of importer.api?.credentials ?? []) {
     const s = typeof given[c.id] === "string" ? (given[c.id] as string).trim() : "";
-    if (!s) throw bad("{label} is required", { label: c.label });
+    if (!s && !c.optional) throw bad("{label} is required", { label: c.label });
     if (s.length > 2000) throw bad("{label} is too long", { label: c.label });
     out[c.id] = s;
   }
@@ -48,7 +49,7 @@ function cleanChoices(v: unknown): Choices {
     const o = p as Row;
     return [{
       id: o.id.slice(0, 300), include: o.include !== false, pipe: str(o.pipe), name: str(o.name, 120), kind: str(o.kind),
-      columns: map(o.columns), taskType: str(o.taskType), fields: map(o.fields) as ProjectChoice["fields"],
+      columns: map(o.columns), taskType: str(o.taskType), types: map(o.types), fields: map(o.fields) as ProjectChoice["fields"],
     }];
   });
   return { projects, people: map(b.people, 2000) };
@@ -109,7 +110,7 @@ export async function migrationRoutes(app: FastifyInstance) {
       id: i.id,
       label: i.name,
       file: i.file ? { extensions: i.file.extensions, help: tr(lang, i.file.help) } : null,
-      api: i.api ? { help: tr(lang, i.api.help), credentials: i.api.credentials.map((c) => ({ id: c.id, label: tr(lang, c.label), secret: c.secret })) } : null,
+      api: i.api ? { help: tr(lang, i.api.help), credentials: i.api.credentials.map((c) => ({ id: c.id, label: tr(lang, c.label), secret: c.secret, optional: Boolean(c.optional) })) } : null,
     }));
   });
 

@@ -41,7 +41,7 @@
     </dl>
   {/if}
   {#if error}<div class="error-text">{error}</div>
-  {:else if points}<BurndownChart {points} />
+  {:else if points}{#if points.length}<BurndownChart {points} />{/if}
   {:else}<p class="muted">{t("Loading…")}</p>{/if}
   {#if r?.byOwner?.length}{@render table(t("Done per person"), r.byOwner, (k) => k || t("Unassigned"))}{/if}
   {#if r?.byType?.length}{@render table(t("Done per task type"), r.byType, typeLabel)}{/if}
