@@ -113,6 +113,8 @@ export const config = {
    */
   adminEmails: (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean),
   /** Lets outgoing webhooks reach internal addresses and plain http (a receiver on the same network, tests). */
+  /** Migrations may read a tool hosted on the internal network (Jira Data Center). */
+  migrationAllowPrivate: process.env.MIGRATION_ALLOW_PRIVATE === "true",
   webhookAllowPrivate: process.env.WEBHOOK_ALLOW_PRIVATE === "true",
   /**
    * Web Push: the server's VAPID key pair (base64url, as `npx web-push generate-vapid-keys` prints them), set in the
@@ -176,6 +178,21 @@ export const config = {
     },
     set enabled(v: boolean) {
       overrideSetting("oidc.enabled", v);
+    },
+  },
+  /** The application registered in Microsoft Entra to migrate from Planner; any organization's accounts without a tenant. */
+  microsoft: {
+    get clientId() {
+      return s<string>("microsoft.clientId");
+    },
+    get clientSecret() {
+      return s<string>("microsoft.clientSecret");
+    },
+    get tenantId() {
+      return s<string>("microsoft.tenantId") || "organizations";
+    },
+    get enabled() {
+      return Boolean(this.clientId && this.clientSecret);
     },
   },
   /** Redis holding the rate limit counters (shared by every instance); without it, they are kept in memory. */

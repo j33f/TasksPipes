@@ -375,6 +375,197 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   wrong; then all lines are created at once, in one transaction (up to 2,000), recorded in their history, without
   e-mail notifications.
 
+### Migrate from another tool
+
+**Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
+pipes at once:
+
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp**, **Notion**, **Linear**, **Todoist**, **Wrike** and **Microsoft Planner** (below); a **CSV** file or an
+  **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
+  step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
+  own addresses are called (HTTPS).
+- **Where things go** — each project goes to a new pipe or to an existing one. A new pipe either **copies the tool's
+  columns and fields** (a private model of yours, made for it) or uses one of the models you may use; then each status
+  of the tool is matched to a column and each field to a field of the task type, to the description or to nothing.
+  People are matched to the space's members by e-mail, then by name; a task whose owner has no match waits without
+  owner, the name noted in its description.
+- **What comes along** — title, description, status, owner, start and due dates, priority, points, labels, checklists
+  as sub-tasks, the tool's fields, comments (with their author and date) and attachments: through the API, files the
+  tool stores are copied when the task type has a file field, within the instance's size limit; otherwise they are
+  listed as links.
+- **In the background** — up to 50,000 tasks, one at a time, with a progress bar; the window can be closed. A
+  migration stopped, interrupted (server restart) or failed can be resumed, and its report lists the tasks not
+  imported. Every task remembers where it came from: migrating the same project again only adds what is new, and
+  proposes the pipe it went to the first time. Finished migrations are forgotten after 30 days.
+
+#### From Jira
+
+- **Jira Cloud** — the site's address (`example.atlassian.net`), the account's e-mail and an API token *without scopes*
+  (*id.atlassian.com › Security › API tokens*). **Jira Data Center** — its address (https) and a personal access token;
+  a server on the internal network is refused unless the administrator allows it (`MIGRATION_ALLOW_PRIVATE`). An optional
+  **JQL query** keeps only some of the chosen projects' issues.
+- **CSV export** (*Export › CSV (all fields)*), in the account's language. Jira exports 1,000 issues at a time: import
+  the files one after the other. A sub-task whose parent is in another file becomes a task.
+- **Issue types** become task types: one each in the copied model, or matched to those of the model chosen. Statuses
+  become columns, in the order of the workflow's families (to do, in progress, done).
+- **Story points** are rounded up to the scale of points, original estimates become estimates. **Sprints** (by the
+  connection only: the export does not date them, their name becomes a field) are made in the pipe when it works in
+  sprints, as the copied model does; closed ones count for the velocity, without a day-by-day burndown.
+- **Sub-tasks** become sub-tasks of their parent, which also receives their description, comments and files. **Epics**
+  stay tasks, related to those of their issues (50 at most) and named in a field; “blocks” links become dependencies,
+  other links related tasks.
+- **Components** join the labels; the key, fix versions, reporter, creation date and custom fields become fields.
+  Formatted text becomes Markdown. Work logs, watchers and the history are not brought.
+- Issues are known by their key: do not migrate two Jira sites using the same project key into the same space.
+
+#### From Asana
+
+- **Connection** — a personal access token (*app.asana.com/0/my-apps*), then the projects to bring. Asana limits the
+  requests per minute (150 on its free plan) and each task needs two or more: a large project takes a while to read.
+- **CSV export** (*project's menu › Export › CSV*), one project per file, with its English column names. It holds neither
+  comments nor attachments, and names parents and dependencies by their title: when several tasks share it, the closest one
+  above is taken.
+- **Sections** become columns. A completed task goes to the done column, wherever it was; its section is then kept in a
+  field.
+- **Sub-tasks**, nested ones too, become sub-tasks of the task they are under, with their owner and due date written after
+  their name; the task also receives their description, comments and files. Those that are in the project themselves
+  become related tasks, as do those past 200.
+- **Tags** become labels, dependencies stay dependencies, custom fields become fields; the ones named *Priority*, *Story
+  points* or *Estimated time* (a duration, by the connection) fill those of the task. Milestones, approvals and custom
+  types become task types.
+- A task in several of the projects brought is imported once, in the first. Followers, likes, project briefs, status
+  updates and the history are not brought.
+
+#### From monday.com
+
+- **Connection** — your personal API token (*your picture › Developers › API token*), then the boards to bring. monday.com
+  limits the requests per day (200 on its free plan, 1,000 on Basic and Standard): 50 items are read per request, fewer
+  when they are heavy, and each file copied takes one more. Boards with several levels of sub-items are not offered.
+- **Excel export** (*board's menu › More actions › Export board to Excel*), with the updates or the sub-items. It holds no
+  files; its columns are recognised by their name only (status, person, date, priority…). An item is known by its name when
+  the export does not give its id: import a board either by file or by the connection, not both.
+- **Columns come from** the status column, *Done* labels being done; or, as chosen in the plan, from the **groups** or
+  another list. What is not chosen becomes a field.
+- The people column gives the owner (the first person; the others are kept in a field), the due date column or the
+  timeline the dates, tags the labels; columns named *Priority*, *Story points*, *Start date* or *Description* fill
+  those of the task. Dependencies stay dependencies, connected items of the boards brought become related tasks, the other
+  columns become fields.
+- **Sub-items** become sub-tasks, with their owner and due date written after their name; the item also receives their
+  updates and files. Updates and their replies become comments.
+- monday docs, item descriptions, board updates, automations and the activity log are not brought.
+
+#### From ClickUp
+
+- **Connection** — your personal API token (*Settings › Apps*, it starts with `pk_`), then the lists to bring, each shown
+  with its space and folder. ClickUp allows 100 requests per minute up to the Business plan and each task needs two or
+  more: 1,000 tasks take 20 minutes or more to read. Archived lists and tasks are left out.
+- **CSV export** (*Settings › Imports / Exports › Export items*), with the columns named in English; the exports of a List
+  or Table view are not recognised. Attachments stay links, dependencies are not in the file, and statuses are ordered
+  and matched by their name only.
+- **Each list** is a project, its **statuses** the columns: those of the *Done* and *Closed* groups are done, those of the
+  *Active* group ongoing unless their name says blocked, ready or cancelled. A task in several lists comes with its home
+  list.
+- **Checklists**, then **sub-tasks** (nested ones too) become sub-tasks, with their owners and due date written after their
+  name; the task also receives the description, comments, files, estimates and tracked time of its sub-tasks. Past 200
+  lines, sub-tasks become related tasks. A sub-task whose parent is in another list is a task related to it.
+- **Tracked time** becomes logged time of the member each person is matched to, one entry per day noted *ClickUp*; that of
+  people without a match, and that of the CSV export (which does not say whose it is), is a total in the description.
+- The first assignee is the owner, the others are kept in a field. Priorities, sprint points and estimates fill those of
+  the task, tags become labels, dependencies stay dependencies, linked tasks become related tasks, custom task types task
+  types and custom fields fields.
+- Docs, chat, goals, list descriptions, watchers, automations and the activity are not brought.
+
+#### From Notion
+
+- **Connection** — the token of an internal connection (*notion.so/my-integrations*) that reads content, comments and users
+  with their e-mails; each database must be shared with it (*••• › Connections*). Three requests run at once and Notion
+  allows 180 per minute on most plans, two or more per page: 1,000 pages take about 12 minutes to read.
+- **Markdown & CSV export** (*••• › Export*), the zip as it is, up to 25 MB, or the CSV of one database. The types of the
+  properties are not in it: they are told from their names and values. It brings the content of the pages, but neither
+  their files nor their comments.
+- **Each database** is a project (each source of a database that has several), each of its pages a task with the content
+  as description. Pages outside a database are not brought.
+- **Columns come from** the status property, by its groups (to do, in progress, complete), else from a list named *Status*,
+  *Stage*…, else from a box named *Done*; or, as chosen in the plan, from any other list.
+- The property named *Assignee*, *Owner*… (else the first person property) gives the owner: its first person, all of them
+  being kept in a field when there are several. The one named *Due date*, *Deadline*… (else the first date) gives the due
+  date, a range the start date too. Those named *Priority*, *Story points* and *Tags* fill those of the task.
+- Relations named *Blocked by* and *Blocking* become dependencies, the others (sub-items included) related tasks, when the
+  pages they lead to are brought too. The other properties become fields; formulas and rollups keep their result.
+- Page content becomes Markdown: callouts are quotes, columns follow one another, a list of to-dos stays in the
+  description. Resolved comments and those on a passage of the page are not given by Notion.
+
+#### From Linear
+
+- **Connection** — a personal API key that can read (*Settings › Security & access*), then the choice of whole teams or
+  of projects, each becoming a project here. An issue of a team and of a project both chosen is
+  brought once, in the first of them; one that is a sub-issue in only one of them may be in both.
+- **CSV export** — the workspace's (*Settings › Administration › Import / Export*) or a view's, a project per team.
+  Comments, relations and files are not in it.
+- **Statuses** become columns, by their type in Linear (the export does not tell it: the dates of the issues do).
+- **Cycles** become sprints. The cycles of several teams overlap: in a project shared by teams, they are a field.
+- **Sub-issues** become sub-tasks of the issue they are under, at any depth, their descriptions, comments and files
+  going to it; estimates (points) add up. *Blocks* and *blocked by* become dependencies, *related* and *duplicate*
+  related tasks.
+- The project and the milestone of an issue are fields; the plan can turn any field into **labels** instead, for every
+  tool.
+- Files stored by Linear are copied; the other attachments (pull requests, designs…) stay links.
+- Archived and deleted issues, documents, initiatives, project updates, customer requests, reactions and the activity
+  are not brought.
+
+#### From Todoist
+
+- **Connection** — an API token (*Settings › Integrations › Developer*), then the choice of projects. In a personal
+  space, they can also go to an existing pipe, such as *Personal*.
+- **CSV export** — one project per file. It has no ids: a task renamed or moved since is brought again.
+- **Sections** become columns, the tasks outside them going to a column *(No section)*; **labels** labels; sub-tasks
+  sub-tasks, at any depth.
+- **Dates** — the date is the due date; with a deadline too, they are the start and the due date. The time of day is a
+  field, a duration in minutes the estimated time.
+- **Repeating tasks** repeat here too, *once the previous one is done*, when their words are understood (*every other
+  monday*, *tous les 15 du mois*…, in the languages of the app). Otherwise (*every! 3 days*, an end date, several times
+  a day), the task keeps its date and the words are noted in its description. A sub-task does not repeat: the words are
+  in its text. The CSV gives no first date: *every month* alone is noted there.
+- Priorities p1 to p3 are urgent, high and medium; p4, Todoist's default, is none.
+- Comments and their files are brought. Completed and archived tasks, comments of a project, reminders, filters and the
+  activity are not.
+
+#### From Wrike
+
+- **Connection** — a permanent access token (*Apps & Integrations › API*), then the choice of folders, projects or
+  spaces. Each comes with those inside it, except those chosen too; the folder a task is in is then a field. The data
+  center of the account (United States, Europe…) is found from the token. Wrike allows 400 requests per minute, one or
+  two per task: 1,000 tasks take 3 to 6 minutes to read.
+- **Excel export** (*••• › Export project to Excel*), an `.xlsx` file. Comments, files and the days time was spent on
+  are not in it, and it has no lasting ids: a task renamed or moved since is brought again.
+- **Workflow statuses** become columns, by their group: *Active* (told by their name), *Deferred* (blocked),
+  *Completed* and *Cancelled*.
+- Importance *High* and *Low* are the high and low priorities; *Normal*, which every task has, is none. Effort is the
+  estimated time, tracked time is logged as that of the member each person is matched to.
+- Sub-tasks stay sub-tasks, at any depth. *Finish to start* dependencies are dependencies, the other kinds related
+  tasks. Milestones are a type of task. Custom fields become fields.
+- Several assignees: the first has the task, the others are in a field.
+- Files stored by Wrike are copied; those of other services stay links. How a task repeats is not given by Wrike.
+- Descriptions and comments of folders and projects, approvals, request forms and blueprints are not brought.
+
+#### From Microsoft Planner
+
+- **Connection** — *Sign in with Microsoft*, with a work or school account, when the administrator registered an
+  application (*Administration › Settings*, or `MICROSOFT_CLIENT_ID`…); else an access token copied from Microsoft's
+  Graph Explorer. The access is read-only, lasts about an hour and is never stored. An organization may require its
+  administrator's approval. The plans offered are those shared with the person, those of their teams, and those they
+  have tasks in.
+- **Excel export** (*••• › Export plan to Excel*). Column names in English are recognised; in another language,
+  columns are told by their place: check the preview. It has no links to files, and only counts the
+  checklist items done: they are all checked, or none with the count in the description.
+- **Buckets** become columns, finished tasks going to a *Completed* column with their bucket in a field; or the columns
+  come from the progress (*Not started*, *In progress*, *Completed*), the bucket being a field.
+- Urgent, important, medium and low are the four priorities. Checklists are sub-tasks, labels are labels, attachments
+  are links. People are matched by e-mail address through the connection, by name from the file.
+- Several assignees: the first has the task, the others are in a field.
+- Comments (kept in the group's mailbox), how a task repeats and premium plans (custom fields, dependencies) are not
+  brought.
+
 ## Public API and webhooks
 
 - **Access tokens** (*Settings › Access tokens*) — for scripts and other tools. A token is shown once, at creation,
@@ -796,6 +987,7 @@ sending nothing but the server's version in its User-Agent, and, when there is a
 | Find a task with the search | whoever may see it |
 | Export a pipe's tasks | everyone who can see the pipe |
 | Import tasks into a pipe | members of the space holding the pipe |
+| Migrate projects from another tool into a space | members of the space |
 | Be suggested in an @mention, be told of it | people who can open the task |
 | Make a task wait for another one, or stop it | those who may edit the task, among the tasks they can open |
 | See a linked task one cannot open | its title and owner only; nothing of a confidential or team-only one |

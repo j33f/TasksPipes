@@ -175,6 +175,7 @@ export const LIMITS = {
   apiKey: { name: "api-key", max: 20, timeWindow: 15 * MIN },
   oauth: { name: "oauth", max: 30, timeWindow: 15 * MIN },
   oidc: { name: "oidc", max: 30, timeWindow: 15 * MIN },
+  microsoft: { name: "microsoft", max: 30, timeWindow: 15 * MIN },
   saml: { name: "saml", max: 30, timeWindow: 15 * MIN },
   scim: { name: "scim", max: 600, timeWindow: MIN },
   adminSettings: { name: "admin-settings", max: 60, timeWindow: 60 * MIN, keyGenerator: perPerson },
@@ -192,6 +193,10 @@ export const LIMITS = {
   timeEntries: { name: "time-entries", max: 120, timeWindow: MIN, keyGenerator: perPerson },
   dependencies: { name: "dependencies", max: 120, timeWindow: MIN, keyGenerator: perPerson },
   pipeImport: { name: "pipe-import", max: 20, timeWindow: 60 * MIN, keyGenerator: perPerson },
+  // Migrations from other tools (routes-migrate.ts): reading a file or a tool's projects, its plan, its runs.
+  migrationCreate: { name: "migration-create", max: 30, timeWindow: 60 * MIN, keyGenerator: perPerson },
+  migrationPlan: { name: "migration-plan", max: 600, timeWindow: 60 * MIN, keyGenerator: perPerson },
+  migrationStart: { name: "migration-start", max: 30, timeWindow: 60 * MIN, keyGenerator: perPerson },
   dataExport: { name: "data-export", max: 5, timeWindow: 60 * MIN, keyGenerator: perPerson },
   accountDeletion: { name: "account-deletion", max: 10, timeWindow: 15 * MIN, keyGenerator: perPerson },
   webhook: { name: "webhook", max: 600, timeWindow: MIN, keyGenerator: perSecret("token") },

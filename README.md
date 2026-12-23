@@ -66,6 +66,8 @@ follows Outline's look and feel.
   or with Ctrl/⌘ + K, filtered by status, owner and task type.
 - **Import and export** — a pipe's tasks as CSV or JSON, fields included; import a CSV file (columns matched,
   previewed, checked line by line) or a Trello board.
+- **Migration from other tools** — whole projects from Trello, Jira, Asana, monday.com, ClickUp, Notion, Linear, Todoist, Wrike and Microsoft Planner (export or API) or from CSV and Excel files,
+  in several pipes at once: columns, sprints, fields, people, comments and attachments, in the background, without duplicates on a rerun.
 - **API and webhooks** — personal access tokens for a documented API (`/api/v1`, OpenAPI and Swagger UI), and
   signed webhooks sending a pipe's task events to your tools; an [n8n node](integrations/n8n), a
   [Zapier app](integrations/zapier) and a [Make app](integrations/make) (actions and an instant trigger).

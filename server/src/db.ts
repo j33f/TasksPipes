@@ -1161,6 +1161,51 @@ DO $$ BEGIN
     ALTER TABLE chat_accounts ADD CONSTRAINT chat_accounts_provider_check CHECK (provider IN ('slack', 'mattermost', 'teams'));
   END IF;
 END $$;
+-- Migrations from other tools (migrate-run.ts): what was read (never the tool's token), the choices made, the
+-- progress of the import running in the background (heartbeat_at: a run that stopped beating was interrupted) and
+-- its report.
+CREATE TABLE IF NOT EXISTS migrations (
+  id uuid PRIMARY KEY DEFAULT gen_uuidv7(),
+  space_id uuid NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tool text NOT NULL,
+  via text NOT NULL CHECK (via IN ('file', 'api')),
+  file_name text,
+  status text NOT NULL CHECK (status IN ('choosing', 'loading', 'ready', 'running', 'done', 'failed', 'cancelled')),
+  projects jsonb NOT NULL DEFAULT '[]',
+  source jsonb,
+  choices jsonb,
+  total integer NOT NULL DEFAULT 0,
+  done integer NOT NULL DEFAULT 0,
+  created integer NOT NULL DEFAULT 0,
+  skipped integer NOT NULL DEFAULT 0,
+  failed integer NOT NULL DEFAULT 0,
+  report jsonb NOT NULL DEFAULT '[]',
+  error text,
+  heartbeat_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS migrations_space_idx ON migrations(space_id, user_id, created_at DESC);
+-- What each migrated project and task became in a space: importing again adds no duplicate.
+CREATE TABLE IF NOT EXISTS migration_ids (
+  space_id uuid NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  tool text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('project', 'task')),
+  external_id text NOT NULL,
+  target_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (space_id, tool, kind, external_id)
+);
+-- Sprints are remembered too.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'migration_ids_kind_check'
+                 AND pg_get_constraintdef(oid) LIKE '%sprint%') THEN
+    ALTER TABLE migration_ids DROP CONSTRAINT IF EXISTS migration_ids_kind_check;
+    ALTER TABLE migration_ids ADD CONSTRAINT migration_ids_kind_check CHECK (kind IN ('project', 'task', 'sprint'));
+  END IF;
+END $$;
 `;
 
 /**

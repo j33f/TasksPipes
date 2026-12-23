@@ -148,6 +148,8 @@ the setting in the app. Those settings are: `SMTP_*`, `MAIL_FROM`, `OUTLINE_ENAB
 | `UPDATE_CHECK` | `false` to stop asking GitHub every hour for a new version (on by default; also in Administration › Settings). |
 | `VAPID_SUBJECT` | A contact for push services, `mailto:` or `https:`. Default: `APP_URL` when it is https, else `mailto:admin@localhost`. |
 | `WEBHOOK_ALLOW_PRIVATE` | `true` lets outgoing webhooks (and push messages) reach http addresses and internal networks (a receiver on the same network, tests). Off by default: https and public addresses only, checked when connecting. |
+| `MIGRATION_ALLOW_PRIVATE` | `true` lets migrations read a Jira Data Center on an internal network (https still required). Every member can then have the server call internal https addresses. Off by default. |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | Sign-in with Microsoft for the migration from Planner: a web application registered in Microsoft Entra, with the redirect URI `APP_URL/auth/microsoft/callback` and the delegated Microsoft Graph permissions `Tasks.Read`, `User.ReadBasic.All` and `Team.ReadBasic.All`. The tenant is only for an application of one organization. Without them, people paste an access token. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | E-mail for accounts without Outline and invitations, see below. |
 | `ALLOW_EMAIL_SIGNUP` | `true` (default) lets anyone create an account with an e-mail address and a name (needs SMTP). |
 | `EMAIL_DOMAINS` | E-mail domains allowed to sign up or be invited, comma-separated (all by default). |
