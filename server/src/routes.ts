@@ -44,6 +44,7 @@ import { setting } from "./settings-store.js";
 import { pipeRoutes } from "./routes-pipes.js";
 import { designerRoutes } from "./routes-designer.js";
 import { pipeIoRoutes } from "./routes-pipe-io.js";
+import { migrationRoutes } from "./routes-migrate.js";
 import { taskRoutes } from "./routes-tasks.js";
 import { taskPartRoutes } from "./routes-task-parts.js";
 import { pipeIntegrationRoutes } from "./routes-pipe-integrations.js";
@@ -149,6 +150,7 @@ export async function apiRoutes(app: FastifyInstance) {
   await app.register(pipeRoutes);
   await app.register(designerRoutes);
   await app.register(pipeIoRoutes);
+  await app.register(migrationRoutes);
   await app.register(taskRoutes);
   await app.register(taskPartRoutes);
   await app.register(pipeIntegrationRoutes);

@@ -375,6 +375,29 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
   wrong; then all lines are created at once, in one transaction (up to 2,000), recorded in their history, without
   e-mail notifications.
 
+### Migrate from another tool
+
+**Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
+pipes at once:
+
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); a **CSV** file or an
+  **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
+  step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
+  own addresses are called (HTTPS).
+- **Where things go** — each project goes to a new pipe or to an existing one. A new pipe either **copies the tool's
+  columns and fields** (a private model of yours, made for it) or uses one of the models you may use; then each status
+  of the tool is matched to a column and each field to a field of the task type, to the description or to nothing.
+  People are matched to the space's members by e-mail, then by name; a task whose owner has no match waits without
+  owner, the name noted in its description.
+- **What comes along** — title, description, status, owner, start and due dates, priority, points, labels, checklists
+  as sub-tasks, the tool's fields, comments (with their author and date) and attachments: through the API, files the
+  tool stores are copied when the task type has a file field, within the instance's size limit; otherwise they are
+  listed as links.
+- **In the background** — up to 50,000 tasks, one at a time, with a progress bar; the window can be closed. A
+  migration stopped, interrupted (server restart) or failed can be resumed, and its report lists the tasks not
+  imported. Every task remembers where it came from: migrating the same project again only adds what is new, and
+  proposes the pipe it went to the first time. Finished migrations are forgotten after 30 days.
+
 ## Public API and webhooks
 
 - **Access tokens** (*Settings › Access tokens*) — for scripts and other tools. A token is shown once, at creation,
@@ -796,6 +819,7 @@ sending nothing but the server's version in its User-Agent, and, when there is a
 | Find a task with the search | whoever may see it |
 | Export a pipe's tasks | everyone who can see the pipe |
 | Import tasks into a pipe | members of the space holding the pipe |
+| Migrate projects from another tool into a space | members of the space |
 | Be suggested in an @mention, be told of it | people who can open the task |
 | Make a task wait for another one, or stop it | those who may edit the task, among the tasks they can open |
 | See a linked task one cannot open | its title and owner only; nothing of a confidential or team-only one |

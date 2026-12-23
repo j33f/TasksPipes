@@ -759,6 +759,75 @@ export interface ImportPreview {
   errorCount: number;
 }
 
+/** A tool one can migrate from (server: migrate-sources.ts), and what it needs. */
+export interface MigrationTool {
+  id: string;
+  label: string;
+  file: { extensions: string[]; help: string } | null;
+  api: { help: string; credentials: { id: string; label: string; secret: boolean }[] } | null;
+}
+
+/** Where a project's custom field goes. */
+export type MigrationFieldTarget = "new" | "description" | "ignore" | `field:${string}`;
+
+export interface MigrationProjectPlan {
+  id: string;
+  name: string;
+  include: boolean;
+  tasks: number;
+  comments: number;
+  attachments: number;
+  /** "new" or the id of a pipe of the space. */
+  pipe: string;
+  pipeName: string;
+  /** "mirror": a new model copying the tool's columns. */
+  kind: string;
+  columnChoices: { id: string; label: string }[];
+  columns: { status: string; column: string; count: number }[];
+  taskType: string;
+  taskTypes: { id: string; label: string }[];
+  fieldChoices: { id: string; label: string; type: string }[];
+  fields: { id: string; name: string; type: string; target: MigrationFieldTarget; count: number }[];
+  attachmentsField: string | null;
+  mirror: boolean;
+}
+
+export type MigrationStatus = "choosing" | "loading" | "ready" | "running" | "done" | "failed" | "cancelled" | "interrupted";
+
+/** A migration into a space (server: routes-migrate.ts), its plan once its projects are read. */
+export interface Migration {
+  id: string;
+  spaceId: string;
+  tool: string;
+  toolLabel: string;
+  via: "file" | "api";
+  fileName: string | null;
+  status: MigrationStatus;
+  /** Projects the tool's API offers. */
+  projects: { id: string; name: string }[];
+  total: number;
+  done: number;
+  created: number;
+  skipped: number;
+  failed: number;
+  report: { project: string; task: string; message: string }[];
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+  plan: {
+    projects: MigrationProjectPlan[];
+    people: { id: string; name: string; email: string | null; tasks: number; match: string }[];
+    total: number;
+  } | null;
+  members?: { id: string; name: string; email: string | null }[];
+  pipes?: { id: string; name: string; kind: string }[];
+  personal?: boolean;
+  kinds?: { id: string; label: string }[];
+}
+
+/** A migration in the list of a space's (without its plan). */
+export type MigrationSummary = Pick<Migration, "id" | "tool" | "toolLabel" | "via" | "fileName" | "status" | "total" | "done" | "created" | "skipped" | "failed" | "error" | "createdAt" | "finishedAt">;
+
 /** A personal access token of the public API (its value is only shown at creation). */
 /** What an agent token may do over MCP (server: api.ts MCP_SCOPES); reading always. */
 export type McpScope = "tasks:read" | "tasks:write" | "comments:write" | "time:write" | "tasks:send" | "pipes:write" | "models:write" | "tasks:delete";
