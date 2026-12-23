@@ -22,13 +22,13 @@ describe("Jira texts", () => {
         { type: "panel", content: [p(text("careful"))] },
         { type: "table", content: [
           { type: "tableRow", content: [{ type: "tableHeader", content: [p(text("A"))] }, { type: "tableHeader", content: [p(text("B"))] }] },
-          { type: "tableRow", content: [{ type: "tableCell", content: [p(text("1|2"))] }, { type: "tableCell", content: [p(text("x")), p(text("y"))] }] },
+          { type: "tableRow", content: [{ type: "tableCell", content: [p(text("1|2 "), text("a\\|b", { type: "code" }))] }, { type: "tableCell", content: [p(text("x")), p(text("y"))] }] },
         ] },
       ],
     };
     expect(adfToMarkdown(doc)).toBe([
-      "## Goal", "Make it **fast** and `a*b` see [docs](https://example.com/a(b)) 2 \\* 3".replace("a(b)", "a(b)"),
-      "- one\n  1. nested\n- @Ana", "- [x] done\n- [ ] todo", "```js\nlet a = 1;\nlet b;\n```", "> careful", "| A | B |\n| --- | --- |\n| 1\\|2 | x y |",
+      "## Goal", "Make it **fast** and `a*b` see [docs](https://example.com/a%28b%29) 2 \\* 3",
+      "- one\n  1. nested\n- @Ana", "- [x] done\n- [ ] todo", "```js\nlet a = 1;\nlet b;\n```", "> careful", "| A | B |\n| --- | --- |\n| 1\\|2 `a\\|b` | x y |",
     ].join("\n\n"));
     expect(adfToMarkdown(null)).toBe("");
     expect(adfToMarkdown({ type: "doc", content: [p(text("x", { type: "link", attrs: { href: "javascript:alert(1)" } }))] })).toBe("x");

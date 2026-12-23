@@ -20,7 +20,9 @@ const MAX_DEPTH = 40;
 /** Characters Markdown would read as formatting. */
 const escapeText = (s: string) => s.replace(/[\\`*[\]<]/g, "\\$&");
 const isLink = (url: string) => /^(?:https?:\/\/|mailto:)/i.test(url);
-const link = (text: string, url: string) => (isLink(url) ? `[${text}](${url.replace(/[()\s<>]/g, encodeURIComponent)})` : text);
+/** An address as Markdown takes it between parentheses. */
+export const markdownUrl = (url: string) => url.replace(/[()\s<>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+const link = (text: string, url: string) => (isLink(url) ? `[${text}](${markdownUrl(url)})` : text);
 /** A mark around a text, its outer spaces kept outside (Markdown ignores "** bold**"). */
 function wrap(text: string, mark: string): string {
   const inner = text.trim();
@@ -71,8 +73,11 @@ function adfInline(nodes: AdfNode[] | undefined, depth: number): string {
   }).join("");
 }
 
+/** A bar inside a cell, escaped: an odd number of backslashes before it (some may be there already). */
+const escapeBar = (m: string) => (m.length % 2 ? `${m.slice(0, -1)}\\|` : m);
+
 function adfTable(n: AdfNode, depth: number): string {
-  const rows = (n.content ?? []).map((r) => (r?.content ?? []).map((c) => adfBlocks(c?.content, depth + 2).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|")));
+  const rows = (n.content ?? []).map((r) => (r?.content ?? []).map((c) => adfBlocks(c?.content, depth + 2).replace(/\s*\n\s*/g, " ").replace(/\\*\|/g, escapeBar)));
   return markdownTable(rows);
 }
 

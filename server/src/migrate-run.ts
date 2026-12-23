@@ -19,6 +19,7 @@ import { allPipeTypes, pipeTypeById, taskTypeById, usableBy, type Column, type F
 import { validatePipeType, validateTaskType } from "./designer.js";
 import { MAX_FILE_SIZE, MAX_ITEMS, nextPosition, recordEvent, snapshot } from "./routes-shared.js";
 import { MAX_RELATED, addDependency, addRelation } from "./dependencies.js";
+import { markdownUrl } from "./jira-text.js";
 import { addDays, localDay } from "./time.js";
 import { config } from "./config.js";
 import {
@@ -505,7 +506,7 @@ async function attachments(run: Run, t: SourceTask, field: string | undefined) {
       file = await run.importer.api.download(run.credentials, a, MAX_FILE_SIZE).catch(() => null);
     }
     if (file?.data.length) files.push({ ...file, name: a.name });
-    else if (/^https?:\/\//i.test(a.url)) links.push(`- [${a.name.replace(/[[\]]/g, "")}](${a.url.replace(/[()\s]/g, encodeURIComponent)})`);
+    else if (/^https?:\/\//i.test(a.url)) links.push(`- [${a.name.replace(/[[\]]/g, "")}](${markdownUrl(a.url)})`);
   }
   return { files, links };
 }
