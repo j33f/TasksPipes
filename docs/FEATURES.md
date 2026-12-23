@@ -555,7 +555,8 @@ pipes at once:
   Graph Explorer. The access is read-only, lasts about an hour and is never stored. An organization may require its
   administrator's approval. The plans offered are those shared with the person, those of their teams, and those they
   have tasks in.
-- **Excel export** (*••• › Export plan to Excel*), in any language. It has no links to files, and only counts the
+- **Excel export** (*••• › Export plan to Excel*). Column names in English are recognised; in another language,
+  columns are told by their place: check the preview. It has no links to files, and only counts the
   checklist items done: they are all checked, or none with the count in the description.
 - **Buckets** become columns, finished tasks going to a *Completed* column with their bucket in a field; or the columns
   come from the progress (*Not started*, *In progress*, *Completed*), the bucket being a field.
