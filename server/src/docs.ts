@@ -72,7 +72,7 @@ const words = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g
 
 /**
  * The sections a topic names: the one with that title (any case), else those whose words match best (the title
- * counting more), up to a few, within MAX_TEXT. `doc` narrows to one guide.
+ * and rare words counting more), up to a few, within MAX_TEXT. `doc` narrows to one guide.
  */
 export function readDocs(topic: string, doc?: string): DocSection[] {
   const pool = docSections().filter((s) => !doc || s.doc === doc);
@@ -81,13 +81,15 @@ export function readDocs(topic: string, doc?: string): DocSection[] {
   if (exact.length) return exact;
   const asked = [...new Set(words(topic))];
   if (!asked.length) return [];
-  const scored = pool
-    .map((s) => {
-      const title = words(s.title);
-      const body = words(s.text);
-      const score = asked.reduce((n, w) => n + 5 * title.filter((x) => x.startsWith(w)).length + body.filter((x) => x.startsWith(w)).length, 0);
-      return { s, score };
-    })
+  const counted = pool.map((s) => {
+    const title = words(s.title);
+    const body = words(s.text);
+    return { s, counts: asked.map((w) => 5 * title.filter((x) => x.startsWith(w)).length + body.filter((x) => x.startsWith(w)).length) };
+  });
+  // A word most sections hold ("tasks") says little, however often a long section repeats it.
+  const weights = asked.map((_, i) => Math.log(1 + pool.length / Math.max(1, counted.filter((c) => c.counts[i]).length)));
+  const scored = counted
+    .map(({ s, counts }) => ({ s, score: counts.reduce((n, c, i) => n + Math.log(1 + c) * weights[i], 0) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
