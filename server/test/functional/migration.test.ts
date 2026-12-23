@@ -414,6 +414,64 @@ describe("migration from other tools", () => {
     migrationTransport.fetch = realFetch;
   });
 
+  it("migrates a monday.com board, its columns coming from the groups when chosen", async () => {
+    const calls: string[] = [];
+    const token = { token: "mondaySecretToken99" };
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      calls.push(url);
+      const auth = (init.headers as Record<string, string> | undefined)?.authorization;
+      if (url.startsWith("https://files-monday-com.s3.amazonaws.com/")) return auth ? new Response("no", { status: 400 }) : new Response(Buffer.from("PNG!"), { headers: { "content-type": "image/png" } });
+      if (auth !== token.token) return new Response("no", { status: 401 });
+      const { query, variables } = JSON.parse(String(init.body));
+      const data = (d: object) => Response.json({ data: d });
+      if (query.includes("workspace {")) return data({ boards: [{ id: "700", name: "Campaign", type: "board", workspace: { name: "Main" } }, { id: "701", name: "Subitems of Campaign", type: "sub_items_board" }] });
+      if (query.includes("columns {")) {
+        return data({ boards: [{ id: "700", name: "Campaign", groups: [{ title: "This week" }, { title: "Later" }], columns: [
+          { id: "st", title: "Status", type: "status", settings: { labels: [{ label: "Working on it", index: 0 }, { label: "Done", index: 1, is_done: true }] } }, { id: "pp", title: "Owner", type: "people" },
+        ] }] });
+      }
+      const item = (id: string, name: string, group: string, label: string, more: object = {}) => ({ id, name, group: { title: group }, column_values: [{ id: "st", type: "status", label }], assets: [], updates: [], subitems: [], ...more });
+      if (query.includes("next_items_page")) {
+        expect(variables.cursor).toBe("c2");
+        return data({ next_items_page: { cursor: null, items: [item("7002", "Report", "Later", "Done")] } });
+      }
+      if (query.includes("items_page")) {
+        return data({ boards: [{ items_page: { cursor: "c2", items: [item("7001", "Poster", "This week", "Working on it", {
+          column_values: [{ id: "st", type: "status", label: "Working on it" }, { id: "pp", type: "people", persons_and_teams: [{ id: "77", kind: "person" }] }],
+          assets: [{ id: "9001", name: "poster.png", url: "https://acme.monday.com/x", file_size: 4 }],
+          updates: [{ id: "1", body: "<p>Nice</p>", created_at: "2026-02-01T09:00:00Z", creator: { name: "Robert" }, replies: [], assets: [] }],
+          subitems: [{ id: "7003", name: "Sketch", column_values: [{ id: "s", type: "status", label: "Done", is_done: true }] }],
+        })] } }] });
+      }
+      if (query.includes("users(")) return data({ users: [{ id: "77", name: "Robert", email: "bob@example.com" }] });
+      if (query.includes("assets(ids")) return data({ assets: [{ public_url: "https://files-monday-com.s3.amazonaws.com/1/poster.png?X-Amz-Signature=1" }] });
+      return new Response("not found", { status: 404 });
+    };
+    const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "monday", credentials: token })).body;
+    expect(m.projects).toEqual([{ id: "700", name: "Campaign (Main)" }]);
+    await alice.post(`/api/migrations/${m.id}/load`, { projects: ["700"], credentials: token });
+    const read = await settled(alice, m.id);
+    expect(read.error ?? read.status).toBe("ready");
+    expect(read.plan.projects[0].columns.map((c: { status: string }) => c.status)).toEqual(["Working on it", "Done"]);
+    const planned = (await alice.post(`/api/migrations/${m.id}/plan`, { choices: { projects: [{ id: "monday:700", pipe: "new", kind: "mirror", columnsFrom: "monday-group" }], people: {} } })).body;
+    expect(planned.plan.projects[0]).toMatchObject({ columnsFrom: "monday-group", columnsFromChoices: [{ id: "", label: "Status" }, { id: "monday-group", label: "Group" }] });
+    await alice.post(`/api/migrations/${m.id}/start`, { credentials: token });
+    const end = await settled(alice, m.id);
+    expect(end.error ?? end.report).toEqual([]);
+    expect(end).toMatchObject({ status: "done", created: 2 });
+
+    const pipe = (await pool.query(`SELECT id, kind FROM pipes WHERE space_id = $1 AND name = 'Campaign'`, [team])).rows[0];
+    const type = (await alice.get("/api/catalog")).body.pipeTypes.find((t: { id: string }) => t.id === pipe.kind);
+    expect(type.columns.map((c: { label: string }) => c.label).slice(0, 2)).toEqual(["This week", "Later"]);
+    const poster = (await tasksOf(pipe.id)).find((t) => t.title === "Poster");
+    expect(Object.values(poster.fields)).toContain("Working on it");
+    expect((await pool.query(`SELECT text, done FROM task_items WHERE task_id = $1`, [poster.id])).rows).toEqual([{ text: "Sketch", done: true }]);
+    expect((await pool.query(`SELECT name, convert_from(content, 'UTF8') AS text FROM task_files WHERE task_id = $1`, [poster.id])).rows).toEqual([{ name: "poster.png", text: "PNG!" }]);
+    expect(calls.every((c) => c === "https://api.monday.com/v2" || c.startsWith("https://files-monday-com.s3.amazonaws.com/"))).toBe(true);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%mondaySecretToken99%'`)).rows[0].n).toBe(0);
+    migrationTransport.fetch = realFetch;
+  });
+
   it("can be resumed when its run was interrupted", async () => {
     const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "spreadsheet", file: file("resume.csv", "Title,Status\nOne,Todo\nTwo,Todo\n") })).body;
     // As if the instance running it went down.

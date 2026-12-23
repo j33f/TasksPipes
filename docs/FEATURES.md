@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira** and **Asana** (below); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana** and **monday.com** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -435,6 +435,24 @@ pipes at once:
   types become task types.
 - A task in several of the projects brought is imported once, in the first. Followers, likes, project briefs, status
   updates and the history are not brought.
+
+#### From monday.com
+
+- **Connection** — your personal API token (*your picture › Developers › API token*), then the boards to bring. monday.com
+  limits the requests per day (200 on its free plan, 1,000 on Basic and Standard): 50 items are read per request, fewer
+  when they are heavy, and each file copied takes one more. Boards with several levels of sub-items are not offered.
+- **Excel export** (*board's menu › More actions › Export board to Excel*), with the updates or the sub-items. It holds no
+  files; its columns are recognised by their name only (status, person, date, priority…). An item is known by its name when
+  the export does not give its id: import a board either by file or by the connection, not both.
+- **Columns come from** the status column, *Done* labels being done; or, as chosen in the plan, from the **groups** or
+  another list. What is not chosen becomes a field.
+- The people column gives the owner (the first person; the others are kept in a field), the due date column or the
+  timeline the dates, tags the labels; columns named *Priority*, *Story points*, *Start date* or *Description* fill
+  those of the task. Dependencies stay dependencies, connected items of the boards brought become related tasks, the other
+  columns become fields.
+- **Sub-items** become sub-tasks, with their owner and due date written after their name; the item also receives their
+  updates and files. Updates and their replies become comments.
+- monday docs, item descriptions, board updates, automations and the activity log are not brought.
 
 ## Public API and webhooks
 

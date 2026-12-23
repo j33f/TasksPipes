@@ -782,6 +782,9 @@ export interface MigrationProjectPlan {
   pipeName: string;
   /** "mirror": a new model copying the tool's columns. */
   kind: string;
+  /** The field the columns come from ("": the statuses), among those that may be chosen (none: no choice). */
+  columnsFrom: string;
+  columnsFromChoices: { id: string; label: string }[];
   columnChoices: { id: string; label: string }[];
   columns: { status: string; column: string; count: number }[];
   taskType: string;

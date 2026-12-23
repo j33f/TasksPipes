@@ -48,7 +48,7 @@ function cleanChoices(v: unknown): Choices {
     if (!p || typeof p !== "object" || typeof (p as Row).id !== "string") return [];
     const o = p as Row;
     return [{
-      id: o.id.slice(0, 300), include: o.include !== false, pipe: str(o.pipe), name: str(o.name, 120), kind: str(o.kind),
+      id: o.id.slice(0, 300), include: o.include !== false, pipe: str(o.pipe), name: str(o.name, 120), kind: str(o.kind), columnsFrom: str(o.columnsFrom),
       columns: map(o.columns), taskType: str(o.taskType), types: map(o.types), fields: map(o.fields) as ProjectChoice["fields"],
     }];
   });

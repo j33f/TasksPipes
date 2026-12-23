@@ -101,6 +101,11 @@ export interface SourceProject {
   fields: SourceField[];
   tasks: SourceTask[];
   sprints?: SourceSprint[];
+  /** Lists among its fields that may give the columns instead of the statuses (monday.com's groups…). */
+  columnsFrom?: string[];
+  /** With columnsFrom: what the statuses are called there, and the status of a task without a value. */
+  statusName?: string;
+  noStatus?: string;
 }
 
 export interface Source {
@@ -193,6 +198,8 @@ export interface ProjectChoice {
   name?: string;
   /** Pipe type of a new pipe: "mirror" copies the tool's columns in a new model. */
   kind?: string;
+  /** The field whose values give the columns, instead of the statuses. */
+  columnsFrom?: string;
   /** Status name → column id. */
   columns?: Record<string, string>;
   taskType?: string;
@@ -246,6 +253,9 @@ export interface ResolvedProject {
   pipe: string;
   pipeName: string;
   kind: string;
+  /** The field the columns come from ("": the statuses), and those that may be chosen (none: no choice). */
+  columnsFrom: string;
+  columnsFromChoices: { id: string; label: string }[];
   /** Columns tasks can go to: the copied model's, or those of the chosen pipe type. */
   columnChoices: { id: string; label: string }[];
   columns: { status: string; column: string; count: number }[];
@@ -317,6 +327,37 @@ export interface PlanContext {
   previous: Map<string, string>;
 }
 
+const STATUS_FIELD = "columns-status";
+
+/** A project whose columns come from one of its lists instead: its values become the statuses, the statuses a field. */
+export function columnsBy(p: SourceProject, fieldId: string | undefined): SourceProject {
+  const from = fieldId && p.columnsFrom?.includes(fieldId) ? p.fields.find((f) => f.id === fieldId) : undefined;
+  if (!from) return p;
+  const none = p.noStatus ?? "Backlog";
+  const names = new Map<string, string>();
+  const add = (name: string) => names.has(norm(name)) || names.set(norm(name), name);
+  (from.options ?? []).forEach(add);
+  const tasks = p.tasks.map((t) => {
+    const { [from.id]: value, ...fields } = t.fields;
+    const status = typeof value === "string" && norm(value) ? value : none;
+    add(status);
+    return { ...t, status, fields: t.status === none ? fields : { ...fields, [STATUS_FIELD]: t.status } };
+  });
+  const options = p.statuses.map((s) => s.name).filter((n) => n !== none);
+  return {
+    ...p,
+    tasks,
+    statuses: [...names.values()].map((name) => ({ name, status: guessStatus(name) })),
+    fields: [{ id: STATUS_FIELD, name: p.statusName ?? "Status", ...(options.length <= 50 ? { type: "select" as const, options } : { type: "text" as const }) }, ...p.fields.filter((f) => f !== from)],
+  };
+}
+
+/** What was read, its columns coming from where the person chose. */
+export function arranged(source: Source, choices: Partial<Choices> | undefined): Source {
+  const from = new Map((choices?.projects ?? []).map((c) => [c.id, c.columnsFrom]));
+  return { ...source, projects: source.projects.map((p) => columnsBy(p, from.get(p.id))) };
+}
+
 /** The whole plan: every choice made, or filled in. */
 export function resolvePlan(source: Source, choices: Partial<Choices> | undefined, ctx: PlanContext): Plan {
   const byProject = new Map((choices?.projects ?? []).map((c) => [c.id, c]));
@@ -339,7 +380,8 @@ function targetPipe(p: SourceProject, c: ProjectChoice, ctx: PlanContext): Space
   return ctx.pipes.find((x) => x.id === id);
 }
 
-function resolveProject(p: SourceProject, c: ProjectChoice, ctx: PlanContext): ResolvedProject {
+function resolveProject(read: SourceProject, c: ProjectChoice, ctx: PlanContext): ResolvedProject {
+  const p = columnsBy(read, c.columnsFrom);
   const existing = targetPipe(p, c, ctx);
   const kind = existing ? existing.kind : c.kind && c.kind !== MIRROR && ctx.kinds(c.kind) ? c.kind : MIRROR;
   const statusCount = new Map<string, number>();
@@ -362,6 +404,11 @@ function resolveProject(p: SourceProject, c: ProjectChoice, ctx: PlanContext): R
     pipe: existing?.id ?? "new",
     pipeName: existing?.name ?? (c.name?.trim() || p.name).slice(0, 120),
     kind,
+    columnsFrom: p === read ? "" : c.columnsFrom!,
+    columnsFromChoices: p.columnsFrom?.length ? [
+      { id: "", label: p.statusName ?? "Status" },
+      ...read.fields.filter((f) => p.columnsFrom!.includes(f.id)).map((f) => ({ id: f.id, label: f.name })),
+    ] : [],
     sprints: p.sprints?.length ?? 0,
     ...layout,
   };

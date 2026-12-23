@@ -1,23 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { apiItem, asanaCsv, asanaSource, asanaToMarkdown } from "./asana.js";
+import { apiItem, asanaCsv, asanaSource } from "./asana.js";
+import { htmlToMarkdown } from "./html-text.js";
 import { parseCsv } from "./csv.js";
 
 describe("Asana's rich text", () => {
   it("becomes Markdown", () => {
-    expect(asanaToMarkdown(
+    expect(htmlToMarkdown(
       '<body><h1>Goal</h1>Make it <strong>fast</strong> &amp; <em>nice</em>\nsee <a href="https://example.com/a?b=1&amp;c=2">docs</a>\n\nThen:\n<ul><li>one<ol><li>nested</li></ol></li><li>two</li></ul>'
       + '<pre data-language="js">let a = 1 &lt; 2;\nlet b;</pre><blockquote>said</blockquote><hr/><table><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table></body>',
     )).toBe([
       "# Goal", "Make it **fast** & _nice_  \nsee [docs](https://example.com/a?b=1&c=2)", "Then:", "- one\n  1. nested\n- two",
       "```js\nlet a = 1 < 2;\nlet b;\n```", "> said", "---", "| A | B |\n| --- | --- |\n| 1 | 2 |",
     ].join("\n\n"));
-    expect(asanaToMarkdown("")).toBe("");
+    expect(htmlToMarkdown("")).toBe("");
   });
 
   it("takes what is badly closed, and no script address", () => {
-    expect(asanaToMarkdown('<body>a <strong>b</em> c</body> <a href="javascript:alert(1)">d</a>')).not.toContain("javascript");
-    expect(asanaToMarkdown("<".repeat(1000))).toBe("");
-    expect(asanaToMarkdown("<ul><li>".repeat(5000) + "x")).toBeTypeOf("string");
+    expect(htmlToMarkdown('<body>a <strong>b</em> c</body> <a href="javascript:alert(1)">d</a>')).not.toContain("javascript");
+    expect(htmlToMarkdown("<".repeat(1000))).toBe("");
+    expect(htmlToMarkdown("<ul><li>".repeat(5000) + "x")).toBeTypeOf("string");
   });
 });
 
