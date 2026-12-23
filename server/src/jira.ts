@@ -8,12 +8,13 @@
 import { HttpError } from "./errors.js";
 import { tr, type Locale } from "./i18n.js";
 import { adfToMarkdown, wikiToMarkdown } from "./jira-text.js";
-import { answerFile, answerJson, chosenFetch, fileText, toolFetch, type Credentials, type Importer } from "./migrate-http.js";
+import { answerFile, answerJson, chosenFetch, fileText, patiently, toolFetch, type Credentials, type Importer } from "./migrate-http.js";
 import {
   MAX_MIGRATION_TASKS, guessStatus, inferType, priorityOf,
   type Source, type SourceAttachment, type SourceComment, type SourceField, type SourcePerson, type SourceProject, type SourceSprint, type SourceTask,
   type SourceValue,
 } from "./migrate.js";
+import { POINT_NAMES, START_NAMES, csvDate, unique, usesMonthFirst } from "./migrate-values.js";
 import { csvRows, norm } from "./pipe-io.js";
 import type { FieldType, Status } from "./pipeTypes.js";
 
@@ -111,8 +112,6 @@ function descriptionOf(i: Issue, children: Issue[]): string {
   return [i.description, ...parts].filter(Boolean).join("\n\n");
 }
 
-const unique = (list: string[]) => [...new Set(list)];
-
 function issueTask(i: Issue, all: ReturnType<typeof foldSubtasks>): SourceTask {
   const children = all.children.get(i.key) ?? [];
   // A link with a sub-task is one with its parent.
@@ -203,19 +202,6 @@ interface Client {
 }
 
 const CLOUD_HOST = /^[a-z0-9][a-z0-9-]{0,62}\.atlassian\.net$/;
-const RETRIES = 5;
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Asked to slow down, waits as told (a minute at most) and asks again. */
-async function patiently(request: () => Promise<Response>): Promise<Response> {
-  for (let i = 0; ; i++) {
-    const res = await request();
-    if (res.status !== 429 || i >= RETRIES) return res;
-    const after = Number(res.headers.get("retry-after") ?? NaN);
-    await wait(Math.min(60, Number.isFinite(after) && after >= 0 ? after : 2 ** i) * 1000);
-  }
-}
-
 /** The connection to a Jira site: Cloud (…atlassian.net, e-mail and API token) or Data Center (personal access token). */
 function connect(c: Credentials): Client {
   let site: URL;
@@ -280,8 +266,6 @@ interface FieldRoles {
   custom: { id: string; name: string; schema: Json }[];
 }
 
-const POINT_NAMES = ["story points", "story point estimate", "story point", "points de story", "points d'effort", "estimation des story points", "puntos de historia", "pontos de historia", "punti storia"];
-const START_NAMES = ["start date", "date de debut", "fecha de inicio", "data de inicio", "startdatum", "data di inizio"];
 /** Jira's own fields of no use here: rank, epic's colour and name, development summary… */
 const USELESS = /:(?:gh-lexo-rank|gh-global-rank|gh-epic-(?:label|color|status)|devsummary\w*|vulnerabilitycf|jsw-issue-color|issuelastviewed|sd-\w+|vp-origin|jwm-\w+)$/;
 
@@ -516,34 +500,6 @@ const HEADERS: Record<Column, string[]> = {
 const CUSTOM_HEADER = /^(?:custom field|champs? personnalises?|campo personalizado|campo personalizzato|benutzerdefinierte[sr]? feld(?:er)?) ?\(/;
 const LINK_HEADER = /^(inward|outward)[^(]{0,40}\(([^)]{1,100})\)/;
 const SUBTASK_TYPES = ["sub-task", "subtask", "sous-tache", "subtarea", "subtarefa", "unteraufgabe", "teilaufgabe", "sottotask", "sottoattivita"];
-const MONTHS: string[][] = [
-  ["jan", "janv", "ene", "gen"], ["feb", "fevr", "fev"], ["mar", "mars", "marz", "mrz"], ["apr", "avr", "abr"], ["may", "mai", "mag", "mayo", "maio"],
-  ["jun", "juin", "giu", "juni"], ["jul", "juil", "lug", "juli"], ["aug", "aout", "ago"], ["sep", "sept", "set"], ["oct", "okt", "out", "ott"], ["nov"], ["dec", "dez", "dic"],
-];
-
-/** A date of the export ("12/Jan/26 3:45 PM", "2026-01-12 15:45", "12.01.2026"…), as YYYY-MM-DD; `monthFirst` for US numbers. */
-export function csvDate(s: string, monthFirst = false): string | null {
-  const v = norm(s);
-  const iso = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  let parts: [number, number, number] | null = iso ? [Number(iso[1]), Number(iso[2]), Number(iso[3])] : null;
-  const m = iso ? null : v.match(/^(\d{1,2})[/. -]([a-z]{3,5}|\d{1,2})[/. -]{1,2}(\d{4}|\d{2})(?!\d)/);
-  if (m) {
-    const named = MONTHS.findIndex((names) => names.includes(m[2])) + 1;
-    const year = Number(m[3]) + (m[3].length === 2 ? 2000 : 0);
-    if (named) parts = [year, named, Number(m[1])];
-    else if (/^\d/.test(m[2])) parts = monthFirst ? [year, Number(m[1]), Number(m[2])] : [year, Number(m[2]), Number(m[1])];
-  }
-  if (!parts) return null;
-  const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-  return date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2] ? date.toISOString().slice(0, 10) : null;
-}
-
-/** Whether the numeric dates of the export put the month first: some day could not be a month. */
-const usesMonthFirst = (dates: string[]) => dates.some((d) => {
-  const m = d.match(/^\d{1,2}\/(\d{1,2})\/\d{2,4}/);
-  return Boolean(m && Number(m[1]) > 12);
-});
-
 /** Where each column of the file is: the known ones (several times for some), links, and custom fields. */
 function csvLayout(headers: string[]) {
   const at = new Map<Column, number[]>();

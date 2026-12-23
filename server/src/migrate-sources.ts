@@ -1,13 +1,14 @@
 /**
  * The importers of the migration (migrate.ts): each reads its tool's export file, or its API with a token the person
  * gives for the time of the import (never stored, never logged), into a Source. What they share is in migrate-http.ts;
- * Jira has its own file (jira.ts).
+ * Jira and Asana have their own files (jira.ts, asana.ts).
  */
 import { createHash } from "node:crypto";
 import { HttpError } from "./errors.js";
 import { tr, type Locale } from "./i18n.js";
 import { csvRows, norm, parseDate, parseItems } from "./pipe-io.js";
 import { readXlsx } from "./xlsx.js";
+import { asana } from "./asana.js";
 import { jira } from "./jira.js";
 import { fileText, toolFile, toolJson, type Credentials, type Importer } from "./migrate-http.js";
 import {
@@ -337,6 +338,6 @@ export const spreadsheet: Importer = {
   },
 };
 
-/** Every importer, by id; the tools' own (Asana, Monday…) join here. */
-export const IMPORTERS: Importer[] = [trello, jira, spreadsheet];
+/** Every importer, by id; the tools' own (Monday, ClickUp…) join here. */
+export const IMPORTERS: Importer[] = [trello, jira, asana, spreadsheet];
 export const importerById = (id: unknown) => IMPORTERS.find((i) => i.id === id);

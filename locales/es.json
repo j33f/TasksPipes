@@ -2223,7 +2223,13 @@
     "This is not a CSV export of Jira issues": "No es una exportación CSV de incidencias de Jira",
     "This server is not allowed (internal address)": "Este servidor no está permitido (dirección interna)",
     "In Jira, open the search of issues, then Export › CSV (all fields). Jira exports 1,000 issues at a time: import the files one after the other. Sprints' dates are not in the file; the connection brings them.": "En Jira, abre la búsqueda de incidencias y luego Exportar › CSV (todos los campos). Jira exporta 1000 incidencias a la vez: importa los archivos uno tras otro. Las fechas de los sprints no están en el archivo; la conexión las trae.",
-    "Jira Cloud: the address (example.atlassian.net), your e-mail and an API token without scopes from id.atlassian.com › Security › API tokens. Jira Data Center: the address and a personal access token from your profile.": "Jira Cloud: la dirección (ejemplo.atlassian.net), tu correo y un token de API sin ámbitos de id.atlassian.com › Seguridad › Tokens de API. Jira Data Center: la dirección y un token de acceso personal de tu perfil."
+    "Jira Cloud: the address (example.atlassian.net), your e-mail and an API token without scopes from id.atlassian.com › Security › API tokens. Jira Data Center: the address and a personal access token from your profile.": "Jira Cloud: la dirección (ejemplo.atlassian.net), tu correo y un token de API sin ámbitos de id.atlassian.com › Seguridad › Tokens de API. Jira Data Center: la dirección y un token de acceso personal de tu perfil.",
+    "Created in Asana": "Creado en Asana",
+    "Milestone": "Hito",
+    "Approval": "Aprobación",
+    "This is not an Asana project exported as CSV": "Esto no es un proyecto de Asana exportado en CSV",
+    "In Asana, open the project's menu, then Export › CSV. Comments and attachments are not in the file; the connection brings them.": "En Asana, abre el menú del proyecto y luego Exportar › CSV. Los comentarios y los archivos adjuntos no están en el archivo; la conexión los trae.",
+    "Create a personal access token in Asana's developer console (app.asana.com/0/my-apps). Reading takes time: Asana limits the number of requests per minute.": "Crea un token de acceso personal en la consola de desarrollador de Asana (app.asana.com/0/my-apps). La lectura lleva tiempo: Asana limita el número de solicitudes por minuto."
   },
   "catalog": {
     "Prêt à démarrer": "Lista para empezar",

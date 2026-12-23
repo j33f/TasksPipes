@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { apiIssue, csvDate, fieldRoles, jira, jiraCsv, jiraSource, jiraStatus, projectJql, sprintOf } from "./jira.js";
+import { apiIssue, fieldRoles, jira, jiraCsv, jiraSource, jiraStatus, projectJql, sprintOf } from "./jira.js";
 import { adfToMarkdown, wikiToMarkdown } from "./jira-text.js";
 import { chosenFetch, migrationTransport } from "./migrate-http.js";
+import { csvDate } from "./migrate-values.js";
 import { parseCsv } from "./csv.js";
 
 const text = (t: string, ...marks: object[]) => ({ type: "text", text: t, ...(marks.length ? { marks } : {}) });

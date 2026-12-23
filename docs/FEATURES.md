@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira** (below); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira** and **Asana** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -417,6 +417,24 @@ pipes at once:
 - **Components** join the labels; the key, fix versions, reporter, creation date and custom fields become fields.
   Formatted text becomes Markdown. Work logs, watchers and the history are not brought.
 - Issues are known by their key: do not migrate two Jira sites using the same project key into the same space.
+
+#### From Asana
+
+- **Connection** — a personal access token (*app.asana.com/0/my-apps*), then the projects to bring. Asana limits the
+  requests per minute (150 on its free plan) and each task needs two or more: a large project takes a while to read.
+- **CSV export** (*project's menu › Export › CSV*), one project per file, with its English column names. It holds neither
+  comments nor attachments, and names parents and dependencies by their title: when several tasks share it, the closest one
+  above is taken.
+- **Sections** become columns. A completed task goes to the done column, wherever it was; its section is then kept in a
+  field.
+- **Sub-tasks**, nested ones too, become sub-tasks of the task they are under, with their owner and due date written after
+  their name; the task also receives their description, comments and files. Those that are in the project themselves
+  become related tasks, as do those past 200.
+- **Tags** become labels, dependencies stay dependencies, custom fields become fields; the ones named *Priority*, *Story
+  points* or *Estimated time* (a duration, by the connection) fill those of the task. Milestones, approvals and custom
+  types become task types.
+- A task in several of the projects brought is imported once, in the first. Followers, likes, project briefs, status
+  updates and the history are not brought.
 
 ## Public API and webhooks
 
