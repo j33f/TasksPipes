@@ -95,6 +95,19 @@ export async function toolJson(tool: string, hosts: readonly string[], url: stri
   return answerJson(tool, () => toolFetch(hosts, url, init));
 }
 
+const RETRIES = 5;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Asked to slow down, waits as told (a minute at most) and asks again. */
+export async function patiently(request: () => Promise<Response>): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const res = await request();
+    if (res.status !== 429 || i >= RETRIES) return res;
+    const after = Number(res.headers.get("retry-after") ?? NaN);
+    await wait(Math.min(60, Number.isFinite(after) && after >= 0 ? after : 2 ** i) * 1000);
+  }
+}
+
 /** The JSON a request to a tool answers with, or the error the person reads. */
 export async function answerJson(tool: string, request: () => Promise<Response>): Promise<unknown> {
   let res: Response;

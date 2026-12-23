@@ -28,6 +28,8 @@ export interface SourceComment {
 }
 
 export interface SourceAttachment {
+  /** Its id in the tool, when its address alone does not lead to the file. */
+  id?: string;
   name: string;
   url: string;
   size?: number | null;

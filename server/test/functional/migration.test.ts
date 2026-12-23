@@ -331,6 +331,89 @@ describe("migration from other tools", () => {
     expect((await tasksOf(pipes[0].id)).map((t) => [t.title, t.task_type])).toEqual([["Crash", "bug"], ["Wish", "user_story"]]);
   });
 
+  /** An Asana workspace with one project: a task with a sub-task, a completed one, a comment and a file. */
+  function asanaSite(calls: string[]) {
+    const member = [{ project: { gid: "900" }, section: { gid: "1", name: "To do" } }];
+    const tasks = [
+      { gid: "1001", name: "Prepare", html_notes: "<body>Say <strong>why</strong></body>", completed: false, assignee: { gid: "77", name: "Robert" }, due_on: "2026-05-01", num_subtasks: 1, memberships: member, tags: [{ name: "web" }],
+        custom_fields: [{ gid: "11", name: "Team", type: "enum", representation_type: "enum", enabled: true, enum_options: [{ name: "Red" }, { name: "Blue" }], enum_value: { name: "Red" } }] },
+      { gid: "1002", name: "Launch", completed: true, num_subtasks: 0, memberships: member, dependencies: [{ gid: "1001" }] },
+    ];
+    let slowed = false;
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      calls.push(url);
+      const u = new URL(url);
+      const auth = (init.headers as Record<string, string> | undefined)?.authorization;
+      if (u.hostname === "asanausercontent.com") return auth ? new Response("no", { status: 400 }) : new Response(Buffer.from("PDF!"), { headers: { "content-type": "application/pdf" } });
+      if (auth !== "Bearer asanaSecretToken99") return new Response("no", { status: 401 });
+      const path = u.pathname.replace("/api/1.0", "");
+      if (path === "/workspaces") return Response.json({ data: [{ gid: "5", name: "Acme" }], next_page: null });
+      if (path === "/projects") return Response.json({ data: [{ gid: "900", name: "Launch plan" }], next_page: null });
+      if (path === "/projects/900") return Response.json({ data: { gid: "900", name: "Launch plan" } });
+      if (path === "/projects/900/sections") return Response.json({ data: [{ gid: "1", name: "To do" }, { gid: "2", name: "Doing" }] });
+      if (path === "/projects/900/tasks") {
+        if (!slowed) {
+          slowed = true;
+          return new Response("slow down", { status: 429, headers: { "retry-after": "0" } });
+        }
+        return u.searchParams.get("offset") ? Response.json({ data: [tasks[1]], next_page: null }) : Response.json({ data: [tasks[0]], next_page: { offset: "p2" } });
+      }
+      if (path === "/tasks/1001/subtasks") return Response.json({ data: [{ gid: "1003", name: "Draft", completed: true, num_subtasks: 0 }] });
+      if (path === "/tasks/1001/stories") return Response.json({ data: [{ resource_subtype: "comment_added", created_at: "2026-02-01T09:00:00.000Z", created_by: { name: "Robert" }, html_text: "<body>Well <em>done</em></body>" }] });
+      if (path.endsWith("/stories")) return Response.json({ data: [] });
+      if (path === "/attachments") {
+        return Response.json({ data: u.searchParams.get("parent") === "1001" ? [
+          { gid: "501", name: "brief.pdf", host: "asana", permanent_url: "https://app.asana.com/app/asana/-/get_asset?asset_id=501" },
+          { gid: "502", name: "Board", host: "gdrive", view_url: "https://drive.google.com/x" },
+        ] : [] });
+      }
+      if (path === "/attachments/501") return Response.json({ data: { gid: "501", download_url: "https://asanausercontent.com/us1/assets/501/brief.pdf?sig=1" } });
+      if (path === "/users/77") return Response.json({ data: { gid: "77", name: "Robert", email: "bob@example.com" } });
+      return new Response("not found", { status: 404 });
+    };
+  }
+
+  it("migrates an Asana project: sections, sub-tasks, comments, files and dependencies", async () => {
+    const calls: string[] = [];
+    asanaSite(calls);
+    const token = { token: "asanaSecretToken99" };
+    expect((await alice.post(`/api/spaces/${team}/migrations`, { tool: "asana", credentials: { token: "wrong" } })).status).toBe(400);
+    const bring = async () => {
+      const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "asana", credentials: token })).body;
+      expect(m.projects).toEqual([{ id: "900", name: "Launch plan" }]);
+      await alice.post(`/api/migrations/${m.id}/load`, { projects: ["900"], credentials: token });
+      const read = await settled(alice, m.id);
+      expect(read.error ?? read.status).toBe("ready");
+      await alice.post(`/api/migrations/${m.id}/start`, { credentials: token });
+      return { read, end: await settled(alice, m.id) };
+    };
+    const { read, end } = await bring();
+    expect(read.plan.projects[0]).toMatchObject({ name: "Launch plan", tasks: 2, comments: 1, attachments: 2 });
+    expect(end.error ?? end.report).toEqual([]);
+    expect(end).toMatchObject({ status: "done", created: 2 });
+
+    const pipe = (await pool.query(`SELECT id FROM pipes WHERE space_id = $1 AND name = 'Launch plan'`, [team])).rows[0].id;
+    const tasks = await tasksOf(pipe);
+    const prepare = tasks.find((t) => t.title === "Prepare");
+    const launch = tasks.find((t) => t.title === "Launch");
+    expect(prepare.due_date).toBe("2026-05-01");
+    expect(prepare.description).toContain("Say **why**");
+    expect(prepare.description).toContain("[Board](https://drive.google.com/x)");
+    expect(prepare.description).not.toContain("brief.pdf");
+    expect(Object.values(prepare.fields)).toContain("Red");
+    expect((await pool.query(`SELECT text, done FROM task_items WHERE task_id = $1`, [prepare.id])).rows).toEqual([{ text: "Draft", done: true }]);
+    expect((await pool.query(`SELECT name, convert_from(content, 'UTF8') AS text FROM task_files WHERE task_id = $1`, [prepare.id])).rows).toEqual([{ name: "brief.pdf", text: "PDF!" }]);
+    const shown = (await alice.get(`/api/tasks/${launch.id}`)).body;
+    expect(JSON.stringify(shown)).toContain(prepare.id);
+    const type = (await alice.get("/api/catalog")).body.pipeTypes.find((t: { id: string }) => t.id === read.plan.projects[0].kind || t.label === "Launch plan");
+    if (type) expect(type.columns.map((c: { label: string }) => c.label)).toEqual(expect.arrayContaining(["To do", "Doing", "Done"]));
+
+    expect((await bring()).end).toMatchObject({ created: 0, skipped: 2 });
+    expect(calls.every((c) => /^https:\/\/(app\.asana\.com|asanausercontent\.com)\//.test(c))).toBe(true);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%asanaSecretToken99%'`)).rows[0].n).toBe(0);
+    migrationTransport.fetch = realFetch;
+  });
+
   it("can be resumed when its run was interrupted", async () => {
     const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "spreadsheet", file: file("resume.csv", "Title,Status\nOne,Todo\nTwo,Todo\n") })).body;
     // As if the instance running it went down.
