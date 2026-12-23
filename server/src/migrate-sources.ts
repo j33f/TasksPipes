@@ -1,7 +1,7 @@
 /**
  * The importers of the migration (migrate.ts): each reads its tool's export file, or its API with a token the person
  * gives for the time of the import (never stored, never logged), into a Source. What they share is in migrate-http.ts;
- * Jira, Asana, monday.com, ClickUp and Notion have their own files (jira.ts, asana.ts, monday.ts, clickup.ts, notion.ts).
+ * Jira, Asana, monday.com, ClickUp, Notion and Linear have their own files (jira.ts, asana.ts, monday.ts, clickup.ts, notion.ts, linear.ts).
  */
 import { createHash } from "node:crypto";
 import { HttpError } from "./errors.js";
@@ -11,6 +11,7 @@ import { readXlsx } from "./xlsx.js";
 import { asana } from "./asana.js";
 import { clickup } from "./clickup.js";
 import { jira } from "./jira.js";
+import { linear } from "./linear.js";
 import { monday } from "./monday.js";
 import { notion } from "./notion.js";
 import { fileText, toolFile, toolJson, type Credentials, type Importer } from "./migrate-http.js";
@@ -341,6 +342,6 @@ export const spreadsheet: Importer = {
   },
 };
 
-/** Every importer, by id; the tools' own (Linear, Todoist…) join here. */
-export const IMPORTERS: Importer[] = [trello, jira, asana, monday, clickup, notion, spreadsheet];
+/** Every importer, by id; the tools' own (Todoist, Wrike…) join here. */
+export const IMPORTERS: Importer[] = [trello, jira, asana, monday, clickup, notion, linear, spreadsheet];
 export const importerById = (id: unknown) => IMPORTERS.find((i) => i.id === id);

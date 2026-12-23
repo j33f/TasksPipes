@@ -42,7 +42,7 @@ export interface Importer {
     credentials: Credential[];
     /** Untranslated: where to get the token. */
     help: string;
-    projects(c: Credentials): Promise<ProjectRef[]>;
+    projects(c: Credentials, lang: Locale): Promise<ProjectRef[]>;
     read(c: Credentials, ids: string[], lang: Locale): Promise<Source>;
     /** An attachment stored by the tool; null when it cannot be downloaded. */
     download?(c: Credentials, a: SourceAttachment, maxBytes: number): Promise<Download | null>;

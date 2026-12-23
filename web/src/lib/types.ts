@@ -768,7 +768,7 @@ export interface MigrationTool {
 }
 
 /** Where a project's custom field goes. */
-export type MigrationFieldTarget = "new" | "description" | "ignore" | `field:${string}`;
+export type MigrationFieldTarget = "new" | "label" | "description" | "ignore" | `field:${string}`;
 
 export interface MigrationProjectPlan {
   id: string;

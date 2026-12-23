@@ -150,6 +150,7 @@
   })[s] ?? s;
   const fieldTargets = (p: MigrationProjectPlan) => [
     ...(p.mirror ? [{ id: "new", label: t("A field of the new model") }] : p.fieldChoices.map((f) => ({ id: `field:${f.id}`, label: f.label }))),
+    { id: "label", label: t("Labels") },
     { id: "description", label: t("The description") },
     { id: "ignore", label: t("(ignore)") },
   ];

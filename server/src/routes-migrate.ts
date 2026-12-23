@@ -156,7 +156,7 @@ export async function migrationRoutes(app: FastifyInstance) {
       return present((await one(`${SELECT} WHERE id = $1`, [row!.id]))!, lang);
     }
     if (!importer.api) throw bad("{tool} is migrated from an export file", { tool: importer.name });
-    const projects = await importer.api.projects(credentialsOf(importer, req.body?.credentials));
+    const projects = await importer.api.projects(credentialsOf(importer, req.body?.credentials), lang);
     if (!projects.length) throw bad("{tool} shows no project to this account", { tool: importer.name });
     const row = await one(
       `INSERT INTO migrations (space_id, user_id, tool, via, status, projects) VALUES ($1, $2, $3, 'api', 'choosing', $4) RETURNING id`,
