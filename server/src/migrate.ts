@@ -8,6 +8,7 @@
  */
 import { LOCALES, localize, tr, type Locale } from "./i18n.js";
 import { norm, parseDate, taskTypesOf } from "./pipe-io.js";
+import type { Rule } from "./recurrence.js";
 import { pipeTypeById, type Column, type Field, type FieldType, type Status, type TaskType } from "./pipeTypes.js";
 
 // ---------------------------------------------------------------------------
@@ -72,6 +73,8 @@ export interface SourceTask {
   /** Id of a SourceSprint of the project. */
   sprint?: string | null;
   estimateMinutes?: number | null;
+  /** How it repeats from its due date, each time once done; its words are noted when there is no rule for them. */
+  repeats?: { rule: Rule | null; text: string };
   time?: SourceTime[];
   /** Ids (in the tool) of the tasks it waits for, holds up, or is related to: linked once all are imported. */
   waitsFor?: string[];

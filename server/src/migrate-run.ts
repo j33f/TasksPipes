@@ -14,6 +14,7 @@ import { tr, type Locale } from "./i18n.js";
 import { getTaskRow } from "./access.js";
 import { notifySpace } from "./realtime.js";
 import { roundPoints } from "./points.js";
+import { nextDate } from "./recurrence.js";
 import { norm, parseDate } from "./pipe-io.js";
 import { allPipeTypes, pipeTypeById, taskTypeById, usableBy, type Column, type Field, type TaskType } from "./pipeTypes.js";
 import { validatePipeType, validateTaskType } from "./designer.js";
@@ -556,10 +557,13 @@ async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: T
   }
   const { entries, noted } = timeLogged(run, t);
   if (noted) lines.push(tr(run.lang, "Time spent in {tool}: {time}", { tool: run.importer.name, time: workDuration(noted, run.lang) }));
+  const due = parseDate(t.dueDate ?? "") ?? null;
+  const over = ["done", "abandoned"].includes(target.column.status);
+  const rule = due && !over ? t.repeats?.rule : null;
+  if (t.repeats && !rule) lines.push(tr(run.lang, "Date in {tool}: {date}", { tool: run.importer.name, date: t.repeats.text.slice(0, 300) }));
   let description = t.description;
   if (lines.length) description += `${description ? "\n\n" : ""}${lines.join("\n")}`;
   if (links.length) description += `${description ? "\n\n" : ""}**${tr(run.lang, "Attachments")}**\n${links.join("\n")}`;
-  const due = parseDate(t.dueDate ?? "") ?? null;
   let start = parseDate(t.startDate ?? "") ?? null;
   if (start && due && due < start) start = null;
   const points = t.points === null ? null : roundPoints(t.points) ?? null;
@@ -577,6 +581,13 @@ async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: T
       client
     );
     const taskId = row!.id as string;
+    if (due && rule) {
+      const series = await one(
+        `INSERT INTO task_recurrences (rule, mode, starts_on, next_on, created_by) VALUES ($1, 'after_done', $2, $3, $4) RETURNING id`,
+        [JSON.stringify(rule), due, nextDate(rule, due, due), run.userId], client
+      );
+      await client.query(`UPDATE tasks SET recurrence_id = $2, occurrence_on = $3 WHERE id = $1`, [taskId, series!.id, due]);
+    }
     for (const [i, item] of t.items.slice(0, MAX_ITEMS).entries()) {
       await client.query(
         `INSERT INTO task_items (task_id, text, done, position, done_by, done_at)

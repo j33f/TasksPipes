@@ -647,6 +647,48 @@ describe("migration from other tools", () => {
     migrationTransport.fetch = realFetch;
   });
 
+  it("migrates a Todoist project: sections, repeating tasks and files", async () => {
+    const token = { token: "todoistSecret99" };
+    const hosts = new Set<string>();
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      hosts.add(new URL(url).hostname);
+      if ((init.headers as Record<string, string>).authorization !== `Bearer ${token.token}`) return new Response("no", { status: 401 });
+      if (url === "https://files.todoist.com/w/plan.pdf") return new Response("plan", { headers: { "content-type": "application/pdf" } });
+      return Response.json({
+        projects: [{ id: "tdp1", name: "Todoist home" }], sections: [{ id: "s1", project_id: "tdp1", name: "Doing", section_order: 1 }], collaborators: [{ id: "8", full_name: "Robert", email: "bob@example.com" }],
+        user: { id: "7", full_name: "Ann", email: "ann@example.com", token: "todoistSecret99" },
+        items: [
+          { id: "t1", project_id: "tdp1", section_id: "s1", content: "Water plants", priority: 4, labels: ["home"], responsible_uid: "8", due: { date: "2030-01-07", string: "every other monday", lang: "en", is_recurring: true } },
+          { id: "t2", project_id: "tdp1", content: "Look up", priority: 1, due: { date: "2030-01-19", string: "every full moon", lang: "en", is_recurring: true } },
+          { id: "t3", project_id: "tdp1", parent_id: "t1", content: "Fill the can" },
+        ],
+        notes: [{ id: "n1", item_id: "t1", posted_uid: "7", content: "Slowly", posted_at: "2026-01-02T10:00:00Z", file_attachment: { file_name: "plan.pdf", file_url: "https://files.todoist.com/w/plan.pdf", file_size: 4 } }],
+      });
+    };
+    const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "todoist", credentials: token })).body;
+    expect(m.projects).toEqual([{ id: "tdp1", name: "Todoist home" }]);
+    await alice.post(`/api/migrations/${m.id}/load`, { projects: ["tdp1"], credentials: token });
+    const read = await settled(alice, m.id);
+    expect(read.error ?? read.status).toBe("ready");
+    await alice.post(`/api/migrations/${m.id}/start`, { credentials: token });
+    const end = await settled(alice, m.id);
+    expect(end.error ?? end.report).toEqual([]);
+    expect(end).toMatchObject({ status: "done", created: 2 });
+
+    const pipe = (await pool.query(`SELECT id FROM pipes WHERE space_id = $1 AND name = 'Todoist home'`, [team])).rows[0];
+    const tasks = await tasksOf(pipe.id);
+    const water = tasks.find((t) => t.title === "Water plants");
+    const moon = tasks.find((t) => t.title === "Look up");
+    expect(water).toMatchObject({ due_date: "2030-01-07", priority: 1, assignee_id: bobId });
+    expect((await alice.get(`/api/tasks/${water.id}`)).body.recurrence).toMatchObject({ rule: { freq: "weekly", interval: 2, weekdays: [1] }, mode: "after_done", startsOn: "2030-01-07", nextOn: "2030-01-21", active: true });
+    expect((await pool.query(`SELECT name, convert_from(content, 'UTF8') AS text FROM task_files WHERE task_id = $1`, [water.id])).rows).toEqual([{ name: "plan.pdf", text: "plan" }]);
+    expect(moon).toMatchObject({ due_date: "2030-01-19", recurrence_id: null });
+    expect(moon.description).toContain("every full moon");
+    expect(hosts).toEqual(new Set(["api.todoist.com", "files.todoist.com"]));
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%todoistSecret99%'`)).rows[0].n).toBe(0);
+    migrationTransport.fetch = realFetch;
+  });
+
   it("can be resumed when its run was interrupted", async () => {
     const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "spreadsheet", file: file("resume.csv", "Title,Status\nOne,Todo\nTwo,Todo\n") })).body;
     // As if the instance running it went down.

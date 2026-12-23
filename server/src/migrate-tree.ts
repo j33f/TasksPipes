@@ -1,5 +1,5 @@
 /**
- * Tools whose sub-tasks are tasks like the others (ClickUp, Linear): each task here keeps those under it, at any depth,
+ * Tools whose sub-tasks are tasks like the others (ClickUp, Linear, Todoist): each task here keeps those under it, at any depth,
  * as its sub-tasks, and receives what they hold besides a title.
  */
 import { tr, type Locale } from "./i18n.js";
@@ -35,6 +35,7 @@ export interface TreeItem {
   estimateMinutes: number | null;
   /** Id of a sprint of the project. */
   sprint?: string | null;
+  repeats?: SourceTask["repeats"];
   /** Tracked time; `key` tells an entry given twice. */
   time: (Omit<SourceTime, "person"> & { person: SourcePerson | null; key?: string })[];
 }
@@ -45,6 +46,7 @@ export interface TreeProject {
   name: string;
   /** What tells it from another list of the same name. */
   within: string;
+  description?: string;
   statuses: SourceStatus[];
   fields: SourceField[];
   items: TreeItem[];
@@ -94,7 +96,7 @@ function topItems(items: TreeItem[]): TreeItem[] {
 
 /** A sub-task's line: its name, who had it and when it was due. */
 function subtaskText({ item, path }: { item: TreeItem; path: string }): string {
-  const more = [...item.assignees.map((a) => a.name), item.dueDate].filter(Boolean).join(", ");
+  const more = [...item.assignees.map((a) => a.name), item.dueDate, item.repeats?.text].filter(Boolean).join(", ");
   return `${path.slice(0, 400)}${more ? ` (${more.slice(0, 95)})` : ""}`;
 }
 
@@ -172,6 +174,7 @@ export function treeSource(projects: TreeProject[], { prefix, created }: { prefi
         ...(typed ? { type: i.type ?? tr(lang, "Task") } : {}),
         estimateMinutes: estimate || null,
         ...(p.sprints ? { sprint: sprintOf(all) } : {}),
+        ...(i.repeats ? { repeats: i.repeats } : {}),
         time: [...time.values()],
         waitsFor: links((x) => x.waitsFor),
         blocks: links((x) => x.blocks),
@@ -192,6 +195,7 @@ export function treeSource(projects: TreeProject[], { prefix, created }: { prefi
     const same = projects.filter((x) => norm(x.name) === norm(p.name)).length > 1 || norm(p.name) === "list";
     return {
       id: p.id, name: same && p.within ? `${p.within} › ${p.name}` : p.name, statuses, fields: fields.filter((f) => tasks.some((t) => t.fields[f.id] !== undefined)), tasks,
+      ...(p.description ? { description: p.description } : {}),
       ...(p.sprints ? { sprints: p.sprints.filter((s) => tasks.some((t) => t.sprint === s.id)) } : {}),
     };
   });
