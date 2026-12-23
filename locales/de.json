@@ -1595,7 +1595,12 @@
     "Importing…": "Import läuft…",
     "Finished": "Abgeschlossen",
     "Cancelled": "Abgebrochen",
-    "Interrupted": "Unterbrochen"
+    "Interrupted": "Unterbrochen",
+    "Type in {tool}": "Typ in {tool}",
+    "{n} sprint": "{n} Sprint",
+    "{n} sprints": "{n} Sprints",
+    "The pipe works in sprints: they are made in it.": "Die Pipe arbeitet in Sprints: Sie werden darin angelegt.",
+    "This model does not work in sprints: their name goes to the description.": "Dieses Modell arbeitet nicht in Sprints: Ihr Name kommt in die Beschreibung."
   },
   "server": {
     "{label} is required": "{label} ist erforderlich",
@@ -2204,7 +2209,21 @@
     "Token": "Token",
     "In Trello, open the board's menu, then Print, export and share › Export as JSON.": "Öffnen Sie in Trello das Menü des Boards, dann Drucken, exportieren und teilen › Als JSON exportieren.",
     "Get an API key and a token from trello.com/power-ups/admin (a Power-Up of yours, then API key › Token).": "Holen Sie sich einen API-Schlüssel und ein Token unter trello.com/power-ups/admin (eines Ihrer Power-Ups, dann API-Schlüssel › Token).",
-    "A CSV file or an Excel workbook whose first line names the columns (title, status, assignee, due date…). Each sheet becomes a pipe; other columns become fields.": "Eine CSV-Datei oder Excel-Arbeitsmappe, deren erste Zeile die Spalten benennt (Titel, Status, Zuständige Person, Fälligkeit…). Jedes Blatt wird eine Pipe; die anderen Spalten werden Felder."
+    "A CSV file or an Excel workbook whose first line names the columns (title, status, assignee, due date…). Each sheet becomes a pipe; other columns become fields.": "Eine CSV-Datei oder Excel-Arbeitsmappe, deren erste Zeile die Spalten benennt (Titel, Status, Zuständige Person, Fälligkeit…). Jedes Blatt wird eine Pipe; die anderen Spalten werden Felder.",
+    "Jira key": "Jira-Schlüssel",
+    "Fix versions": "Lösungsversionen",
+    "Reporter": "Autor",
+    "Created in Jira": "In Jira erstellt",
+    "Address of the Jira site": "Adresse der Jira-Site",
+    "E-mail of the account (Jira Cloud only)": "E-Mail des Kontos (nur Jira Cloud)",
+    "Only the issues of this JQL query": "Nur die Vorgänge dieser JQL-Abfrage",
+    "Enter the address of your Jira site": "Geben Sie die Adresse Ihrer Jira-Site ein",
+    "Jira Cloud needs the e-mail of the account the token belongs to": "Jira Cloud benötigt die E-Mail des Kontos, zu dem das Token gehört",
+    "Jira refused the JQL query: {reason}": "Jira hat die JQL-Abfrage abgelehnt: {reason}",
+    "This is not a CSV export of Jira issues": "Das ist kein CSV-Export von Jira-Vorgängen",
+    "This server is not allowed (internal address)": "Dieser Server ist nicht erlaubt (interne Adresse)",
+    "In Jira, open the search of issues, then Export › CSV (all fields). Jira exports 1,000 issues at a time: import the files one after the other. Sprints' dates are not in the file; the connection brings them.": "Öffnen Sie in Jira die Vorgangssuche, dann Exportieren › CSV (alle Felder). Jira exportiert 1.000 Vorgänge auf einmal: Importieren Sie die Dateien nacheinander. Die Daten der Sprints fehlen in der Datei; die Verbindung liefert sie.",
+    "Jira Cloud: the address (example.atlassian.net), your e-mail and an API token without scopes from id.atlassian.com › Security › API tokens. Jira Data Center: the address and a personal access token from your profile.": "Jira Cloud: die Adresse (beispiel.atlassian.net), Ihre E-Mail und ein API-Token ohne Bereiche von id.atlassian.com › Sicherheit › API-Token. Jira Data Center: die Adresse und ein persönliches Zugriffstoken aus Ihrem Profil."
   },
   "catalog": {
     "Prêt à démarrer": "Startbereit",

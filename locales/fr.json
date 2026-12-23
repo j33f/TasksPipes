@@ -1595,7 +1595,12 @@
     "Importing…": "Import en cours…",
     "Finished": "Terminée",
     "Cancelled": "Arrêtée",
-    "Interrupted": "Interrompue"
+    "Interrupted": "Interrompue",
+    "Type in {tool}": "Type dans {tool}",
+    "{n} sprint": "{n} sprint",
+    "{n} sprints": "{n} sprints",
+    "The pipe works in sprints: they are made in it.": "Le pipe fonctionne en sprints : ils y sont créés.",
+    "This model does not work in sprints: their name goes to the description.": "Ce modèle ne fonctionne pas en sprints : leur nom va dans la description."
   },
   "server": {
     "{label} is required": "{label} requis",
@@ -2204,7 +2209,21 @@
     "Token": "Jeton",
     "In Trello, open the board's menu, then Print, export and share › Export as JSON.": "Dans Trello, ouvrez le menu du tableau, puis Imprimer, exporter et partager › Exporter au format JSON.",
     "Get an API key and a token from trello.com/power-ups/admin (a Power-Up of yours, then API key › Token).": "Obtenez une clé d'API et un jeton sur trello.com/power-ups/admin (un de vos Power-Ups, puis Clé d'API › Jeton).",
-    "A CSV file or an Excel workbook whose first line names the columns (title, status, assignee, due date…). Each sheet becomes a pipe; other columns become fields.": "Un fichier CSV ou un classeur Excel dont la première ligne nomme les colonnes (titre, statut, responsable, échéance…). Chaque feuille devient un pipe ; les autres colonnes deviennent des champs."
+    "A CSV file or an Excel workbook whose first line names the columns (title, status, assignee, due date…). Each sheet becomes a pipe; other columns become fields.": "Un fichier CSV ou un classeur Excel dont la première ligne nomme les colonnes (titre, statut, responsable, échéance…). Chaque feuille devient un pipe ; les autres colonnes deviennent des champs.",
+    "Jira key": "Clé Jira",
+    "Fix versions": "Versions corrigées",
+    "Reporter": "Rapporteur",
+    "Created in Jira": "Créé dans Jira",
+    "Address of the Jira site": "Adresse du site Jira",
+    "E-mail of the account (Jira Cloud only)": "E-mail du compte (Jira Cloud seulement)",
+    "Only the issues of this JQL query": "Seulement les tickets de cette requête JQL",
+    "Enter the address of your Jira site": "Saisissez l'adresse de votre site Jira",
+    "Jira Cloud needs the e-mail of the account the token belongs to": "Jira Cloud a besoin de l'e-mail du compte auquel appartient le jeton",
+    "Jira refused the JQL query: {reason}": "Jira a refusé la requête JQL : {reason}",
+    "This is not a CSV export of Jira issues": "Ce n'est pas un export CSV de tickets Jira",
+    "This server is not allowed (internal address)": "Ce serveur n'est pas autorisé (adresse interne)",
+    "In Jira, open the search of issues, then Export › CSV (all fields). Jira exports 1,000 issues at a time: import the files one after the other. Sprints' dates are not in the file; the connection brings them.": "Dans Jira, ouvrez la recherche de tickets, puis Exporter › CSV (tous les champs). Jira exporte 1 000 tickets à la fois : importez les fichiers l'un après l'autre. Les dates des sprints ne sont pas dans le fichier ; la connexion les apporte.",
+    "Jira Cloud: the address (example.atlassian.net), your e-mail and an API token without scopes from id.atlassian.com › Security › API tokens. Jira Data Center: the address and a personal access token from your profile.": "Jira Cloud : l'adresse (exemple.atlassian.net), votre e-mail et un jeton d'API sans portées, créé sur id.atlassian.com › Sécurité › Jetons d'API. Jira Data Center : l'adresse et un jeton d'accès personnel créé dans votre profil."
   },
   "catalog": {}
 }

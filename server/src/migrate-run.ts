@@ -3,7 +3,8 @@
  * models copying the tool's columns) first, then each task in its own transaction, with its sub-tasks, labels,
  * comments (their author and date kept in their text) and attachments (downloaded from the tool, within the file
  * size limit; otherwise listed as links). Each task imported is recorded (migration_ids): resuming, or migrating
- * the same project again, adds no duplicate. The tool's credentials live only in this run's memory.
+ * the same project again, adds no duplicate. Sprints are made with the pipe; the links between tasks (blocked by,
+ * related to) come last, once every task is there. The tool's credentials live only in this run's memory.
  */
 import type { FastifyBaseLogger } from "fastify";
 import { loadCustomTypes, one, pool, query, tx, type Queryable } from "./db.js";
@@ -17,18 +18,19 @@ import { norm, parseDate } from "./pipe-io.js";
 import { allPipeTypes, pipeTypeById, taskTypeById, usableBy, type Column, type Field, type TaskType } from "./pipeTypes.js";
 import { validatePipeType, validateTaskType } from "./designer.js";
 import { MAX_FILE_SIZE, MAX_ITEMS, nextPosition, recordEvent, snapshot } from "./routes-shared.js";
+import { MAX_RELATED, addDependency, addRelation } from "./dependencies.js";
+import { addDays, localDay } from "./time.js";
+import { config } from "./config.js";
 import {
-  fieldValue, mirrorFieldIds, resolvePlan, valueText,
-  type Choices, type PlanContext, type ResolvedProject, type Source, type SourceProject, type SourceTask,
+  MAX_MIGRATION_TASKS, fieldValue, mirrorFieldIds, mirrorTypeLabel, resolvePlan, valueText,
+  type Choices, type PlanContext, type ResolvedProject, type Source, type SourceProject, type SourceSprint, type SourceTask,
 } from "./migrate.js";
-import type { Credentials, Download, Importer } from "./migrate-sources.js";
+import type { Credentials, Download, Importer } from "./migrate-http.js";
 
 /** A run that has not written its progress for this long stopped (the instance went down): it can be resumed. */
 export const STALE = "2 minutes";
 /** The status shown: a running import whose heartbeat stopped is "interrupted". */
 export const SHOWN_STATUS = `CASE WHEN status IN ('loading', 'running') AND heartbeat_at < now() - interval '${STALE}' THEN 'interrupted' ELSE status END`;
-/** Most tasks one migration imports. */
-export const MAX_MIGRATION_TASKS = 50_000;
 const MAX_REPORT = 500;
 const LABEL_COLOR = "#66778F";
 
@@ -95,6 +97,7 @@ export async function loadProjects(id: string, importer: Importer, credentials: 
   try {
     const source = await importer.api!.read(credentials, ids, lang);
     const total = source.projects.reduce((n, p) => n + p.tasks.length, 0);
+    if (total > MAX_MIGRATION_TASKS) throw new HttpError(400, "At most {n} tasks can be migrated at once", { n: MAX_MIGRATION_TASKS });
     await query(
       `UPDATE migrations SET status = 'ready', source = $2, choices = NULL, total = $3, error = NULL, heartbeat_at = NULL, updated_at = now()
        WHERE id = $1 AND status = 'loading'`,
@@ -117,6 +120,8 @@ export async function loadProjects(id: string, importer: Importer, credentials: 
 
 interface Run {
   id: string;
+  /** When the migration was made: what it imported before a resume is known by it. */
+  since: Date;
   spaceId: string;
   userId: string;
   tool: string;
@@ -153,13 +158,13 @@ function note(run: Run, project: string, task: string, err: unknown) {
  * written in the migration.
  */
 export async function runMigration(id: string, importer: Importer, credentials: Credentials | null, lang: Locale, log: FastifyBaseLogger) {
-  const m = await one(`SELECT id, space_id, user_id, tool, source, choices FROM migrations WHERE id = $1`, [id]);
+  const m = await one(`SELECT id, space_id, user_id, tool, source, choices, created_at FROM migrations WHERE id = $1`, [id]);
   if (!m) return;
   try {
     const { ctx, plan } = await migrationPlan(m as MigrationRow, lang);
     const source = m.source as Source;
     const run: Run = {
-      id, spaceId: m.space_id, userId: m.user_id, tool: m.tool, lang, importer, credentials, personal: ctx.personal,
+      id, since: m.created_at, spaceId: m.space_id, userId: m.user_id, tool: m.tool, lang, importer, credentials, personal: ctx.personal,
       people: new Map(plan.people.filter((p) => p.match !== "none").map((p) => [p.id, p.match])),
       names: new Map(source.people.map((p) => [p.id, p.name])),
       labels: new Map(), counts: { done: 0, created: 0, skipped: 0, failed: 0 }, report: [],
@@ -171,6 +176,7 @@ export async function runMigration(id: string, importer: Importer, credentials: 
       stopped = await importProject(run, p, source.projects.find((x) => x.id === p.id)!);
       if (stopped) break;
     }
+    if (!stopped) await linkTasks(run, plan.projects.filter((x) => x.include).flatMap((p) => source.projects.find((x) => x.id === p.id)!.tasks));
     await progress(run);
     await query(
       `UPDATE migrations SET status = CASE WHEN status = 'running' THEN 'done' ELSE status END, heartbeat_at = NULL, finished_at = now(), updated_at = now()
@@ -195,12 +201,18 @@ interface Target {
   type: TaskType;
   /** Source field id → field id of the task type. */
   fieldIds: Map<string, string>;
+  /** The sprint it goes to; `sprintName`: its sprint in the tool, when the pipe does not work in sprints. */
+  sprintId: string | null;
+  sprintName: string | null;
 }
 
 /** Imports the tasks of one project; true when the run was cancelled. */
 async function importProject(run: Run, p: ResolvedProject, project: SourceProject): Promise<boolean> {
   const pipe = await ensurePipe(run, p);
   const type = taskTypeById(pipe.taskType)!;
+  const types = new Map([...pipe.types].map(([name, id]) => [name, taskTypeById(id) ?? type]));
+  const sprints = pipeTypeById(pipe.kind)!.sprints ? await ensureSprints(run, project, pipe.id) : null;
+  const sprintNames = new Map((project.sprints ?? []).map((s) => [s.id, s.name]));
   const columns = new Map(p.columns.map((c) => [norm(c.status), c.column]));
   const kindColumns = pipeTypeById(pipe.kind)!.columns;
   const fieldIds = p.mirror ? mirrorFieldIds(p) : new Map(p.fields.filter((f) => f.target.startsWith("field:")).map((f) => [f.id, f.target.slice(6)]));
@@ -217,7 +229,10 @@ async function importProject(run: Run, p: ResolvedProject, project: SourceProjec
     else {
       try {
         const column = kindColumns.find((c) => c.id === columns.get(norm(t.status))) ?? kindColumns[0];
-        await importTask(run, p, t, { pipeId: pipe.id, column, type, fieldIds });
+        await importTask(run, p, t, {
+          pipeId: pipe.id, column, type: types.get(norm(t.type)) ?? type, fieldIds,
+          sprintId: (t.sprint && sprints?.get(t.sprint)) || null, sprintName: t.sprint && !sprints ? sprintNames.get(t.sprint) ?? null : null,
+        });
         run.counts.created++;
       } catch (err) {
         note(run, p.name, t.title, err);
@@ -229,19 +244,158 @@ async function importProject(run: Run, p: ResolvedProject, project: SourceProjec
       if (await progress(run)) return true;
     }
   }
+  if (sprints?.size) await closeSprints(run, [...sprints.values()]);
   return false;
 }
 
+/**
+ * The project's sprints in its pipe, by their id in the tool: those an earlier migration made, else new ones after
+ * the pipe's own. A pipe has one sprint under way: another one waits as planned.
+ */
+async function ensureSprints(run: Run, project: SourceProject, pipeId: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const key = (s: SourceSprint) => `${project.id}:${s.id}`;
+  const sorted = [...(project.sprints ?? [])].sort((a, b) => (a.startsOn ?? "9999").localeCompare(b.startsOn ?? "9999"));
+  if (!sorted.length) return out;
+  await tx(async (client) => {
+    const { rows } = await client.query(
+      `SELECT i.external_id, s.id FROM migration_ids i JOIN sprints s ON s.id = i.target_id
+       WHERE i.space_id = $1 AND i.tool = $2 AND i.kind = 'sprint' AND s.pipe_id = $3`,
+      [run.spaceId, run.tool, pipeId]
+    );
+    const known = new Map(rows.map((r) => [r.external_id as string, r.id as string]));
+    const last = await one(
+      `SELECT COALESCE(max(number), 0)::int AS n, max(ends_on)::text AS ends, COALESCE(bool_or(status = 'active'), false) AS active FROM sprints WHERE pipe_id = $1`,
+      [pipeId], client
+    );
+    let number = last!.n as number;
+    let active = last!.active as boolean;
+    let end = (last!.ends as string | null)?.slice(0, 10) ?? null;
+    for (const s of sorted) {
+      const found = known.get(key(s));
+      if (found) {
+        out.set(s.id, found);
+        continue;
+      }
+      // Without dates in the tool: two weeks, after the one before.
+      const starts = s.startsOn ?? (end ? addDays(end, 1) : localDay(new Date(), config.timezone));
+      const ends = s.endsOn && s.endsOn >= starts ? s.endsOn : addDays(starts, 13);
+      const status = s.status === "active" && active ? "planned" : s.status;
+      if (status === "active") active = true;
+      if (!end || ends > end) end = ends;
+      const row = await one(
+        `INSERT INTO sprints (pipe_id, number, name, goal, starts_on, ends_on, status, created_by, started_at, started_by, closed_at, closed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::text, $8,
+           CASE WHEN $7 <> 'planned' THEN $5::date::timestamptz END, CASE WHEN $7 <> 'planned' THEN $8::uuid END,
+           CASE WHEN $7 = 'closed' THEN $6::date + interval '1 day' END, CASE WHEN $7 = 'closed' THEN $8::uuid END) RETURNING id`,
+        [pipeId, ++number, s.name.slice(0, 120) || `Sprint ${number}`, s.goal.slice(0, 2000), starts, ends, status, run.userId],
+        client
+      );
+      out.set(s.id, row!.id);
+      await client.query(
+        `INSERT INTO migration_ids (space_id, tool, kind, external_id, target_id) VALUES ($1, $2, 'sprint', $3, $4)
+         ON CONFLICT (space_id, tool, kind, external_id) DO UPDATE SET target_id = EXCLUDED.target_id, created_at = now()`,
+        [run.spaceId, run.tool, key(s), row!.id]
+      );
+    }
+  });
+  return out;
+}
+
+/**
+ * The points of the sprints this migration made, from the tasks they got: what the velocity is learned from. The
+ * tool's day-by-day history is not known, so their report has no burndown.
+ */
+async function closeSprints(run: Run, ids: string[]) {
+  await query(
+    `UPDATE sprints s SET committed_points = x.points,
+       completed_points = CASE WHEN s.status = 'closed' THEN x.done_points END,
+       report = CASE WHEN s.status = 'closed' THEN jsonb_build_object('committed', x.points, 'completed', x.done_points, 'done', x.done,
+         'carried', x.open, 'carriedPoints', x.points - x.done_points, 'abandoned', x.abandoned, 'carriedTo', NULL, 'burndown', '[]'::jsonb) END
+     FROM (
+       SELECT sp.id, COALESCE(sum(t.points) FILTER (WHERE t.status <> 'abandoned'), 0)::int AS points,
+         COALESCE(sum(t.points) FILTER (WHERE t.status = 'done'), 0)::int AS done_points,
+         count(t.id) FILTER (WHERE t.status = 'done')::int AS done,
+         count(t.id) FILTER (WHERE t.status NOT IN ('done', 'abandoned'))::int AS open,
+         count(t.id) FILTER (WHERE t.status = 'abandoned')::int AS abandoned
+       FROM sprints sp LEFT JOIN tasks t ON t.sprint_id = sp.id WHERE sp.id = ANY($1::uuid[]) GROUP BY sp.id
+     ) x
+     WHERE s.id = x.id AND s.status <> 'planned'
+       AND EXISTS (SELECT 1 FROM migration_ids i WHERE i.kind = 'sprint' AND i.space_id = $2 AND i.target_id = s.id AND i.created_at >= $3)`,
+    [ids, run.spaceId, run.since]
+  );
+}
+
+/**
+ * The links between tasks, once all are there: also with tasks of an earlier migration. Only links with a task this
+ * migration imported are made, so that one removed here since does not come back.
+ */
+async function linkTasks(run: Run, tasks: SourceTask[]) {
+  const linked = tasks.filter((t) => t.waitsFor?.length || t.blocks?.length || t.related?.length);
+  if (!linked.length) return;
+  const ids = [...new Set(linked.flatMap((t) => [t.id, ...(t.waitsFor ?? []), ...(t.blocks ?? []), ...(t.related ?? [])]))];
+  const { rows } = await query(
+    `SELECT i.external_id, i.target_id, i.created_at >= $4 AS fresh FROM migration_ids i JOIN tasks t ON t.id = i.target_id
+     WHERE i.space_id = $1 AND i.tool = $2 AND i.kind = 'task' AND i.external_id = ANY($3)`,
+    [run.spaceId, run.tool, ids, run.since]
+  );
+  const known = new Map(rows.map((r) => [r.external_id as string, { id: r.target_id as string, fresh: r.fresh as boolean }]));
+  const pairs = (from: string, others: string[] | undefined) => (others ?? []).flatMap((o) => {
+    const a = known.get(from);
+    const b = known.get(o);
+    return a && b && a.id !== b.id && (a.fresh || b.fresh) ? [[a.id, b.id]] : [];
+  });
+  let last = Date.now();
+  const each = async (list: string[][], link: (a: string, b: string) => Promise<unknown>) => {
+    for (const [a, b] of list) {
+      // A loop, or more links than a task takes: this one is left out.
+      await link(a, b).catch((err) => {
+        if (!(err instanceof HttpError)) throw err;
+      });
+      if (Date.now() - last > 2000) {
+        last = Date.now();
+        await progress(run);
+      }
+    }
+  };
+  for (const t of linked) {
+    const waits = [...pairs(t.id, t.waitsFor), ...pairs(t.id, t.blocks).map(([a, b]) => [b, a])];
+    await each(waits, (a, b) => tx((client) => addDependency(client, a, b, run.userId)));
+    await each(pairs(t.id, t.related), (a, b) => tx(async (client) => {
+      const n = await one(`SELECT count(*)::int AS n FROM task_relations WHERE $1 IN (a_id, b_id)`, [b], client);
+      if (n!.n < MAX_RELATED) await addRelation(client, a, b, run.userId);
+    }));
+  }
+}
+
 /** The pipe a project goes to: the existing one chosen, else a new one (and its copied model). */
-async function ensurePipe(run: Run, p: ResolvedProject): Promise<{ id: string; kind: string; taskType: string }> {
+async function ensurePipe(run: Run, p: ResolvedProject): Promise<{ id: string; kind: string; taskType: string; types: Map<string, string> }> {
+  const types = new Map(p.types.map((t) => [norm(t.type), t.taskType]));
   if (p.pipe !== "new") {
     const row = await one(`SELECT id, kind FROM pipes WHERE id = $1 AND space_id = $2 AND archived_at IS NULL`, [p.pipe, run.spaceId]);
     if (!row) throw new HttpError(400, "The pipe chosen for “{name}” no longer exists", { name: p.name });
-    return { id: row.id, kind: row.kind, taskType: p.taskType };
+    return { id: row.id, kind: row.kind, taskType: p.taskType, types };
+  }
+  // Resumed: the pipe this migration made goes on.
+  const made = await one(
+    `SELECT pi.id, pi.kind FROM migration_ids i JOIN pipes pi ON pi.id = i.target_id AND pi.archived_at IS NULL
+     WHERE i.space_id = $1 AND i.tool = $2 AND i.kind = 'project' AND i.external_id = $3 AND i.created_at >= $4`,
+    [run.spaceId, run.tool, p.id, run.since]
+  );
+  const madeType = made && pipeTypeById(made.kind);
+  if (made && madeType && !p.mirror && made.kind === p.kind) return { id: made.id, kind: made.kind, taskType: p.taskType, types };
+  if (made && madeType && p.mirror && madeType.taskTypes.length) {
+    return { id: made.id, kind: made.kind, taskType: madeType.taskTypes[0], types: mirrorTypes(p.mirror.types, madeType.taskTypes) };
   }
   let kind = p.kind;
   let taskType = p.taskType;
-  if (p.mirror) ({ kind, taskType } = await createModels(run, p, p.mirror));
+  let taskTypes = types;
+  if (p.mirror) {
+    const models = await createModels(run, p, p.mirror);
+    kind = models.kind;
+    taskType = models.taskTypes[0];
+    taskTypes = mirrorTypes(p.mirror.types, models.taskTypes);
+  }
   const id = await tx(async (client) => {
     const row = await one(
       `INSERT INTO pipes (space_id, name, description, visibility, kind, created_by, position)
@@ -256,28 +410,39 @@ async function ensurePipe(run: Run, p: ResolvedProject): Promise<{ id: string; k
     );
     return row!.id as string;
   });
-  return { id, kind, taskType };
+  return { id, kind, taskType, types: taskTypes };
 }
 
-/** The private models copying a project: a task type with its fields, a pipe type with its columns. */
-async function createModels(run: Run, p: ResolvedProject, mirror: { columns: Column[]; fields: Field[] }) {
+/** The task type of a copied model each type of the tool has (made in the same order). */
+const mirrorTypes = (types: string[], ids: string[]) => new Map(types.flatMap((t, i): [string, string][] => (ids[i] ? [[norm(t), ids[i]]] : [])));
+
+/**
+ * The private models copying a project: a task type per type of the tool (one when it has none), all with its fields,
+ * and a pipe type with its columns, in sprints when the project is.
+ */
+async function createModels(run: Run, p: ResolvedProject, mirror: { columns: Column[]; fields: Field[]; types: string[] }) {
   const label = `${p.name} (${run.importer.name})`.slice(0, 60);
   const description = tr(run.lang, "Migrated from {tool}", { tool: run.importer.name });
-  const taskDef = validateTaskType({ label, icon: "check", visibility: "private", fields: mirror.fields, description });
+  const labels = mirror.types.length ? mirror.types.map((t) => mirrorTypeLabel(t, p.name)) : [label];
+  const taskDefs = labels.map((l) => validateTaskType({ label: l, icon: "check", visibility: "private", fields: mirror.fields, description }));
   const ids = await tx(async (client) => {
-    const tt = await one(
-      `INSERT INTO custom_types (id, kind, definition, created_by) VALUES (gen_uuidv7()::text, 'task', $1, $2) RETURNING id`,
-      [JSON.stringify(taskDef), run.userId], client
-    );
+    const taskTypes: string[] = [];
+    for (const def of taskDefs) {
+      const tt = await one(
+        `INSERT INTO custom_types (id, kind, definition, created_by) VALUES (gen_uuidv7()::text, 'task', $1, $2) RETURNING id`,
+        [JSON.stringify(def), run.userId], client
+      );
+      taskTypes.push(tt!.id);
+    }
     const pipeDef = validatePipeType(
-      { label, icon: "pipe", visibility: "private", columns: mirror.columns, taskTypes: [tt!.id], description },
-      run.userId, undefined, [tt!.id]
+      { label, icon: "pipe", visibility: "private", columns: mirror.columns, taskTypes, sprints: p.inSprints, description },
+      run.userId, undefined, taskTypes
     );
     const pt = await one(
       `INSERT INTO custom_types (id, kind, definition, created_by) VALUES (gen_uuidv7()::text, 'pipe', $1, $2) RETURNING id`,
       [JSON.stringify(pipeDef), run.userId], client
     );
-    return { kind: pt!.id as string, taskType: tt!.id as string };
+    return { kind: pt!.id as string, taskTypes };
   });
   await loadCustomTypes();
   return ids;
@@ -331,12 +496,12 @@ function taskFields(run: Run, p: ResolvedProject, t: SourceTask, target: Target)
 }
 
 /** The task's attachments: those the tool stores, downloaded; the others (or those that fail) as links. */
-async function attachments(run: Run, p: ResolvedProject, t: SourceTask) {
+async function attachments(run: Run, t: SourceTask, field: string | undefined) {
   const files: (Download & { name: string })[] = [];
   const links: string[] = [];
   for (const a of t.attachments) {
     let file: Download | null = null;
-    if (p.attachmentsField && a.upload && run.credentials && run.importer.api?.download) {
+    if (field && a.upload && run.credentials && run.importer.api?.download) {
       file = await run.importer.api.download(run.credentials, a, MAX_FILE_SIZE).catch(() => null);
     }
     if (file?.data.length) files.push({ ...file, name: a.name });
@@ -348,7 +513,9 @@ async function attachments(run: Run, p: ResolvedProject, t: SourceTask) {
 /** One task, in its own transaction, with what belongs to it. */
 async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: Target) {
   const { values, lines } = taskFields(run, p, t, target);
-  const { files, links } = await attachments(run, p, t);
+  const filesField = target.type.fields.find((f) => f.type === "files")?.id;
+  const { files, links } = await attachments(run, t, filesField);
+  if (target.sprintName) lines.push(`**Sprint:** ${target.sprintName}`);
   const assigneeId = run.personal || !t.assignee ? null : run.people.get(t.assignee) ?? null;
   if (!run.personal && t.assignee && !assigneeId) {
     lines.push(tr(run.lang, "Assigned to {name} in {tool}", { name: run.names.get(t.assignee) ?? "?", tool: run.importer.name }));
@@ -361,15 +528,16 @@ async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: T
   if (start && due && due < start) start = null;
   const points = t.points === null ? null : roundPoints(t.points) ?? null;
   const priority = t.priority && t.priority >= 1 && t.priority <= 4 ? t.priority : null;
+  const estimate = t.estimateMinutes && t.estimateMinutes >= 1 ? Math.min(60_000, Math.round(t.estimateMinutes)) : null;
   const title = t.title.replace(/\s+/g, " ").trim().slice(0, 300) || tr(run.lang, "Untitled");
 
   await tx(async (client) => {
     const position = await nextPosition(client, run.spaceId, target.pipeId, target.column.id);
     const row = await one(
-      `INSERT INTO tasks (title, description, space_id, pipe_id, status, stage, position, assignee_id, due_date, start_date, author_id, task_type, fields, points, priority)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15) RETURNING id`,
+      `INSERT INTO tasks (title, description, space_id, pipe_id, status, stage, position, assignee_id, due_date, start_date, author_id, task_type, fields, points, priority, estimate_minutes, sprint_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17) RETURNING id`,
       [title, description.slice(0, 100_000), run.spaceId, target.pipeId, target.column.status, target.column.id, position, assigneeId, due, start,
-        run.userId, target.type.id, JSON.stringify(values), points, priority],
+        run.userId, target.type.id, JSON.stringify(values), points, priority, estimate, target.sprintId],
       client
     );
     const taskId = row!.id as string;
@@ -386,7 +554,7 @@ async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: T
     for (const f of files) {
       await client.query(
         `INSERT INTO task_files (task_id, field, name, mime, size, content, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [taskId, p.attachmentsField, f.name.slice(0, 255), f.mime, f.data.length, f.data, run.userId]
+        [taskId, filesField, f.name.slice(0, 255), f.mime, f.data.length, f.data, run.userId]
       );
     }
     const s = snapshot((await getTaskRow(taskId, client))!);

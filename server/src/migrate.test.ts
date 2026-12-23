@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldValue, guessStatus, matchColumn, mirrorColumns, priorityOf, resolvePlan, type Source } from "./migrate.js";
-import { headerRole, sheetProject, toolFetch, migrationTransport, trelloSource } from "./migrate-sources.js";
+import { headerRole, sheetProject, trelloSource } from "./migrate-sources.js";
+import { toolFetch, migrationTransport } from "./migrate-http.js";
 import { pipeTypeById } from "./pipeTypes.js";
 
 describe("statuses of other tools", () => {

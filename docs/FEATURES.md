@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -397,6 +397,26 @@ pipes at once:
   migration stopped, interrupted (server restart) or failed can be resumed, and its report lists the tasks not
   imported. Every task remembers where it came from: migrating the same project again only adds what is new, and
   proposes the pipe it went to the first time. Finished migrations are forgotten after 30 days.
+
+#### From Jira
+
+- **Jira Cloud** — the site's address (`example.atlassian.net`), the account's e-mail and an API token *without scopes*
+  (*id.atlassian.com › Security › API tokens*). **Jira Data Center** — its address (https) and a personal access token;
+  a server on the internal network is refused unless the administrator allows it (`MIGRATION_ALLOW_PRIVATE`). An optional
+  **JQL query** keeps only some of the chosen projects' issues.
+- **CSV export** (*Export › CSV (all fields)*), in the account's language. Jira exports 1,000 issues at a time: import
+  the files one after the other. A sub-task whose parent is in another file becomes a task.
+- **Issue types** become task types: one each in the copied model, or matched to those of the model chosen. Statuses
+  become columns, in the order of the workflow's families (to do, in progress, done).
+- **Story points** are rounded up to the scale of points, original estimates become estimates. **Sprints** (by the
+  connection only: the export does not date them, their name becomes a field) are made in the pipe when it works in
+  sprints, as the copied model does; closed ones count for the velocity, without a day-by-day burndown.
+- **Sub-tasks** become sub-tasks of their parent, which also receives their description, comments and files. **Epics**
+  stay tasks, related to those of their issues (50 at most) and named in a field; “blocks” links become dependencies,
+  other links related tasks.
+- **Components** join the labels; the key, fix versions, reporter, creation date and custom fields become fields.
+  Formatted text becomes Markdown. Work logs, watchers and the history are not brought.
+- Issues are known by their key: do not migrate two Jira sites using the same project key into the same space.
 
 ## Public API and webhooks
 

@@ -1,132 +1,20 @@
 /**
  * The importers of the migration (migrate.ts): each reads its tool's export file, or its API with a token the person
- * gives for the time of the import (never stored, never logged), into a Source. Requests go only to the tool's own
- * hosts, over HTTPS; a redirect is followed only to another of them.
+ * gives for the time of the import (never stored, never logged), into a Source. What they share is in migrate-http.ts;
+ * Jira has its own file (jira.ts).
  */
 import { createHash } from "node:crypto";
 import { HttpError } from "./errors.js";
 import { tr, type Locale } from "./i18n.js";
 import { csvRows, norm, parseDate, parseItems } from "./pipe-io.js";
 import { readXlsx } from "./xlsx.js";
+import { jira } from "./jira.js";
+import { fileText, toolFile, toolJson, type Credentials, type Importer } from "./migrate-http.js";
 import {
-  guessStatus, priorityOf,
-  type ProjectRef, type Source, type SourceAttachment, type SourceField, type SourcePerson, type SourceProject, type SourceTask, type SourceValue,
+  guessStatus, inferType, priorityOf,
+  type Source, type SourceField, type SourcePerson, type SourceProject, type SourceTask, type SourceValue,
 } from "./migrate.js";
 import type { FieldType } from "./pipeTypes.js";
-
-export type Credentials = Record<string, string>;
-
-export interface Credential {
-  id: string;
-  /** Untranslated label (shown through the translations). */
-  label: string;
-  secret: boolean;
-}
-
-export interface Download {
-  data: Buffer;
-  mime: string;
-}
-
-export interface Importer {
-  id: string;
-  /** The tool's name (never translated). */
-  name: string;
-  file?: {
-    /** Extensions accepted (with the dot). */
-    extensions: string[];
-    /** Untranslated: how to export from the tool. */
-    help: string;
-    read(buf: Buffer, name: string, lang: Locale): Source;
-  };
-  api?: {
-    credentials: Credential[];
-    /** Untranslated: where to get the token. */
-    help: string;
-    projects(c: Credentials): Promise<ProjectRef[]>;
-    read(c: Credentials, ids: string[], lang: Locale): Promise<Source>;
-    /** An attachment stored by the tool; null when it cannot be downloaded. */
-    download?(c: Credentials, a: SourceAttachment, maxBytes: number): Promise<Download | null>;
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Requests to the tools
-
-/** The way out to the tools' APIs, replaced in the tests. */
-export const migrationTransport = {
-  fetch: (url: string, init: RequestInit): Promise<Response> => fetch(url, init),
-};
-
-const TIMEOUT_MS = 30_000;
-
-/**
- * A request to one of `hosts` (the URL is rebuilt on the allowed host, so nothing else is ever reached). Redirects
- * are followed, three at most, and only to another allowed host; headers (credentials) are kept only on the same
- * host.
- */
-export async function toolFetch(hosts: readonly string[], url: string, init: RequestInit = {}, redirects = 3): Promise<Response> {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    throw new HttpError(400, "Invalid address");
-  }
-  const host = hosts.find((h) => h === u.hostname.toLowerCase());
-  if (u.protocol !== "https:" || !host || u.port) throw new HttpError(400, "This address is not one of the tool's");
-  const target = `https://${host}${u.pathname}${u.search}`;
-  const res = await migrationTransport.fetch(target, { ...init, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (res.status >= 300 && res.status < 400 && res.headers.get("location") && redirects > 0) {
-    const next = new URL(res.headers.get("location")!, target);
-    const same = next.hostname.toLowerCase() === host;
-    return toolFetch(hosts, next.toString(), same ? init : { method: init.method }, redirects - 1);
-  }
-  return res;
-}
-
-/** A JSON answer of a tool; its errors said without the address (which may hold the token). */
-async function toolJson(tool: string, hosts: readonly string[], url: string, init: RequestInit = {}): Promise<unknown> {
-  let res: Response;
-  try {
-    res = await toolFetch(hosts, url, init);
-  } catch (err) {
-    if (err instanceof HttpError) throw err;
-    throw new HttpError(502, "{tool} did not answer", { tool });
-  }
-  if (res.status === 401 || res.status === 403) throw new HttpError(400, "{tool} refused the connection: check the token", { tool });
-  if (res.status === 429) throw new HttpError(429, "{tool} asks to slow down: try again in a few minutes", { tool });
-  if (!res.ok) throw new HttpError(502, "{tool} answered with an error ({status})", { tool, status: res.status });
-  try {
-    return await res.json();
-  } catch {
-    throw new HttpError(502, "{tool} did not answer", { tool });
-  }
-}
-
-/** A file stored by a tool, at most `maxBytes` long; null when it cannot be had. */
-async function toolFile(hosts: readonly string[], url: string, init: RequestInit, maxBytes: number): Promise<Download | null> {
-  try {
-    const res = await toolFetch(hosts, url, init);
-    if (!res.ok || !res.body) return null;
-    if (Number(res.headers.get("content-length") ?? 0) > maxBytes) return null;
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-      size += chunk.length;
-      if (size > maxBytes) return null;
-      chunks.push(Buffer.from(chunk));
-    }
-    return { data: Buffer.concat(chunks), mime: (res.headers.get("content-type") ?? "application/octet-stream").split(";")[0].slice(0, 120) };
-  } catch {
-    return null;
-  }
-}
-
-/** Text of a file: UTF-8 (its BOM dropped), else Latin-1 (old spreadsheets). */
-export function fileText(buf: Buffer): string {
-  const utf8 = buf.toString("utf8").replace(/^\uFEFF/, "");
-  return utf8.includes("\uFFFD") ? buf.toString("latin1") : utf8;
-}
 
 const baseName = (name: string) => name.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "") || "Import";
 
@@ -369,21 +257,6 @@ export function headerRole(header: string): Role | null {
   return null;
 }
 
-const DISTINCT_FOR_LIST = 12;
-
-/** The field type a column's values suggest: numbers, dates, a short list of repeated values, else text. */
-function inferType(values: string[]): { type: FieldType; options?: string[] } {
-  const filled = values.map((v) => v.trim()).filter(Boolean);
-  if (!filled.length) return { type: "text" };
-  if (filled.every((v) => /^-?\d+(?:[.,]\d+)?$/.test(v.replace(/\s/g, "")))) return { type: "number" };
-  if (filled.every((v) => parseDate(v))) return { type: "date" };
-  const distinct = [...new Set(filled)];
-  if (distinct.length <= DISTINCT_FOR_LIST && filled.length >= distinct.length * 2 && distinct.every((v) => v.length <= 100)) {
-    return { type: "select", options: distinct };
-  }
-  return { type: filled.some((v) => v.length > 200 || v.includes("\n")) ? "textarea" : "text" };
-}
-
 /** One sheet (or CSV file) as a project: recognised columns as task properties, the others as custom fields. */
 export function sheetProject(id: string, name: string, rows: string[][], people: Map<string, SourcePerson>): SourceProject | null {
   const [head = [], ...lines] = rows;
@@ -464,6 +337,6 @@ export const spreadsheet: Importer = {
   },
 };
 
-/** Every importer, by id; the tools' own (Jira, Asana…) join here. */
-export const IMPORTERS: Importer[] = [trello, spreadsheet];
+/** Every importer, by id; the tools' own (Asana, Monday…) join here. */
+export const IMPORTERS: Importer[] = [trello, jira, spreadsheet];
 export const importerById = (id: unknown) => IMPORTERS.find((i) => i.id === id);

@@ -764,7 +764,7 @@ export interface MigrationTool {
   id: string;
   label: string;
   file: { extensions: string[]; help: string } | null;
-  api: { help: string; credentials: { id: string; label: string; secret: boolean }[] } | null;
+  api: { help: string; credentials: { id: string; label: string; secret: boolean; optional?: boolean }[] } | null;
 }
 
 /** Where a project's custom field goes. */
@@ -788,6 +788,11 @@ export interface MigrationProjectPlan {
   taskTypes: { id: string; label: string }[];
   fieldChoices: { id: string; label: string; type: string }[];
   fields: { id: string; name: string; type: string; target: MigrationFieldTarget; count: number }[];
+  /** The task type each type of the tool becomes ("" in a copied model: one of its own). */
+  types: { type: string; taskType: string; count: number }[];
+  sprints: number;
+  /** Whether the pipe works in sprints (else the sprint's name goes to the description). */
+  inSprints: boolean;
   attachmentsField: string | null;
   mirror: boolean;
 }

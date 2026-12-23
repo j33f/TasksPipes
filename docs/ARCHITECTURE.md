@@ -32,6 +32,7 @@ Outline through its RPC-style API.
 | `routes.ts`, `routes-*.ts` | The JSON API under `/api`: `routes.ts` registers it, and each domain has its own file (`routes-spaces.ts`, `routes-pipes.ts`, `routes-tasks.ts`, `routes-task-parts.ts`, `routes-invitations.ts`, `routes-designer.ts`…); `routes-shared.ts` holds what they share (checks of input, loading, presenting and recording tasks). |
 | `access.ts` | Who may see and do what on a task (`taskPermissions`), shared by the API and the notifications. |
 | `pipe-io.ts`, `csv.ts` | Export of a pipe's tasks (CSV, JSON) and their import (CSV with column mapping, Trello JSON), checked line by line; a CSV reader and writer without dependency. |
+| `migrate.ts`, `migrate-run.ts`, `migrate-sources.ts`, `migrate-http.ts`, `jira.ts`, `jira-text.ts` | Migration from other tools: the plan (where everything goes), the background import, the importers and their requests, Jira and its text formats. |
 | `api.ts` | Personal access tokens and `/api/v1`: the app's own routes, those documented answering (OpenAPI with [@fastify/swagger](https://github.com/fastify/fastify-swagger), Swagger UI). |
 | `chat.ts` | Messages of webhooks posting to Slack, Mattermost, Microsoft Teams or Discord channels. |
 | `webhooks.ts` | Outgoing webhooks of pipes: deliveries queued with the history, signed, sent and retried in the background. |
