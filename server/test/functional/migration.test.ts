@@ -472,6 +472,64 @@ describe("migration from other tools", () => {
     migrationTransport.fetch = realFetch;
   });
 
+  it("migrates a ClickUp list: statuses, checklists, sub-tasks, tracked time and files", async () => {
+    const calls: string[] = [];
+    const token = { token: "pk_clickupSecretToken99" };
+    const bobUser = { id: 77, username: "Robert", email: "bob@example.com" };
+    migrationTransport.fetch = async (url: string, init: RequestInit) => {
+      calls.push(url);
+      const auth = (init.headers as Record<string, string> | undefined)?.authorization;
+      if (url.startsWith("https://t1.p.clickup-attachments.com/")) return auth ? new Response("no", { status: 400 }) : new Response(Buffer.from("PDF!"), { headers: { "content-type": "application/pdf" } });
+      if (auth !== token.token) return new Response("no", { status: 401 });
+      const path = new URL(url).pathname.replace("/api/v2", "");
+      const answers: Record<string, object> = {
+        "/team": { teams: [{ id: "1", name: "Acme" }] },
+        "/team/1/space": { spaces: [{ id: "10", name: "Product" }] },
+        "/space/10/folder": { folders: [{ id: "20", name: "Web", lists: [{ id: "800", name: "Rollout" }] }] },
+        "/space/10/list": { lists: [{ id: "801", name: "Ideas" }] },
+        "/team/1/shared": { shared: { tasks: [], lists: [], folders: [] } },
+        "/list/800": { id: "800", name: "Rollout", folder: { name: "Web", hidden: false }, space: { name: "Product" }, statuses: [{ status: "to do", type: "open", orderindex: 0 }, { status: "polishing", type: "custom", orderindex: 1 }, { status: "live", type: "closed", orderindex: 2 }] },
+        "/list/800/task": { last_page: true, tasks: [
+          { id: "k1", name: "Page", status: { status: "polishing", type: "custom" }, markdown_description: "Say **why**", assignees: [bobUser], priority: { id: "2" }, time_estimate: 7_200_000, time_spent: 5_400_000, tags: [{ name: "web" }],
+            checklists: [{ name: "Checklist", items: [{ name: "Ask", resolved: true }] }] },
+          { id: "k2", name: "Text", parent: "k1", status: { status: "live", type: "closed" } },
+          { id: "k3", name: "Open", status: { status: "live", type: "closed" }, dependencies: [{ task_id: "k3", depends_on: "k1" }] },
+        ] },
+        "/task/k1": { id: "k1", attachments: [{ id: "f1", title: "brief.pdf", url: "https://t1.p.clickup-attachments.com/t1/f1/brief.pdf", size: 4 }] },
+        "/task/k1/comment": { comments: [{ id: "5", comment: [{ text: "Well " }, { text: "done", attributes: { bold: true } }], user: bobUser, date: "1770000000000", reply_count: "0" }] },
+        "/task/k1/time": { data: [
+          { user: bobUser, intervals: [{ id: "1", start: "1770000000000", time: "1800000" }, { id: "2", start: "1770003600000", time: "1800000" }] },
+          { user: { id: 78, username: "Zed" }, intervals: [{ id: "3", start: "1770000000000", time: "1800000" }] },
+        ] },
+      };
+      return Response.json(answers[path] ?? {});
+    };
+    const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "clickup", credentials: token })).body;
+    expect(m.projects).toEqual([{ id: "801", name: "Ideas (Product)" }, { id: "800", name: "Rollout (Product › Web)" }]);
+    await alice.post(`/api/migrations/${m.id}/load`, { projects: ["800"], credentials: token });
+    const read = await settled(alice, m.id);
+    expect(read.error ?? read.status).toBe("ready");
+    await alice.post(`/api/migrations/${m.id}/start`, { credentials: token });
+    const end = await settled(alice, m.id);
+    expect(end.error ?? end.report).toEqual([]);
+    expect(end).toMatchObject({ status: "done", created: 2 });
+
+    const pipe = (await pool.query(`SELECT id, kind FROM pipes WHERE space_id = $1 AND name = 'Rollout'`, [team])).rows[0];
+    const type = (await alice.get("/api/catalog")).body.pipeTypes.find((t: { id: string }) => t.id === pipe.kind);
+    expect(type.columns.map((c: { label: string; status: string }) => [c.label, c.status])).toEqual([["to do", "ready"], ["polishing", "ongoing"], ["live", "done"]]);
+    const tasks = await tasksOf(pipe.id);
+    const page = tasks.find((t) => t.title === "Page");
+    expect(page).toMatchObject({ assignee_id: bobId, priority: 2, estimate_minutes: 120 });
+    expect(page.description).toContain("Time spent in ClickUp: 30 min");
+    expect((await pool.query(`SELECT user_id, minutes, note FROM task_time_entries WHERE task_id = $1`, [page.id])).rows).toEqual([{ user_id: bobId, minutes: 60, note: "ClickUp" }]);
+    expect((await pool.query(`SELECT text, done FROM task_items WHERE task_id = $1 ORDER BY position`, [page.id])).rows).toEqual([{ text: "Ask", done: true }, { text: "Text", done: true }]);
+    expect((await pool.query(`SELECT name, convert_from(content, 'UTF8') AS text FROM task_files WHERE task_id = $1`, [page.id])).rows).toEqual([{ name: "brief.pdf", text: "PDF!" }]);
+    expect(JSON.stringify((await alice.get(`/api/tasks/${tasks.find((t) => t.title === "Open").id}`)).body)).toContain(page.id);
+    expect(calls.every((c) => /^https:\/\/(api\.clickup\.com\/api\/v2|t1\.p\.clickup-attachments\.com)\//.test(c))).toBe(true);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM migrations WHERE row_to_json(migrations)::text LIKE '%clickupSecretToken99%'`)).rows[0].n).toBe(0);
+    migrationTransport.fetch = realFetch;
+  });
+
   it("can be resumed when its run was interrupted", async () => {
     const m = (await alice.post(`/api/spaces/${team}/migrations`, { tool: "spreadsheet", file: file("resume.csv", "Title,Status\nOne,Todo\nTwo,Todo\n") })).body;
     // As if the instance running it went down.

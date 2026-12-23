@@ -103,9 +103,28 @@ export async function patiently(request: () => Promise<Response>): Promise<Respo
   for (let i = 0; ; i++) {
     const res = await request();
     if (res.status !== 429 || i >= RETRIES) return res;
-    const after = Number(res.headers.get("retry-after") ?? NaN);
+    // ClickUp only tells when its minute ends (a Unix time).
+    const reset = Number(res.headers.get("x-ratelimit-reset") ?? NaN);
+    const after = Number(res.headers.get("retry-after") ?? (reset > 1e9 ? Math.max(0, reset - Date.now() / 1000) : NaN));
     await wait(Math.min(60, Number.isFinite(after) && after >= 0 ? after : 2 ** i) * 1000);
   }
+}
+
+/** Requests under way at once (Asana allows 50). */
+const AT_ONCE = 8;
+
+/** Runs `work` on each item, a few at a time; the first failure stops the rest. */
+export async function eachOf<T>(items: T[], work: (item: T) => Promise<void>) {
+  let next = 0;
+  let failed = false;
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
+    while (next < items.length && !failed) {
+      await work(items[next++]).catch((err) => {
+        failed = true;
+        throw err;
+      });
+    }
+  }));
 }
 
 /** The JSON a request to a tool answers with, or the error the person reads. */
