@@ -39,6 +39,14 @@ export interface SourceAttachment {
 
 export type SourceValue = string | number | boolean | string[];
 
+/** Time tracked on a task; without a person or a day, only its total is noted. */
+export interface SourceTime {
+  /** Id of a SourcePerson. */
+  person: string | null;
+  date: string | null;
+  minutes: number;
+}
+
 export interface SourceTask {
   /** Its id in the tool: importing it again in the same space does not duplicate it. */
   id: string;
@@ -64,6 +72,7 @@ export interface SourceTask {
   /** Id of a SourceSprint of the project. */
   sprint?: string | null;
   estimateMinutes?: number | null;
+  time?: SourceTime[];
   /** Ids (in the tool) of the tasks it waits for, holds up, or is related to: linked once all are imported. */
   waitsFor?: string[];
   blocks?: string[];

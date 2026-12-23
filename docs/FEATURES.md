@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana** and **monday.com** (below); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com** and **ClickUp** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -453,6 +453,27 @@ pipes at once:
 - **Sub-items** become sub-tasks, with their owner and due date written after their name; the item also receives their
   updates and files. Updates and their replies become comments.
 - monday docs, item descriptions, board updates, automations and the activity log are not brought.
+
+#### From ClickUp
+
+- **Connection** — your personal API token (*Settings › Apps*, it starts with `pk_`), then the lists to bring, each shown
+  with its space and folder. ClickUp allows 100 requests per minute up to the Business plan and each task needs two or
+  more: 1,000 tasks take 20 minutes or more to read. Archived lists and tasks are left out.
+- **CSV export** (*Settings › Imports / Exports › Export items*), with the columns named in English; the exports of a List
+  or Table view are not recognised. Attachments stay links, dependencies are not in the file, and statuses are ordered
+  and matched by their name only.
+- **Each list** is a project, its **statuses** the columns: those of the *Done* and *Closed* groups are done, those of the
+  *Active* group ongoing unless their name says blocked, ready or cancelled. A task in several lists comes with its home
+  list.
+- **Checklists**, then **sub-tasks** (nested ones too) become sub-tasks, with their owners and due date written after their
+  name; the task also receives the description, comments, files, estimates and tracked time of its sub-tasks. Past 200
+  lines, sub-tasks become related tasks. A sub-task whose parent is in another list is a task related to it.
+- **Tracked time** becomes logged time of the member each person is matched to, one entry per day noted *ClickUp*; that of
+  people without a match, and that of the CSV export (which does not say whose it is), is a total in the description.
+- The first assignee is the owner, the others are kept in a field. Priorities, sprint points and estimates fill those of
+  the task, tags become labels, dependencies stay dependencies, linked tasks become related tasks, custom task types task
+  types and custom fields fields.
+- Docs, chat, goals, list descriptions, watchers, automations and the activity are not brought.
 
 ## Public API and webhooks
 

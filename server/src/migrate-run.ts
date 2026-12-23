@@ -22,6 +22,7 @@ import { MAX_RELATED, addDependency, addRelation } from "./dependencies.js";
 import { markdownUrl } from "./jira-text.js";
 import { addDays, localDay } from "./time.js";
 import { config } from "./config.js";
+import { workDuration } from "./reports.js";
 import {
   MAX_MIGRATION_TASKS, arranged, fieldValue, mirrorFieldIds, mirrorTypeLabel, resolvePlan, valueText,
   type Choices, type PlanContext, type ResolvedProject, type Source, type SourceProject, type SourceSprint, type SourceTask,
@@ -511,6 +512,32 @@ async function attachments(run: Run, t: SourceTask, field: string | undefined) {
   return { files, links };
 }
 
+const MAX_TIME_ENTRIES = 500;
+const DAY_MINUTES = 1440;
+
+/** The time tracked by people who are members here, one entry per person and day; the total of the rest is `noted`. */
+function timeLogged(run: Run, t: SourceTask) {
+  const days = new Map<string, { userId: string; date: string; minutes: number }>();
+  let noted = 0;
+  for (const e of t.time ?? []) {
+    const userId = e.person && e.date ? run.people.get(e.person) : undefined;
+    if (!userId) {
+      noted += e.minutes;
+      continue;
+    }
+    const key = `${userId} ${e.date}`;
+    const day = days.get(key) ?? { userId, date: e.date!, minutes: 0 };
+    // A day has 24 hours (a timer left running): what is past them is noted.
+    const taken = Math.min(e.minutes, DAY_MINUTES - day.minutes);
+    day.minutes += taken;
+    noted += e.minutes - taken;
+    days.set(key, day);
+  }
+  const all = [...days.values()];
+  for (const e of all.slice(MAX_TIME_ENTRIES)) noted += e.minutes;
+  return { entries: all.slice(0, MAX_TIME_ENTRIES), noted };
+}
+
 /** One task, in its own transaction, with what belongs to it. */
 async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: Target) {
   const { values, lines } = taskFields(run, p, t, target);
@@ -521,6 +548,8 @@ async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: T
   if (!run.personal && t.assignee && !assigneeId) {
     lines.push(tr(run.lang, "Assigned to {name} in {tool}", { name: run.names.get(t.assignee) ?? "?", tool: run.importer.name }));
   }
+  const { entries, noted } = timeLogged(run, t);
+  if (noted) lines.push(tr(run.lang, "Time spent in {tool}: {time}", { tool: run.importer.name, time: workDuration(noted, run.lang) }));
   let description = t.description;
   if (lines.length) description += `${description ? "\n\n" : ""}${lines.join("\n")}`;
   if (links.length) description += `${description ? "\n\n" : ""}**${tr(run.lang, "Attachments")}**\n${links.join("\n")}`;
@@ -557,6 +586,9 @@ async function importTask(run: Run, p: ResolvedProject, t: SourceTask, target: T
         `INSERT INTO task_files (task_id, field, name, mime, size, content, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [taskId, filesField, f.name.slice(0, 255), f.mime, f.data.length, f.data, run.userId]
       );
+    }
+    for (const e of entries) {
+      await client.query(`INSERT INTO task_time_entries (task_id, user_id, spent_on, minutes, note) VALUES ($1, $2, $3, $4, $5)`, [taskId, e.userId, e.date, e.minutes, run.importer.name]);
     }
     const s = snapshot((await getTaskRow(taskId, client))!);
     await recordEvent(client, taskId, run.userId, "created", null, s, null, { imported: run.tool, migration: run.id }, false);

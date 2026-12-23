@@ -7,7 +7,7 @@
 import { HttpError } from "./errors.js";
 import { tr, type Locale } from "./i18n.js";
 import { htmlToMarkdown } from "./html-text.js";
-import { answerFile, answerJson, fileText, patiently, toolFetch, type Credentials, type Importer } from "./migrate-http.js";
+import { answerFile, answerJson, eachOf, fileText, patiently, toolFetch, type Credentials, type Importer } from "./migrate-http.js";
 import {
   MAX_MIGRATION_TASKS, guessStatus, inferType, priorityOf,
   type Source, type SourceAttachment, type SourceComment, type SourceField, type SourcePerson, type SourceProject, type SourceStatus, type SourceTask,
@@ -167,8 +167,6 @@ const HOSTS = ["app.asana.com"] as const;
 /** Where Asana keeps the files (download addresses, valid for two minutes, asking for no token). */
 const FILE_HOST = /^(?:[a-z0-9-]{1,63}\.)?asanausercontent\.com$|^asana-user-private-[a-z0-9-]{1,40}\.s3(?:[.-][a-z0-9-]{1,30})?\.amazonaws\.com$/;
 const GID = /^\d{1,30}$/;
-/** Requests under way at once (Asana allows 50). */
-const AT_ONCE = 8;
 
 const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
@@ -198,20 +196,6 @@ function connect(c: Credentials) {
   };
 }
 type Client = ReturnType<typeof connect>;
-
-/** Runs `work` on each item, a few at a time; the first failure stops the rest. */
-async function eachOf<T>(items: T[], work: (item: T) => Promise<void>) {
-  let next = 0;
-  let failed = false;
-  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
-    while (next < items.length && !failed) {
-      await work(items[next++]).catch((err) => {
-        failed = true;
-        throw err;
-      });
-    }
-  }));
-}
 
 const TASK_FIELDS = [
   "name", "html_notes", "completed", "assignee.name", "due_on", "due_at", "start_on", "created_at", "tags.name", "num_subtasks", "resource_subtype", "is_rendered_as_separator",

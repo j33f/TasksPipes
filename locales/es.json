@@ -2237,7 +2237,13 @@
     "{tool}'s daily number of requests is used up: try again tomorrow": "Se agotó el número diario de solicitudes de {tool}: inténtalo de nuevo mañana",
     "This is not a monday.com board exported to Excel": "Esto no es un tablero de monday.com exportado a Excel",
     "In monday.com, open the board's menu, then More actions › Export board to Excel, with its updates or its subitems. Files are not in the export; the connection brings them.": "En monday.com, abre el menú del tablero y luego Más acciones › Exportar tablero a Excel, con sus actualizaciones o sus subelementos. Los archivos no están en la exportación; la conexión los trae.",
-    "In monday.com, click your picture › Developers › API token › Show, and copy your personal token. monday.com limits the requests per day (200 on its free plan): each file copied takes one.": "En monday.com, haz clic en tu foto › Desarrolladores › Token de API › Mostrar, y copia tu token personal. monday.com limita las solicitudes por día (200 en el plan gratuito): cada archivo copiado usa una."
+    "In monday.com, click your picture › Developers › API token › Show, and copy your personal token. monday.com limits the requests per day (200 on its free plan): each file copied takes one.": "En monday.com, haz clic en tu foto › Desarrolladores › Token de API › Mostrar, y copia tu token personal. monday.com limita las solicitudes por día (200 en el plan gratuito): cada archivo copiado usa una.",
+    "Other assignees": "Otras personas asignadas",
+    "Created in ClickUp": "Creado en ClickUp",
+    "Time spent in {tool}: {time}": "Tiempo dedicado en {tool}: {time}",
+    "This is not a ClickUp workspace's tasks exported as CSV": "Estas no son las tareas de un espacio de trabajo de ClickUp exportadas a CSV",
+    "In ClickUp, open Settings › Imports / Exports › Export items, and choose the lists. Files are only linked and dependencies are missing from it; the connection brings both.": "En ClickUp, abre Configuración › Importaciones / Exportaciones › Exportar elementos y elige las listas. Los archivos solo están como enlaces y faltan las dependencias; la conexión trae ambos.",
+    "In ClickUp, open Settings › Apps and generate your personal API token (it starts with pk_). Reading takes time: ClickUp allows 100 requests per minute on most plans, and each task needs at least two.": "En ClickUp, abre Configuración › Aplicaciones y genera tu token de API personal (empieza por pk_). La lectura lleva tiempo: ClickUp permite 100 solicitudes por minuto en la mayoría de los planes, y cada tarea necesita al menos dos."
   },
   "catalog": {
     "Prêt à démarrer": "Lista para empezar",
