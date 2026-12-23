@@ -2256,7 +2256,16 @@
     "All the issues of this file are archived": "Todas las incidencias de este archivo están archivadas",
     "In Linear, open Settings › Administration › Import / Export › Export data, or a view's menu › Export issues as CSV. Comments, relations and files are not in it; the connection brings them.": "En Linear, abra Settings › Administration › Import / Export › Export data, o el menú de una vista › Export issues as CSV. Los comentarios, las relaciones y los archivos no están incluidos; la conexión los trae.",
     "In Linear, open Settings › Security & access › Personal API keys and create a key that can read. You can then bring whole teams, or only some projects.": "En Linear, abra Settings › Security & access › Personal API keys y cree una clave que pueda leer. Después podrá traer equipos enteros o solo algunos proyectos.",
-    "{name} (project)": "{name} (proyecto)"
+    "{name} (project)": "{name} (proyecto)",
+    "Created in Todoist": "Creado en Todoist",
+    "Time": "Hora",
+    "Deadline": "Fecha límite",
+    "(No section)": "(Sin sección)",
+    "Date in {tool}: {date}": "Fecha en {tool}: {date}",
+    "API token": "Token de API",
+    "This is not a Todoist project exported as CSV": "No es un proyecto de Todoist exportado en CSV",
+    "In Todoist, open the project, then ••• › Import / Export › Export as CSV. The first date of repeating tasks is not in it; the connection brings it.": "En Todoist, abra el proyecto y luego ••• › Importar / Exportar › Exportar como CSV. La primera fecha de las tareas recurrentes no está incluida; la conexión la trae.",
+    "In Todoist, open Settings › Integrations › Developer and copy your API token.": "En Todoist, abra Ajustes › Integraciones › Desarrollador y copie su token de API."
   },
   "catalog": {
     "Prêt à démarrer": "Lista para empezar",

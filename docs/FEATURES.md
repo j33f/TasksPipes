@@ -380,7 +380,7 @@ The report hour (18:00 by default) and time zone are set by the instance (`REPOR
 **Migrate from…** on a space's page (members of the space) brings whole projects from another tool, in several
 pipes at once:
 
-- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp**, **Notion** and **Linear** (below); a **CSV** file or an
+- **Sources** — a **Trello** board exported as JSON, or Trello's API (an API key and a token); **Jira**, **Asana**, **monday.com**, **ClickUp**, **Notion**, **Linear** and **Todoist** (below); a **CSV** file or an
   **Excel workbook** (`.xlsx`, each sheet a project) whose first line names the columns. The token is sent with each
   step that needs it and used for that migration only: it is never saved nor written in the logs, and only the tool's
   own addresses are called (HTTPS).
@@ -512,6 +512,23 @@ pipes at once:
 - Files stored by Linear are copied; the other attachments (pull requests, designs…) stay links.
 - Archived and deleted issues, documents, initiatives, project updates, customer requests, reactions and the activity
   are not brought.
+
+#### From Todoist
+
+- **Connection** — an API token (*Settings › Integrations › Developer*), then the choice of projects. In a personal
+  space, they can also go to an existing pipe, such as *Personal*.
+- **CSV export** — one project per file. It has no ids: a task renamed or moved since is brought again.
+- **Sections** become columns, the tasks outside them going to a column *(No section)*; **labels** labels; sub-tasks
+  sub-tasks, at any depth.
+- **Dates** — the date is the due date; with a deadline too, they are the start and the due date. The time of day is a
+  field, a duration in minutes the estimated time.
+- **Repeating tasks** repeat here too, *once the previous one is done*, when their words are understood (*every other
+  monday*, *tous les 15 du mois*…, in the languages of the app). Otherwise (*every! 3 days*, an end date, several times
+  a day), the task keeps its date and the words are noted in its description. A sub-task does not repeat: the words are
+  in its text. The CSV gives no first date: *every month* alone is noted there.
+- Priorities p1 to p3 are urgent, high and medium; p4, Todoist's default, is none.
+- Comments and their files are brought. Completed and archived tasks, comments of a project, reminders, filters and the
+  activity are not.
 
 ## Public API and webhooks
 
